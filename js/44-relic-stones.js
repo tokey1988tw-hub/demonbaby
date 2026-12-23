@@ -134,6 +134,25 @@ const RELIC_MOB_BOSS_NAMES = new Set();
 (function initRelicStonesSystem() {
   if (typeof DB === 'undefined' || !DB || !DB.items) return;
 
+  // 0a. 補回 6 顆曾被後續掉落表覆寫洗掉之遺物石（確保防重複掛回對應怪物，並正確納入階級與掉率正規化）
+  if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
+    const _RESTORE_DROPS = [
+      ['被侵蝕的瘋狂安塔瑞斯', 'relic_antharas_mad_fang'],
+      ['恐怖的火炎蛋', 'relic_fireegg_orb'],
+      ['魂騎士', 'relic_soulreaper_dual'],
+      ['恐怖的地獄犬', 'relic_cerberus_pin'],
+      ['恐怖的伊弗利特', 'relic_genie_wishes'],
+      ['拉斯塔巴德近衛隊', 'relic_lining_chainshirt']
+    ];
+    for (const [mName, itemId] of _RESTORE_DROPS) {
+      if (!DB.items[itemId]) continue;
+      if (!Array.isArray(MOB_DROPS[mName])) MOB_DROPS[mName] = [];
+      if (!MOB_DROPS[mName].some(r => Array.isArray(r) && r[0] === itemId)) {
+        MOB_DROPS[mName].push([itemId, 0.06]);
+      }
+    }
+  }
+
   // 0. 由 DB.mobs 與 MOB_DROPS 建立怪物等級／BOSS 反查表（判定遺物石真實掉落來源）
   const mobStatsByName = {};
   if (DB.mobs && typeof DB.mobs === 'object') {
@@ -227,24 +246,28 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     let p = Number(it.p) || 0;
     let d = String(it.d || '');
     const isMythicText = /神話|吉爾塔斯|哈爾巴斯|冥皇|巴拉卡斯|安塔瑞斯|林德拜爾|法利昂|屠龍|死神|混沌|烈焰死亡騎士|巴風特/.test((it.n || '') + d);
-    const isEcho = /relic_echo_/.test(id);
+    const hasBossLegend = !!(it && it.bossLegendPower);
+    const isPureBossDrop = !!(srcInfo && srcInfo.hasBoss && !srcInfo.hasNormal);
     const isPureNormalDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss);
 
-    // 💎 v4.57 一般怪掉落階級修正：
-    //   - 純一般怪掉落之「專屬限定神話共鳴石」（死神/炎魔巴風特/混沌司祭飛翼）維持 T4，另走 0.001% 特殊極稀掉率
-    //   - 其餘純一般怪掉落不可進 T4；凡原被 /relic_echo_/ 或關鍵字誤判為 T4 者，依來源一般怪最高等級重定階（lv < 45 → T1、lv >= 45 → T2）
+    // 💎 v4.58 統一以「來源怪物層級（BOSS／一般怪）＋ 怪物等級 ＋ 王魂傳奇」為唯一真相：
+    //   1. 純 BOSS 掉落：具王魂傳奇(bossLegendPower) 或 maxBossLv >= 80 或神話關鍵字 → T4；其餘所有純 BOSS 保底 T3（絕不掉進 T1/T2 農圖池或布告欄）
+    if (isPureBossDrop) {
+      if (hasBossLegend || (srcInfo.maxBossLv || 0) >= 80 || isMythicText) return 4;
+      return 3;
+    }
+
+    //   2. 純一般怪掉落：僅 3 顆一般怪專屬神話共鳴石維持 T4（走 0.001% 特殊掉率）；
+    //      其餘嚴格依來源一般怪最高等級分階（具王魂傳奇或 lv >= 55 → T3；lv 35～54 → T2；lv < 35 → T1）
     if (isPureNormalDrop) {
       if (isExclusive && isMythicText) return 4;
-      if (isEcho || isMythicText) {
-        return (srcInfo.maxNormalLv || 0) < 45 ? 1 : 2;
-      }
-      if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test((it.n || '') + d)) return 3;
-      if (p >= 60000 || (it.dmgS || 0) >= 15 || (it.ac || 0) >= 5 || (it.dmgBonus || 0) >= 6) return 2;
+      if (hasBossLegend || (srcInfo.maxNormalLv || 0) >= 55) return 3;
+      if ((srcInfo.maxNormalLv || 0) >= 35) return 2;
       return 1;
     }
 
-    // BOSS 掉落或特殊來源遺物：保留 T4 傳說判定
-    if (isMythicText || isEcho) return 4;
+    //   3. 混合或無掉落表之特殊遺物（如活動／製作／專屬）
+    if (hasBossLegend || isMythicText || /relic_echo_/.test(id)) return 4;
     if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test((it.n || '') + d)) return 3;
     if (p >= 60000 || (it.dmgS || 0) >= 15 || (it.ac || 0) >= 5 || (it.dmgBonus || 0) >= 6) return 2;
     return 1;
