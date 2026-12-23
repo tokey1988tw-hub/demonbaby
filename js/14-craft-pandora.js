@@ -1710,7 +1710,7 @@ function renderPandoraGacha(div) {
                 else item.gachaWeight = 100;                        // 便宜貨超容易抽到
             } else item.gachaWeight = 0;   // 其他未標示 → 0
         }
-        if (item.relic) item.gachaWeight = 0;   // 🏺 遺物一律 0（蓋過標示）
+        if (item.relic || item.relicStone) item.gachaWeight = 0;   // 🏺 遺物／遺物石一律 0（蓋過標示，禁入黑市輪換）
     }
 })();
 
@@ -1815,7 +1815,7 @@ function pandoraIsPlayerWearableEquip(id, d) {
 
 function pandoraBuyOrderAllowed(id) {
     let d = DB.items[id];
-    if (!d || !d.n || d.relic || d.remains || d.doll) return false;
+    if (!d || !d.n || d.relic || d.relicStone || d.remains || d.doll) return false;
     if (pandoraIsEarring(id, d)) return false;
     if (/^item_pride_dom_/.test(String(id || '')) || String(d.n || '').includes('支配符')) return false;
     if (d.eff === 'card' && d.cardMob && d.cardTier >= 1 && d.cardTier <= 3) return true;

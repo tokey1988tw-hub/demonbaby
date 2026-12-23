@@ -1578,9 +1578,11 @@
 
     function _relicCategoryOf(d) {
         if (!d || !d.relic) return null;
-        if (d.type === 'wpn' || d.slot === 'petwpn') return 'weapon';
-        if (d.type === 'arm' || d.slot === 'petarm') return 'armor';
-        if (d.type === 'acc') return 'accessory';
+        let t = d.relicStone ? d.relicOrigType : d.type;
+        let sl = d.relicStone ? d.relicOrigSlot : d.slot;
+        if (t === 'wpn' || sl === 'petwpn') return 'weapon';
+        if (t === 'arm' || sl === 'petarm') return 'armor';
+        if (t === 'acc') return 'accessory';
         return null;
     }
 
@@ -1611,6 +1613,9 @@
         let relicPool = Object.keys(DB.items).filter(id => {
             let d = DB.items[id];
             if (!d || !d.relic || active.has(id)) return false;
+            // 🚫 v4.57 遺物交易禁洗 T3 / T4 遺物石（須透過實戰怪物／頭目掉落取得）
+            let rsMeta = (typeof RELIC_STONE_META !== 'undefined') ? RELIC_STONE_META[id] : null;
+            if (rsMeta && (rsMeta.tier || 1) >= 3) return false;
             // 🥚 未知遺物：不限類型（含武防飾＋type:'etc' 蛋——蛋在黑市只有這個管道能搜到）·必定挑「圖鑑未收錄」者
             if (category === 'unknown') {
                 if (!_relicCategoryOf(d) && d.type !== 'etc') return false;   // 排除既非裝備也非道具型的異常定義
@@ -1618,7 +1623,7 @@
             }
             return _relicCategoryOf(d) === category && (TEST_BUILD || !owned.has(id));
         });
-        if (!relicPool.length) return { error: category === 'unknown' ? '所有遺物都已收錄圖鑑，目前沒有可搜尋的未知遺物。' : '此類別目前沒有可搜尋的新遺物。' };
+        if (!relicPool.length) return { error: category === 'unknown' ? '所有可搜尋的未知遺物（T1～T2）都已收錄圖鑑；T3／T4 遺物石僅限怪物／頭目掉落取得。' : '此類別目前沒有可搜尋的新遺物（T3／T4 遺物石僅限怪物／頭目掉落取得）。' };
         let relicId = _pick(st, relicPool, 'relic-target|' + category);
         let craftable = _craftableIds();
         let base = Object.keys(DB.items).filter(id => {

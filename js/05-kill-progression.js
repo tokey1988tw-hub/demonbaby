@@ -1055,8 +1055,8 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     let isBoss = !!(mob && mob.boss);
     // 🔒 100% 任務/必定掉落或 <=0.001% 極稀遺物原率不受向下縮放，僅限制過度疊乘上限
     if (pct >= 99.9) return Math.min(1, (pct * (relicX2 || 1)) / 100);
-    // 💎 v4.50 遺物石 T1～T4 差異掉落率＋BOSS 獨立表＋限定時間 BOSS 除外＋組隊倍率：
-    //   - 一般怪：T1 0.10% / T2 0.06% / T3 0.03% / T4 0.01%
+    // 💎 v4.57 遺物石 T1～T4 差異掉落率＋BOSS 獨立表＋限定時間 BOSS 除外＋組隊倍率：
+    //   - 一般怪：T1 0.10% / T2 0.06% / T3 0.03% / T4 禁掉（僅 3 顆一般怪專屬神話共鳴石走特殊類別 0.001%）
     //   - 一般 BOSS（獨立表）：T1 3.50% / T2 2.50% / T3 1.80% / T4 1.20%
     //   - 限定時間 BOSS（除外，不分 T 階拉低）：
     //       一般世界：冷卻王 3.50% / 每日王 5.00%
@@ -1064,10 +1064,20 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     //       瘋狂席琳：冷卻王 10.00% / 每日王 20.00%（×組隊倍率 1 + 0.10×(P-1)）
     let _dItem = (typeof DB !== 'undefined' && DB.items) ? DB.items[itemId] : null;
     if (_dItem && _dItem.relicStone) {
-        let _rTier = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[itemId] && RELIC_STONE_META[itemId].tier) || 1;
-        let _mobTbl = (typeof RELIC_STONE_TIER_DROP_PCT !== 'undefined') ? RELIC_STONE_TIER_DROP_PCT : { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0.01 };
+        let _rMeta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[itemId]) ? RELIC_STONE_META[itemId] : null;
+        let _rTier = (_rMeta && _rMeta.tier) || 1;
+        let _mobTbl = (typeof RELIC_STONE_TIER_DROP_PCT !== 'undefined') ? RELIC_STONE_TIER_DROP_PCT : { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0 };
         let _bossTbl = (typeof RELIC_STONE_BOSS_TIER_DROP_PCT !== 'undefined') ? RELIC_STONE_BOSS_TIER_DROP_PCT : { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
-        let effPct = isBoss ? (_bossTbl[_rTier] || 1.20) : (_mobTbl[_rTier] || 0.10);
+        let effPct;
+        if (isBoss) {
+            effPct = _bossTbl[_rTier] || 1.20;
+        } else if (_rMeta && _rMeta.normalExclusiveDrop) {
+            effPct = (typeof RELIC_STONE_NORMAL_EXCL_DROP_PCT !== 'undefined') ? RELIC_STONE_NORMAL_EXCL_DROP_PCT : 0.001;
+        } else if (_rTier >= 4) {
+            return 0; // 🚫 一般怪除專屬特例外絕不掉 T4
+        } else {
+            effPct = _mobTbl[_rTier] || 0.10;
+        }
         if (isBoss) {
             let mk = (typeof mapState !== 'undefined' && mapState) ? mapState.current : '';
             let isDaily = (typeof isDailyLimitedBossMap === 'function') && isDailyLimitedBossMap(mk);
@@ -1272,7 +1282,8 @@ function killMob(idx) {
     let _expEach = mob.exp * (1 + (partyExpBonusPct() + (_sqRew.expBonusPct || 0)) / 100);
     let _fGrowthMult = (player.skills && player.skills.includes('sk_fencer_growth')) ? 1.10 : 1;   // ⚔️ 劍士【成長】被動：狩獵經驗值 +10%
     let _utExpPct = (player._utCrossExpPct || 0) + ((player._utEyeWhiteUntil || 0) > state.ticks ? 30 : 0);   // ✝️👁️ v4.1 魔神的十字架＋銀白魔眼（v4.33 已移除覺醒英雄變形卷軸 +5% 經驗加成）
-    let _petExpGain = Math.floor(_expEach * (1 + (dollFieldVal('expBonus') + _utExpPct) / 100));   // 🐾 每隻存活寵物各得完整玩家份額；玩家滿等不影響養寵
+    let _rsExpPct = (player._rsCombat && player._rsCombat.nums && player._rsCombat.nums.bonusExpPct > 0) ? Math.min(35, player._rsCombat.nums.bonusExpPct) : 0;   // 🍀 v4.57 T1/T2 遺物石啟靈經驗加成（上限 +35%）
+    let _petExpGain = Math.floor(_expEach * (1 + (dollFieldVal('expBonus') + _utExpPct + _rsExpPct) / 100));   // 🐾 每隻存活寵物各得完整玩家份額；玩家滿等不影響養寵
     let _plunderExpP = (!player.classicMode && player._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5：狩獵獲得經驗值 +20%
     let _playerExpGain = Math.floor(_petExpGain * _fGrowthMult * _plunderExpP * getExpGainMult(player.lv));   // ⚠️v3.0.82 經典×0.5 已移除；Lv100 玩家自身仍不獲得經驗
     player.exp += _playerExpGain;
@@ -1301,7 +1312,8 @@ function killMob(idx) {
         let g = _goldRange.min + Math.floor(Math.random() * (_goldRange.max - _goldRange.min + 1));
         g = Math.max(1, Math.floor(g * (0.9 + Math.random() * 0.2)));   // 💰 最終金額額外浮動 −10%～+10%
         // ⚠️v3.0.82 經典模式金幣÷2 已移除（一般＝經典；歷次：×1/10 → ×1/3 → ×1/2 → ×1）
-        g = Math.floor(g * (1 + dollFieldVal('goldBonus') / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1));   // 🪆 娃娃加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
+        let _rsGoldPct = (player._rsCombat && player._rsCombat.nums && player._rsCombat.nums.bonusGoldPct > 0) ? Math.min(60, player._rsCombat.nums.bonusGoldPct) : 0;   // 🍀 v4.57 T1/T2 遺物石啟靈金幣加成（上限 +60%）
+        g = Math.floor(g * (1 + (dollFieldVal('goldBonus') + _rsGoldPct) / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1));   // 🪆 娃娃＋遺物石加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
         player.gold += g;
         // 🔧 金幣不再逐殺輸出於系統日誌；改由 gameLoop 累積、flushAwaySummary 以「掛機期間獲得總金幣」統一顯示。
 
@@ -1438,7 +1450,9 @@ function killMob(idx) {
             let _relicX2 = (DB.items[itemId].relic && typeof mainPlayerHasEquippedEffect === 'function' && mainPlayerHasEquippedEffect('relicDropX2')) ? 2 : 1;   // 幸運暴走兔腳只讀主操作玩家裝備
             let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
             let _plunderDrop = (!player.classicMode && player._setPlunder5 && ratePct < 100) ? 1.25 : 1;
-            let _finalDropChance = calcHardcoreGradedDropRate(itemId, ratePct, mob, _dropBase * _clMult * _wgDrop * _plunderDrop, _relicX2);
+            let _rsDropPct = (ratePct < 100 && player._rsCombat && player._rsCombat.nums && player._rsCombat.nums.bonusDropPct > 0) ? Math.min(20, player._rsCombat.nums.bonusDropPct) : 0;   // 🍀 v4.57 T1/T2 遺物石尋寶直覺（上限 +20% 相對倍率）
+            let _rsDropMult = _rsDropPct > 0 ? (1 + _rsDropPct / 100) : 1;
+            let _finalDropChance = Math.min(1, calcHardcoreGradedDropRate(itemId, ratePct, mob, _dropBase * _clMult * _wgDrop * _plunderDrop, _relicX2) * _rsDropMult);
             if(Math.random() < _finalDropChance) gainItem(itemId, 1);
         });
     };

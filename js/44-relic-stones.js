@@ -128,10 +128,58 @@ const RELIC_EXCLUSIVE_SPECS = {
 // 全域遺物石中繼資料表（itemId -> meta）
 const RELIC_STONE_META = {};
 const RELIC_STONE_IDS = [];
+const RELIC_MOB_BOSS_NAMES = new Set();
 
 // ----- 一、資料重構：註冊遺物碎片並將 374 件裝備型遺物轉為遺物石 -----
 (function initRelicStonesSystem() {
   if (typeof DB === 'undefined' || !DB || !DB.items) return;
+
+  // 0. 由 DB.mobs 與 MOB_DROPS 建立怪物等級／BOSS 反查表（判定遺物石真實掉落來源）
+  const mobStatsByName = {};
+  if (DB.mobs && typeof DB.mobs === 'object') {
+    for (const k in DB.mobs) {
+      const m = DB.mobs[k];
+      if (!m || !m.n) continue;
+      let rec = mobStatsByName[m.n];
+      if (!rec) rec = mobStatsByName[m.n] = { isBoss: false, isNormal: false, maxLv: 0, minLv: 999 };
+      const lv = Math.max(0, Number(m.lv) || 0);
+      if (lv > rec.maxLv) rec.maxLv = lv;
+      if (lv > 0 && lv < rec.minLv) rec.minLv = lv;
+      if (m.boss) {
+        rec.isBoss = true;
+        RELIC_MOB_BOSS_NAMES.add(m.n);
+      } else {
+        rec.isNormal = true;
+      }
+    }
+  }
+  const dropSourceByItemId = {};
+  if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
+    for (const mobName in MOB_DROPS) {
+      const list = MOB_DROPS[mobName];
+      if (!Array.isArray(list)) continue;
+      const ms = mobStatsByName[mobName];
+      const isBoss = !!(ms && ms.isBoss);
+      const isNormal = !!(ms && ms.isNormal);
+      const lv = (ms && ms.maxLv) || 0;
+      for (let i = 0; i < list.length; i++) {
+        const row = list[i];
+        if (!Array.isArray(row) || !row[0]) continue;
+        const itemId = row[0];
+        let src = dropSourceByItemId[itemId];
+        if (!src) src = dropSourceByItemId[itemId] = { hasBoss: false, hasNormal: false, maxBossLv: 0, maxNormalLv: 0, maxLv: 0 };
+        if (isBoss) {
+          src.hasBoss = true;
+          if (lv > src.maxBossLv) src.maxBossLv = lv;
+        }
+        if (isNormal) {
+          src.hasNormal = true;
+          if (lv > src.maxNormalLv) src.maxNormalLv = lv;
+        }
+        if (lv > src.maxLv) src.maxLv = lv;
+      }
+    }
+  }
 
   // 1. 註冊【遺物碎片】
   DB.items[RELIC_SHARD_ID] = {
@@ -175,11 +223,29 @@ const RELIC_STONE_IDS = [];
     return s + '遺物石';
   }
 
-  function _inferTier(id, it) {
+  function _inferTier(id, it, srcInfo, isExclusive) {
     let p = Number(it.p) || 0;
     let d = String(it.d || '');
-    if (/神話|吉爾塔斯|哈爾巴斯|冥皇|巴拉卡斯|安塔瑞斯|林德拜爾|法利昂|屠龍|死神|混沌|烈焰死亡騎士|巴風特/.test(it.n + d) || /relic_echo_/.test(id)) return 4;
-    if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test(it.n + d)) return 3;
+    const isMythicText = /神話|吉爾塔斯|哈爾巴斯|冥皇|巴拉卡斯|安塔瑞斯|林德拜爾|法利昂|屠龍|死神|混沌|烈焰死亡騎士|巴風特/.test((it.n || '') + d);
+    const isEcho = /relic_echo_/.test(id);
+    const isPureNormalDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss);
+
+    // 💎 v4.57 一般怪掉落階級修正：
+    //   - 純一般怪掉落之「專屬限定神話共鳴石」（死神/炎魔巴風特/混沌司祭飛翼）維持 T4，另走 0.001% 特殊極稀掉率
+    //   - 其餘純一般怪掉落不可進 T4；凡原被 /relic_echo_/ 或關鍵字誤判為 T4 者，依來源一般怪最高等級重定階（lv < 45 → T1、lv >= 45 → T2）
+    if (isPureNormalDrop) {
+      if (isExclusive && isMythicText) return 4;
+      if (isEcho || isMythicText) {
+        return (srcInfo.maxNormalLv || 0) < 45 ? 1 : 2;
+      }
+      if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test((it.n || '') + d)) return 3;
+      if (p >= 60000 || (it.dmgS || 0) >= 15 || (it.ac || 0) >= 5 || (it.dmgBonus || 0) >= 6) return 2;
+      return 1;
+    }
+
+    // BOSS 掉落或特殊來源遺物：保留 T4 傳說判定
+    if (isMythicText || isEcho) return 4;
+    if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test((it.n || '') + d)) return 3;
     if (p >= 60000 || (it.dmgS || 0) >= 15 || (it.ac || 0) >= 5 || (it.dmgBonus || 0) >= 6) return 2;
     return 1;
   }
@@ -258,10 +324,12 @@ const RELIC_STONE_IDS = [];
       origProps[k] = it[k];
     }
 
-    const tier = _inferTier(id, it);
+    const srcInfo = dropSourceByItemId[id] || null;
     const exSpec = RELIC_EXCLUSIVE_SPECS[id] || null;
     const validTargets = exSpec ? exSpec.targets.filter(tid => DB.items[tid] && !DB.items[tid].relic) : null;
     const isExclusive = !!(validTargets && validTargets.length > 0);
+    const tier = _inferTier(id, it, srcInfo, isExclusive);
+    const normalExclusiveDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss && isExclusive && tier === 4);
     const stoneName = isExclusive ? exSpec.name : _stripEquipNoun(origName);
     const raceBonus = _inferRaceBonus(id, it, tier);
     const eleBonus = _inferEleBonus(id, it, tier);
@@ -270,6 +338,8 @@ const RELIC_STONE_IDS = [];
     const meta = {
       id, origName, origType, origSlot, origDesc, origProps,
       stoneName, tier,
+      normalExclusiveDrop,
+      dropSource: srcInfo,
       slotLabel: RELIC_SLOT_LABELS[origSlot] || '裝備',
       exclusiveTargets: isExclusive ? validTargets : null,
       exclusiveNames: isExclusive ? validTargets.map(tid => DB.items[tid].n) : null,
@@ -374,12 +444,21 @@ function _rsInferStoneTags(id, op, origDesc, origType) {
   }
 })();
 
-// 💎 v4.50 遺物石 T1～T4 階級基礎掉落率（一般怪／一般 BOSS 獨立表；限定時間 BOSS 除外，由 js/05 處理）
-const RELIC_STONE_TIER_DROP_PCT = { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0.01 };
+// 💎 v4.57 遺物石 T1～T4 階級基礎掉落率（一般怪／一般 BOSS 獨立表；限定時間 BOSS 除外，由 js/05 處理）
+//   - 一般怪：T1 0.10% / T2 0.06% / T3 0.03% / T4 0%（僅 3 顆一般怪專屬神話共鳴石走特殊類別 0.001%）
+//   - 一般 BOSS（獨立表）：T1 3.50% / T2 2.50% / T3 1.80% / T4 1.20%
+const RELIC_STONE_TIER_DROP_PCT = { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0 };
+const RELIC_STONE_NORMAL_EXCL_DROP_PCT = 0.001;
 const RELIC_STONE_BOSS_TIER_DROP_PCT = { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
 (function _rsNormalizeRelicStoneDrops() {
   if (typeof MOB_DROPS === 'undefined' || !MOB_DROPS) return;
-  let bossNames = new Set();
+  let bossNames = new Set(RELIC_MOB_BOSS_NAMES);
+  if (typeof DB !== 'undefined' && DB.mobs) {
+    for (const k in DB.mobs) {
+      let m = DB.mobs[k];
+      if (m && m.boss && m.n) bossNames.add(m.n);
+    }
+  }
   if (typeof DB !== 'undefined' && DB.maps) {
     for (const mk in DB.maps) {
       let mp = DB.maps[mk];
@@ -402,7 +481,15 @@ const RELIC_STONE_BOSS_TIER_DROP_PCT = { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
       let meta = (Array.isArray(row) && row[0]) ? RELIC_STONE_META[row[0]] : null;
       if (meta) {
         let t = meta.tier || 1;
-        row[1] = isBossMob ? (RELIC_STONE_BOSS_TIER_DROP_PCT[t] || 1.20) : (RELIC_STONE_TIER_DROP_PCT[t] || 0.10);
+        if (isBossMob) {
+          row[1] = RELIC_STONE_BOSS_TIER_DROP_PCT[t] || 1.20;
+        } else if (meta.normalExclusiveDrop) {
+          row[1] = RELIC_STONE_NORMAL_EXCL_DROP_PCT;
+        } else if (t >= 4) {
+          row[1] = 0;
+        } else {
+          row[1] = RELIC_STONE_TIER_DROP_PCT[t] || 0.10;
+        }
       }
     }
   }
@@ -410,7 +497,7 @@ const RELIC_STONE_BOSS_TIER_DROP_PCT = { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
 
 function _rsCloneStoneForSocket(st) {
   if (!st) return null;
-  return {
+  let obj = {
     id: st.id,
     uid: st.uid,
     relicPowerPct: st.relicPowerPct || 10,
@@ -418,6 +505,8 @@ function _rsCloneStoneForSocket(st) {
     relicStar: st.relicStar || 0,
     lock: !!st.lock
   };
+  if (st.relicSubKey) obj.relicSubKey = st.relicSubKey;
+  return obj;
 }
 
 function rsGetStoneTags(stoneInstOrId) {
@@ -656,9 +745,85 @@ function isRelicStoneItem(it) {
   return !!(it && it.id && RELIC_STONE_META[it.id]);
 }
 
-function rsRollDropPowerPct(hqBoostPct) {
+// 💎 v4.57 各階遺物石效能保底（上限維持 50% 不變，不影響 36-relic-breakthrough.js 的 >= 50 覺醒門檻）
+const RELIC_TIER_MIN_POWER_PCT = { 1: 10, 2: 18, 3: 26, 4: 35 };
+
+function rsMinPowerPctForTier(tier) {
+  let t = Math.max(1, Math.min(4, Math.floor(Number(tier) || 1)));
+  return RELIC_TIER_MIN_POWER_PCT[t] || 10;
+}
+
+// 🍀 v4.57 T1／T2 專屬啟靈詞綴（13 種精選：掉落 0 額外佔格 → 鑲嵌時自動免費啟靈，歐林可 3 選 1 重洗）
+const RELIC_T12_SUB_AFFIXES = {
+  exp:       { key: 'exp',       name: '歷練增幅', cat: '農圖', t1: 4,  t2: 7,  cap: 35, unit: '%',   label: '狩獵經驗' },
+  gold:      { key: 'gold',      name: '財富掠奪', cat: '農圖', t1: 6,  t2: 12, cap: 60, unit: '%',   label: '金幣掉落' },
+  drop:      { key: 'drop',      name: '尋寶直覺', cat: '農圖', t1: 2,  t2: 4,  cap: 20, unit: '%',   label: '掉寶率' },
+  movespd:   { key: 'movespd',   name: '疾風步伐', cat: '農圖', t1: 4,  t2: 8,  cap: 40, unit: '%',   label: '移動速度' },
+  potion:    { key: 'potion',    name: '藥劑親和', cat: '續航', t1: 6,  t2: 12, cap: 60, unit: '%',   label: '藥水回復' },
+  kill_hp:   { key: 'kill_hp',   name: '戰意回湧', cat: '續航', t1: 25, t2: 50, cap: 0,  unit: ' HP', label: '擊殺回血' },
+  kill_mp:   { key: 'kill_mp',   name: '靈力汲取', cat: '續航', t1: 6,  t2: 12, cap: 0,  unit: ' MP', label: '擊殺回魔' },
+  resist:    { key: 'resist',    name: '異常韌性', cat: '續航', t1: 3,  t2: 6,  cap: 30, unit: '%',   label: '全異常抗性' },
+  atkspd:    { key: 'atkspd',    name: '連擊律動', cat: '進攻', t1: 2,  t2: 4,  cap: 0,  unit: '%',   label: '攻擊速度' },
+  hit_all:   { key: 'hit_all',   name: '精準鎖定', cat: '進攻', t1: 2,  t2: 4,  cap: 0,  unit: '',    label: '全命中' },
+  dmg_all:   { key: 'dmg_all',   name: '破敵鋒芒', cat: '進攻', t1: 2,  t2: 4,  cap: 0,  unit: '',    label: '全傷害' },
+  crit_all:  { key: 'crit_all',  name: '要害洞察', cat: '進攻', t1: 2,  t2: 3,  cap: 0,  unit: '%',   label: '爆擊率' },
+  all_stats: { key: 'all_stats', name: '全能覺醒', cat: '全能', t1: 1,  t2: 2,  cap: 0,  unit: '',    label: '六圍全屬性' }
+};
+const RELIC_T12_SUB_KEYS = Object.keys(RELIC_T12_SUB_AFFIXES);
+
+function rsIsT12SubEligible(stoneOrId) {
+  let id = (typeof stoneOrId === 'string') ? stoneOrId : (stoneOrId && stoneOrId.id);
+  let meta = id && RELIC_STONE_META[id];
+  return !!(meta && (meta.tier === 1 || meta.tier === 2));
+}
+
+function rsRollSubAffixKey(excludeKey) {
+  let pool = excludeKey ? RELIC_T12_SUB_KEYS.filter(k => k !== excludeKey) : RELIC_T12_SUB_KEYS;
+  if (!pool.length) pool = RELIC_T12_SUB_KEYS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function rsRollSubAffixChoices(excludeKey, count = 3) {
+  let pool = (excludeKey ? RELIC_T12_SUB_KEYS.filter(k => k !== excludeKey) : RELIC_T12_SUB_KEYS).slice();
+  let out = [];
+  let n = Math.min(count, pool.length);
+  for (let i = 0; i < n; i++) {
+    let idx = Math.floor(Math.random() * pool.length);
+    out.push(pool.splice(idx, 1)[0]);
+  }
+  return out;
+}
+
+function rsSubAffixRerollCost(stoneInst) {
+  let meta = stoneInst && RELIC_STONE_META[stoneInst.id];
+  let tier = (meta && meta.tier) || 1;
+  return tier >= 2 ? { shards: 5, gold: 100000 } : { shards: 3, gold: 50000 };
+}
+
+function rsComputeSubAffixBonus(stoneInst, extraScaleMult = 1, overrideKey = null) {
+  if (!stoneInst || !rsIsT12SubEligible(stoneInst)) return null;
+  let key = overrideKey || stoneInst.relicSubKey;
+  let def = key && RELIC_T12_SUB_AFFIXES[key];
+  if (!def) return null;
+  let meta = RELIC_STONE_META[stoneInst.id];
+  let tier = (meta && meta.tier === 2) ? 2 : 1;
+  let base50 = tier === 2 ? def.t2 : def.t1;
+  let effPct = rsEffectivePowerPct(stoneInst);
+  let scale = (effPct / 50) * (Number(extraScaleMult) || 1);
+  let val = Math.max(1, Math.round(base50 * scale));
+  return {
+    key: def.key,
+    def,
+    tier,
+    val,
+    text: `${def.name}：${def.label} +${val}${def.unit}`
+  };
+}
+
+function rsRollDropPowerPct(hqBoostPct, tier) {
   // ⚖️ v4.51 硬核 +50% 階梯加權分佈：10-24% (50%) / 25-34% (30%) / 35-42% (13%) / 43-47% (5.5%) / 48-50% (1.5%)
   // 高難／席琳組隊高品質加成（上限 55%）：將部分低段位權重平順轉移至中高段位
+  // v4.57：依遺物石階級 T1~T4 線性映射至 [minPct, 50]，保留高段稀缺曲線並確保高階石不掉出異常低值
   let boost = Math.min(55, Math.max(0, Number(hqBoostPct) || 0));
   let shift = boost > 0 ? (0.50 * (boost / 100)) : 0;
   let w1 = 0.50 - shift;
@@ -666,11 +831,15 @@ function rsRollDropPowerPct(hqBoostPct) {
   let w3 = w2 + 0.13 + shift * 0.35;
   let w4 = w3 + 0.055 + shift * 0.16;
   let r = Math.random();
-  if (r < w1) return 10 + Math.floor(Math.random() * 15);
-  if (r < w2) return 25 + Math.floor(Math.random() * 10);
-  if (r < w3) return 35 + Math.floor(Math.random() * 8);
-  if (r < w4) return 43 + Math.floor(Math.random() * 5);
-  return 48 + Math.floor(Math.random() * 3);
+  let rawPct;
+  if (r < w1) rawPct = 10 + Math.floor(Math.random() * 15);
+  else if (r < w2) rawPct = 25 + Math.floor(Math.random() * 10);
+  else if (r < w3) rawPct = 35 + Math.floor(Math.random() * 8);
+  else if (r < w4) rawPct = 43 + Math.floor(Math.random() * 5);
+  else rawPct = 48 + Math.floor(Math.random() * 3);
+  let minPct = rsMinPowerPctForTier(tier);
+  if (minPct <= 10) return rawPct;
+  return Math.min(50, Math.max(minPct, Math.round(minPct + ((rawPct - 10) / 40) * (50 - minPct))));
 }
 
 function rsEffectivePowerPct(stoneInst) {
@@ -1157,7 +1326,8 @@ function rsApplyAllSocketedStats(ent, d) {
       aggroWeight: 0, extraMpPerEn: 0, heavyBonusDmg: 0, eleBonusDmgFlat: 0,
       immParalyzeBonusDmg: 0, silencedBonusDmg: 0, poisonedBonusDmg: 0,
       slowedBonusDmg: 0, frozenBonusDmg: 0, meleeHaste: 0, polyAtkSpdPct: 0,
-      polyAllStats: 0, killHealHp: 0, killTeamHealPct: 0, bossEncounterPct: 0,
+      polyAllStats: 0, killHealHp: 0, killHealMp: 0, killTeamHealPct: 0, bossEncounterPct: 0,
+      bonusExpPct: 0, bonusGoldPct: 0, bonusDropPct: 0,
       swordStr: 0, crushDr: 0, hurtExplode: 0, thorns: 0, dmgReflect: 0,
       dotMpRefund: 0, statusHealHp: 0, physDrGated: 0, mrPerWisScale: 0,
       drPerEr: 0, drPerErScale: 0, lvDmgDiv: 0, lvDmgScale: 0,
@@ -1215,6 +1385,8 @@ function rsApplyAllSocketedStats(ent, d) {
   let usedCorruptIds = new Set();
   let usedRunewordIds = new Set();
   let activeStonesByHost = new Map();
+  let subCapped = { exp: 0, gold: 0, drop: 0, movespd: 0, potion: 0, resist: 0 };
+  let isMainOwner = !(ent && ent._allyName);
 
   function _addStatObj(obj, isRangedWpn) {
     if (!obj) return;
@@ -1307,6 +1479,26 @@ function rsApplyAllSocketedStats(ent, d) {
     let sc = rsComputeScaledStone(item.stone, item.mult);
     if (!sc) continue;
     _addStatObj(sc.stats, isRangedHost);
+    // 🍀 v4.57 T1／T2 啟靈詞綴結算（13 種精選，帶全身總上限保護）
+    let sub = rsComputeSubAffixBonus(item.stone, item.mult);
+    if (sub && sub.val > 0) {
+      let sv = sub.val;
+      switch (sub.key) {
+        case 'exp':       if (isMainOwner) subCapped.exp += sv; break;
+        case 'gold':      if (isMainOwner) subCapped.gold += sv; break;
+        case 'drop':      if (isMainOwner) subCapped.drop += sv; break;
+        case 'movespd':   if (isMainOwner) subCapped.movespd += sv; break;
+        case 'potion':    subCapped.potion += sv; break;
+        case 'resist':    subCapped.resist += sv; break;
+        case 'kill_hp':   rc.nums.killHealHp += sv; break;
+        case 'kill_mp':   rc.nums.killHealMp += sv; break;
+        case 'atkspd':    d.atkSpdPct = (d.atkSpdPct || 0) + sv; break;
+        case 'hit_all':   d.meleeHit += sv; d.rangedHit += sv; d.magicHit = (d.magicHit || 0) + sv; break;
+        case 'dmg_all':   d.meleeDmg += sv; d.rangedDmg += sv; d.magicDmg = (d.magicDmg || 0) + sv; break;
+        case 'crit_all':  d.meleeCrit = (d.meleeCrit || 0) + sv; d.rangedCrit = (d.rangedCrit || 0) + sv; break;
+        case 'all_stats': d.str += sv; d.dex += sv; d.con += sv; d.int += sv; d.wis += sv; d.cha += sv; break;
+      }
+    }
     if (sc.raceDmg) {
       rc.racePctByGroup[sc.raceDmg.group] = Math.min(60, (rc.racePctByGroup[sc.raceDmg.group] || 0) + sc.raceDmg.pct);
     }
@@ -1443,6 +1635,14 @@ function rsApplyAllSocketedStats(ent, d) {
       if (Object.keys(sp).length) rc.specials.push(sp);
     }
   }
+
+  // 🍀 v4.57 套用 T1／T2 啟靈詞綴之有上限項目（防全身疊滿數值失控）
+  if (subCapped.exp > 0)     rc.nums.bonusExpPct  = Math.min(RELIC_T12_SUB_AFFIXES.exp.cap, subCapped.exp);
+  if (subCapped.gold > 0)    rc.nums.bonusGoldPct = Math.min(RELIC_T12_SUB_AFFIXES.gold.cap, subCapped.gold);
+  if (subCapped.drop > 0)    rc.nums.bonusDropPct = Math.min(RELIC_T12_SUB_AFFIXES.drop.cap, subCapped.drop);
+  if (subCapped.movespd > 0) d.moveSpeedPct = (d.moveSpeedPct || 0) + Math.min(RELIC_T12_SUB_AFFIXES.movespd.cap, subCapped.movespd);
+  if (subCapped.potion > 0)  rc.nums.potionBonus = (rc.nums.potionBonus || 0) + Math.min(RELIC_T12_SUB_AFFIXES.potion.cap, subCapped.potion);
+  if (subCapped.resist > 0)  rc.abnormalResist = Math.min(100, rc.abnormalResist + Math.min(RELIC_T12_SUB_AFFIXES.resist.cap, subCapped.resist));
 
   // 評估全身各裝備已啟動的【符文之語】（只用唯一有效石頭計算；同名組合全身限生效 1 組）
   if (ent.eq) {
@@ -2061,10 +2261,10 @@ function rsRecordDexBest(id, pct) {
 // 💎 v4.51 同品階同名遺物石自動堆疊輔助（同名＋同%＋同星＋同鎖＋未洗練才合併，確保單顆洗練互不污染）
 function rsStoneStackKey(st) {
   if (!st || !isRelicStoneItem(st)) return null;
-  if ((st.relicRefines || 0) > 0 || st._pendingRefinePct != null || st.relicMod || st.relicCorrupted) return null;
+  if ((st.relicRefines || 0) > 0 || st._pendingRefinePct != null || st._pendingSubChoices || st.relicMod || st.relicCorrupted) return null;
   let pct = Math.max(10, Math.min(50, Math.round(Number(st.relicPowerPct) || 10)));
   let star = Math.max(0, Math.floor(Number(st.relicStar) || 0));
-  return `${st.id}|${pct}|${star}|${st.lock ? 1 : 0}`;
+  return `${st.id}|${pct}|${star}|${st.lock ? 1 : 0}|${st.relicSubKey || ''}`;
 }
 function rsPushOrStackStone(stObj) {
   if (!stObj || typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return stObj;
@@ -2141,27 +2341,17 @@ function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
   let meta = RELIC_STONE_META[id];
   if (!meta) return false;
   let totalCnt = Math.max(1, Math.floor(Number(cnt) || 1));
-  let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(player.rsAutoDismantleBelow) || 0)));
-  let keepTier = rsGetAutoKeepTier();
-  let keepFirst = rsGetAutoKeepFirst();
   let hqBoost = (!forceNormal && typeof _lootMobInfo !== 'undefined' && _lootMobInfo && _lootMobInfo.squadQualityBoostPct > 0)
     ? _lootMobInfo.squadQualityBoostPct : 0;
   let lastPush = null;
 
   for (let n = 0; n < totalCnt; n++) {
-    let pct = (typeof window !== 'undefined' && window._egStonePowerOverride >= 10) ? Math.min(50, Math.round(window._egStonePowerOverride)) : rsRollDropPowerPct(hqBoost);
-    let isNewDex = !(player.relicDexBest && player.relicDexBest[id] > 0);
+    let minPct = rsMinPowerPctForTier(meta.tier);
+    let pct = (typeof window !== 'undefined' && window._egStonePowerOverride >= 10)
+      ? Math.min(50, Math.max(minPct, Math.round(window._egStonePowerOverride)))
+      : rsRollDropPowerPct(hqBoost, meta.tier);
     rsRecordDexBest(id, pct);
-    let protectedByTier = (keepTier > 0 && (meta.tier || 1) >= keepTier);
-    let protectedByFirst = (keepFirst && isNewDex);
-    if (!forceNormal && autoThresh > 0 && pct < autoThresh && !protectedByTier && !protectedByFirst) {
-      let sh = rsShardYieldForStone({ id, relicPowerPct: pct });
-      gainItem(RELIC_SHARD_ID, sh, true, true);
-      if (!silent && typeof logSys === 'function') {
-        logSys(`<span class="text-cyan-300">♻️ 自動分解【${meta.stoneName} ${pct}%】→ 遺物碎片 ×${sh}</span>`);
-      }
-      continue;
-    }
+    // 💎 v4.57 取消掉落當下即時自動分解（改由每 5 分鐘定期掃描 rsAutoDismantleSweep 執行，保留緩衝時間讓玩家檢視與上鎖）
     let stObj = {
       id, uid: (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7))),
       cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: false, junk: false,
@@ -2173,6 +2363,96 @@ function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
     }
   }
   return lastPush || true;
+}
+
+// ♻️ v4.57 每 5 分鐘定期自動分解掃描（由 js/03 gameLoop 定時呼叫；絕不誤拆上鎖／已覺醒／已洗練／已啟靈／受高階或首顆保護之遺物石）
+function rsAutoDismantleSweep() {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return { ok: false, count: 0, shards: 0 };
+  let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(player.rsAutoDismantleBelow) || 0)));
+  if (autoThresh <= 0) return { ok: false, count: 0, shards: 0 };
+  let keepTier = rsGetAutoKeepTier();
+  let keepFirst = rsGetAutoKeepFirst();
+
+  // 統計每種石頭的已保有狀態（身上鑲嵌或背包中不受本次拆解的顆數），供「圖鑑首顆保護」判定
+  let keptCountById = Object.create(null);
+  const _markKept = (id, n) => { if (id) keptCountById[id] = (keptCountById[id] || 0) + (n || 1); };
+  if (player.eq) {
+    for (let sl in player.eq) {
+      let host = player.eq[sl];
+      if (host && Array.isArray(host.relicStones)) host.relicStones.forEach(s => { if (s && s.id) _markKept(s.id, 1); });
+    }
+  }
+  if (Array.isArray(player.allies)) {
+    for (let a of player.allies) {
+      if (!a || !a.eq) continue;
+      for (let sl in a.eq) {
+        let host = a.eq[sl];
+        if (host && Array.isArray(host.relicStones)) host.relicStones.forEach(s => { if (s && s.id) _markKept(s.id, 1); });
+      }
+    }
+  }
+
+  const _isProtectedStack = (it) => {
+    let meta = RELIC_STONE_META[it.id];
+    if (!meta) return true;
+    if (it.lock) return true;
+    if ((it.relicStar || 0) > 0) return true;
+    if ((it.relicRefines || 0) > 0) return true;
+    if (it.relicSubKey) return true;
+    if ((it.relicPowerPct || 10) >= autoThresh) return true;
+    if (keepTier > 0 && (meta.tier || 1) >= keepTier) return true;
+    return false;
+  };
+
+  for (let i = 0; i < player.inv.length; i++) {
+    let it = player.inv[i];
+    if (it && isRelicStoneItem(it) && _isProtectedStack(it)) {
+      _markKept(it.id, Math.max(1, Math.floor(Number(it.cnt) || 1)));
+    }
+  }
+
+  // 依效能由高到低掃描候選，確保 keepFirst 優先保留該種石頭中效能最高的一顆
+  let candIdx = [];
+  for (let i = 0; i < player.inv.length; i++) {
+    let it = player.inv[i];
+    if (it && isRelicStoneItem(it) && !_isProtectedStack(it)) candIdx.push(i);
+  }
+  if (!candIdx.length) return { ok: false, count: 0, shards: 0 };
+  candIdx.sort((a, b) => (player.inv[b].relicPowerPct || 10) - (player.inv[a].relicPowerPct || 10));
+
+  let totalCount = 0;
+  let totalShards = 0;
+  let removeSet = new Set();
+  for (const idx of candIdx) {
+    let it = player.inv[idx];
+    let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+    let canDismantle = cnt;
+    if (keepFirst && !(keptCountById[it.id] > 0)) {
+      canDismantle = cnt - 1;
+      _markKept(it.id, 1);
+    }
+    if (canDismantle <= 0) continue;
+    let perYield = rsShardYieldForStone(it);
+    totalCount += canDismantle;
+    totalShards += perYield * canDismantle;
+    if (canDismantle >= cnt) {
+      removeSet.add(idx);
+    } else {
+      it.cnt = cnt - canDismantle;
+    }
+  }
+  if (removeSet.size > 0) {
+    player.inv = player.inv.filter((_, idx) => !removeSet.has(idx));
+  }
+  if (totalCount > 0) {
+    gainItem(RELIC_SHARD_ID, totalShards, true, true);
+    if (typeof renderTabs === 'function') renderTabs(true);
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-cyan-300">♻️【定期自動分解】已清理背包 <b>${totalCount}</b> 顆低於 ${autoThresh}% 遺物石 → <b>遺物碎片 ×${totalShards}</b>（每 5 分鐘檢查一次）</span>`);
+    }
+  }
+  return { ok: totalCount > 0, count: totalCount, shards: totalShards };
 }
 
 // 強化爆裝時自動回收鑲嵌於該裝備的遺物石（絕不隨裝備消失）
@@ -2243,6 +2523,16 @@ function rsSocketStone(hostUid, stoneUid, replaceIdx = -1) {
   if (!Array.isArray(h.item.relicStones)) h.item.relicStones = [];
 
   let stoneObj = _rsCloneStoneForSocket(s.stone);
+  // 若自堆疊中取出一顆鑲嵌，給予獨立 uid，避免與背包剩餘堆疊碰撞導致歐林洗練／重洗找錯對象
+  if ((s.stone.cnt || 1) > 1) {
+    stoneObj.uid = (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)));
+  }
+  // 🍀 v4.57 T1／T2 遺物石鑲嵌自動免費啟靈（掉落時不帶詞綴以保 0 雜格，裝上裝備瞬間自動開啟 13 選 1）
+  let newlyAwakenedSub = null;
+  if (rsIsT12SubEligible(stoneObj) && !stoneObj.relicSubKey) {
+    stoneObj.relicSubKey = rsRollSubAffixKey();
+    newlyAwakenedSub = rsComputeSubAffixBonus(stoneObj);
+  }
   let replacedName = null;
   if (replaceIdx >= 0 && replaceIdx < h.item.relicStones.length) {
     let oldSt = h.item.relicStones[replaceIdx];
@@ -2261,9 +2551,10 @@ function rsSocketStone(hostUid, stoneUid, replaceIdx = -1) {
   let meta = RELIC_STONE_META[stoneObj.id];
   if (typeof logSys === 'function') {
     let exMsg = chk.isExclusiveMatch ? ' <b class="text-amber-300">【古物昇華・神話共鳴啟動！】</b>' : '';
-    logSys(`<span class="text-cyan-300 font-bold">💎 鑲嵌成功：</span>【${meta.stoneName} (${rsEffectivePowerPct(stoneObj)}%)】已鑲嵌至【${DB.items[h.item.id].n}】${replacedName ? `（覆蓋銷毀 ${replacedName}）` : ''}！${exMsg}`);
+    let subMsg = newlyAwakenedSub ? ` <b class="text-emerald-300">🍀 啟靈獲得【${newlyAwakenedSub.text}】！</b>` : '';
+    logSys(`<span class="text-cyan-300 font-bold">💎 鑲嵌成功：</span>【${meta.stoneName} (${rsEffectivePowerPct(stoneObj)}%)】已鑲嵌至【${DB.items[h.item.id].n}】${replacedName ? `（覆蓋銷毀 ${replacedName}）` : ''}！${exMsg}${subMsg}`);
   }
-  return { ok: true, isExclusiveMatch: chk.isExclusiveMatch };
+  return { ok: true, isExclusiveMatch: chk.isExclusiveMatch, awakenedSub: newlyAwakenedSub };
 }
 
 // 付費安全拆石（100% 完整退回背包）
@@ -2355,16 +2646,20 @@ function rsRollRefineStone(stoneUid) {
   }
 
   st.relicRefines = (st.relicRefines || 0) + 1;
-  let newPct = rsRollDropPowerPct();
+  let _stMeta = RELIC_STONE_META[st.id];
+  let _stTier = (_stMeta && _stMeta.tier) || 1;
+  let _stFloor = rsMinPowerPctForTier(_stTier);
+  let newPct = rsRollDropPowerPct(0, _stTier);
   let pityMsg = '';
   if (st.relicRefines % 25 === 0) {
     newPct = Math.max(newPct, 45 + Math.floor(Math.random() * 6)); // 45~50%
     pityMsg = '（25 次高階保底觸發！）';
   } else if (st.relicRefines % 10 === 0) {
-    newPct = Math.max(newPct, 35 + Math.floor(Math.random() * 10)); // 35~44%
+    let p10Base = Math.max(35, _stFloor);
+    newPct = Math.max(newPct, p10Base + Math.floor(Math.random() * Math.max(1, 45 - p10Base))); // 35~44%（含高階保底）
     pityMsg = '（10 次保底觸發！）';
   }
-  newPct = Math.min(50, newPct);
+  newPct = Math.min(50, Math.max(_stFloor, newPct));
   st._pendingRefinePct = newPct;
   st._pendingPityMsg = pityMsg;
   if (typeof saveGame === 'function') saveGame();
@@ -2426,6 +2721,62 @@ function rsDirectedForgeStone(stoneUid) {
   return { ok: true, oldPct, newPct, gain: newPct - oldPct };
 }
 
+// 🍀 v4.57 歐林工坊：T1／T2 農圖機能詞綴重洗（3 選 1，可保留原詞綴，不動效能 % 與星級）
+function rsRollSubAffixStone(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s) return { ok: false, reason: '找不到遺物石' };
+  let st = s.stone;
+  if (!rsIsT12SubEligible(st)) return { ok: false, reason: '僅 T1／T2 遺物石擁有農圖機能詞綴' };
+  if (!st.relicSubKey) return { ok: false, reason: '此遺物石尚未啟靈，請先鑲嵌至裝備免費自動啟靈' };
+  if (Array.isArray(st._pendingSubChoices) && st._pendingSubChoices.length) {
+    return { ok: false, reason: '請先從下方 3 選 1 結果中選擇套用或保留原詞綴' };
+  }
+  let cost = rsSubAffixRerollCost(st);
+  if (rsCountShards() < cost.shards) return { ok: false, reason: `遺物碎片不足（需 ${cost.shards}）` };
+  if ((player.gold || 0) < cost.gold) return { ok: false, reason: `金幣不足（需 ${cost.gold.toLocaleString()}）` };
+  rsConsumeShards(cost.shards);
+  player.gold -= cost.gold;
+
+  if (s.where === 'inv' && (st.cnt || 1) > 1) {
+    st = rsDetachOneStoneFromStack(s.invIdx) || st;
+    if (typeof _rsSelForgeStoneUid !== 'undefined' && _rsSelForgeStoneUid === stoneUid) _rsSelForgeStoneUid = st.uid;
+  }
+
+  let choices = rsRollSubAffixChoices(st.relicSubKey, 3);
+  st._pendingSubChoices = choices;
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, oldKey: st.relicSubKey, choices, uid: st.uid };
+}
+
+function rsConfirmSubAffixStone(stoneUid, chosenKey) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s || !Array.isArray(s.stone._pendingSubChoices) || !s.stone._pendingSubChoices.length) {
+    return { ok: false, reason: '無待確認的機能詞綴結果' };
+  }
+  let st = s.stone;
+  let choices = st._pendingSubChoices.slice();
+  delete st._pendingSubChoices;
+  let applied = false;
+  if (chosenKey && choices.includes(chosenKey) && RELIC_T12_SUB_AFFIXES[chosenKey]) {
+    st.relicSubKey = chosenKey;
+    applied = true;
+    let sub = rsComputeSubAffixBonus(st);
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-emerald-300 font-bold">🍀【機能詞綴重洗】</span>【${RELIC_STONE_META[st.id].stoneName}】已套用新機能 <b>${sub ? sub.text : chosenKey}</b>！`);
+    }
+  } else {
+    let oldSub = rsComputeSubAffixBonus(st);
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-slate-300">↩【機能詞綴重洗】已保留【${RELIC_STONE_META[st.id].stoneName}】原機能（${oldSub ? oldSub.text : '原詞綴'}）。</span>`);
+    }
+  }
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, applied, finalKey: st.relicSubKey };
+}
+
 // ----- 六、舊存檔無痛遷移（將既有的舊遺物裝備自動轉為遺物石） -----
 function rsMigrateLegacyRelics(optWarehouse) {
   if (typeof player === 'undefined' || !player) return 0;
@@ -2483,7 +2834,7 @@ function rsMigrateLegacyRelics(optWarehouse) {
       }
     }
   }
-  // 4. 共用倉庫內既有舊遺物裝備（缺少 relicPowerPct 或堆疊 cnt > 1）→ 補齊／拆分為單顆遺物石（僅於有變更時回寫）
+  // 4. 共用倉庫內既有舊遺物裝備（缺少 relicPowerPct）→ 補齊遺物石屬性並保留原堆疊數（僅於有變更時回寫）
   let whMigrated = 0;
   try {
     let wh = (optWarehouse && typeof optWarehouse === 'object') ? optWarehouse
@@ -2495,9 +2846,10 @@ function rsMigrateLegacyRelics(optWarehouse) {
         let it = wh.items[i];
         if (it && isRelicStoneItem(it)) {
           let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
-          if (it.relicPowerPct == null || cnt > 1) {
-            nextItems.push(_toStone(it));
-            for (let k = 1; k < cnt; k++) nextItems.push(_toStone({ ...it, uid: null }));
+          if (it.relicPowerPct == null) {
+            let conv = _toStone(it);
+            conv.cnt = cnt;
+            nextItems.push(conv);
             whMigrated += cnt;
             whChanged = true;
             continue;
@@ -2514,14 +2866,88 @@ function rsMigrateLegacyRelics(optWarehouse) {
   } catch (e) {
     if (typeof console !== 'undefined' && console.warn) console.warn('rsMigrateLegacyRelics warehouse', e);
   }
-  if (migrated > 0) {
+  // 5. v4.57 非破壞性向上補齊：舊存檔中低於該階保底效能（T1:10 / T2:18 / T3:26 / T4:35）的遺物石自動補至階級下限
+  //    （只升不降、不刪石、不動堆疊／星級／鎖定；下限 ≤ 35 < 50，不影響 js/36-relic-breakthrough.js 的滿值覺醒門檻）
+  let lifted = 0;
+  let whLifted = 0;
+  function _liftStone(st) {
+    if (!st || !isRelicStoneItem(st)) return 0;
+    let meta = RELIC_STONE_META[st.id];
+    let floorPct = rsMinPowerPctForTier(meta ? meta.tier : 1);
+    let cur = Math.round(Number(st.relicPowerPct) || 0);
+    if (cur > 0 && cur < floorPct) {
+      st.relicPowerPct = floorPct;
+      rsRecordDexBest(st.id, floorPct);
+      return Math.max(1, Math.floor(Number(st.cnt) || 1));
+    }
+    return 0;
+  }
+  function _liftHostSockets(host, autoAwakenSub) {
+    if (!host || !Array.isArray(host.relicStones)) return 0;
+    let n = 0;
+    for (let j = 0; j < host.relicStones.length; j++) {
+      let st = host.relicStones[j];
+      n += _liftStone(st);
+      if (autoAwakenSub && st && rsIsT12SubEligible(st) && !st.relicSubKey) {
+        st.relicSubKey = rsRollSubAffixKey();
+        n++;
+      }
+    }
+    return n;
+  }
+  if (Array.isArray(player.inv)) {
+    let invLifted = 0;
+    for (let i = 0; i < player.inv.length; i++) {
+      let it = player.inv[i];
+      if (!it) continue;
+      invLifted += _liftStone(it);
+      invLifted += _liftHostSockets(it, false);
+    }
+    if (invLifted > 0) {
+      rsCompactRelicStoneStacks(player.inv);
+      lifted += invLifted;
+    }
+  }
+  if (player.eq) {
+    for (let slot in player.eq) lifted += _liftHostSockets(player.eq[slot], true);
+  }
+  if (Array.isArray(player.allies)) {
+    for (let a of player.allies) {
+      if (!a || !a.eq) continue;
+      for (let slot in a.eq) lifted += _liftHostSockets(a.eq[slot], true);
+    }
+  }
+  try {
+    let wh2 = (optWarehouse && typeof optWarehouse === 'object') ? optWarehouse
+      : (typeof loadWarehouse === 'function' ? loadWarehouse() : null);
+    if (wh2 && Array.isArray(wh2.items)) {
+      for (let i = 0; i < wh2.items.length; i++) {
+        let it = wh2.items[i];
+        if (!it) continue;
+        whLifted += _liftStone(it);
+        whLifted += _liftHostSockets(it);
+      }
+      if (whLifted > 0 && typeof saveWarehouse === 'function') {
+        saveWarehouse(wh2);
+        lifted += whLifted;
+      }
+    }
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.warn) console.warn('rsMigrateLegacyRelics lift warehouse', e);
+  }
+
+  if (migrated > 0 || lifted > 0) {
     if (typeof calcStats === 'function') calcStats();
-    if (typeof logSys === 'function') {
+    if (migrated > 0 && typeof logSys === 'function') {
       let whNote = whMigrated > 0 ? `（含共用倉庫 ${whMigrated} 件）` : '';
       logSys(`<span class="text-cyan-300 font-bold">💎【系統遷移】已將舊存檔中 ${migrated} 件遺物${whNote}無損轉換為「遺物石」（保底 40%～50%），請至奇岩【遺物工匠 · 歐林】鑲嵌至裝備！</span>`);
     }
+    if (lifted > 0 && typeof logSys === 'function') {
+      let whLiftNote = whLifted > 0 ? `（含共用倉庫 ${whLifted} 顆）` : '';
+      logSys(`<span class="text-emerald-300 font-bold">💎【階級數值校準】已為舊存檔中 ${lifted} 顆低於階級保底之遺物石${whLiftNote}自動向上補齊效能下限！</span>`);
+    }
   }
-  return migrated;
+  return migrated + lifted;
 }
 
 // ----- 七、Tooltip 與描述產生器（遺物石本體 + 已鑲嵌裝備孔位預覽） -----
@@ -2649,6 +3075,15 @@ function rsBuildStoneDescHTML(stoneInst) {
   if (lines.length) {
     html += `<div style="color:#e2e8f0;font-size:12px;margin-top:4px;line-height:1.5;">${lines.map(l => '・' + l).join('<br>')}</div>`;
   }
+  if (rsIsT12SubEligible(stoneInst)) {
+    let sub = rsComputeSubAffixBonus(stoneInst);
+    if (sub) {
+      let capNote = sub.def.cap > 0 ? `（全身同項上限 +${sub.def.cap}${sub.def.unit}）` : '';
+      html += `<div style="color:#34d399;font-size:12px;margin-top:4px;padding:3px 6px;border-radius:4px;background:rgba(6,78,59,.45);border:1px solid rgba(52,211,153,.45);">🍀 <b>【T${sub.tier} 農圖機能】${sub.text}</b><span style="color:#a7f3d0;font-size:10px;">${capNote}</span></div>`;
+    } else {
+      html += `<div style="color:#6ee7b7;font-size:11px;margin-top:4px;">🍀 【T${meta.tier} 專屬啟靈】鑲嵌至裝備時自動免費獲得 1 條農圖／能力詞綴（13 選 1），啟靈後可於歐林 3 選 1 重洗</div>`;
+    }
+  }
   html += `<div style="color:#94a3b8;font-size:10px;margin-top:3px;">🔒 全身唯一法則：同遺物石全身限裝 1 個</div>`;
   html += `<div style="color:#67e8f9;font-size:11px;margin-top:3px;">♻️ 分解可得：遺物碎片 ×${rsShardYieldForStone(stoneInst)} ｜ 可於奇岩【遺物工匠 · 歐林】洗練、鑲嵌與分解</div>`;
   html += `</div>`;
@@ -2675,6 +3110,10 @@ function rsBuildHostSocketsHTML(hostItem) {
     let brief = rsFormatStoneBriefEffects(sc).slice(0, 3).join('；');
     let tagBadges = rsFormatTagBadgesHtml(st);
     html += `<div style="font-size:11px;margin-top:3px;color:${qm.color};">◆ ${_rsTierBadgeHtml(meta.tier, false)} <b>${meta.stoneName} (${effPct}%・${qm.label})</b> ${tagBadges} <span class="text-slate-300">${brief}</span></div>`;
+    let sub = rsComputeSubAffixBonus(st);
+    if (sub) {
+      html += `<div style="font-size:11px;color:#34d399;margin-left:10px;">🍀 【T${sub.tier} 農圖機能】${sub.text}</div>`;
+    }
     let asc = rsComputeExclusiveAscension(hostItem, st);
     if (asc) {
       html += `<div style="font-size:11px;color:#fde047;margin-left:10px;">⭐ 【古物昇華・神話共鳴】：${asc.summary}</div>`;
@@ -3469,6 +3908,53 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       <button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">💎 前往裝備鑲嵌 ➔</button>
     </div>` : '';
 
+    let subAffixCardHtml = '';
+    if (rsIsT12SubEligible(st)) {
+      let curSub = rsComputeSubAffixBonus(st);
+      let cSub = rsSubAffixRerollCost(st);
+      let hasPendingSub = Array.isArray(st._pendingSubChoices) && st._pendingSubChoices.length > 0;
+      let canPaySub = !!curSub && !hasPendingSub && shards >= cSub.shards && gold >= cSub.gold;
+      let subMiss = [];
+      if (shards < cSub.shards) subMiss.push(`缺 ${cSub.shards - shards} 遺物碎片`);
+      if (gold < cSub.gold) subMiss.push(`缺 ${(cSub.gold - gold).toLocaleString()} 金幣`);
+      let subPendingHtml = '';
+      if (hasPendingSub) {
+        let choiceBtns = st._pendingSubChoices.map(ck => {
+          let preview = rsComputeSubAffixBonus(st, 1, ck);
+          if (!preview) return '';
+          let capTxt = preview.def.cap > 0 ? ` · 上限+${preview.def.cap}${preview.def.unit}` : '';
+          return `<button onclick="window._rsConfirmSubAffix('${st.uid}','${ck}')" class="btn px-2.5 py-2 text-left text-xs bg-emerald-900/80 hover:bg-emerald-700 border border-emerald-400 text-emerald-100 rounded">
+            <div class="font-bold">🍀 ${preview.def.name} <span class="text-[10px] text-emerald-300">[${preview.def.cat}]</span></div>
+            <div class="text-[11px] text-amber-200 mt-0.5">${preview.def.label} +${preview.val}${preview.def.unit}<span class="text-[10px] text-slate-300">${capTxt}</span></div>
+          </button>`;
+        }).join('');
+        subPendingHtml = `<div class="p-2.5 rounded-lg bg-emerald-950/90 border-2 border-emerald-400 my-2">
+          <div class="text-xs font-bold text-emerald-200">🍀 農圖機能 3 選 1 出爐！（點擊選擇套用，或保留原機能）</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">${choiceBtns}</div>
+          <div class="mt-2">
+            <button onclick="window._rsConfirmSubAffix('${st.uid}','')" class="btn px-3 py-1 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">↩ 保留原機能（${curSub ? curSub.text : '原詞綴'}）</button>
+          </div>
+        </div>`;
+      }
+      let subActionHtml = curSub
+        ? `<div>
+            <button onclick="window._rsDoRollSubAffix('${st.uid}')" ${!canPaySub ? 'disabled' : ''} class="btn w-full px-3 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white font-bold">🍀 重洗機能・3 選 1（${cSub.shards} 片 + ${cSub.gold.toLocaleString()} 金）</button>
+            ${(!hasPendingSub && subMiss.length) ? `<div class="rs-reason-hint">❌ ${subMiss.join('、')}</div>` : ''}
+          </div>`
+        : `<div class="text-[11px] text-emerald-300">💡 尚未啟靈：前往「裝備鑲嵌」將此石裝上裝備即可免費自動啟靈，啟靈後可於此 3 選 1 重洗！</div>`;
+      subAffixCardHtml = `<div class="mt-2">
+        <div class="rs-strategy-card" style="border-color:rgba(52,211,153,.45);">
+          <div>
+            <div class="text-xs font-bold text-emerald-300">🍀 T${meta.tier} 專屬農圖機能（13 種精選・隨效能 % 同步放大）</div>
+            <div class="text-[11px] text-slate-300 mt-1">目前機能：${curSub ? `<b class="text-emerald-200">${curSub.text}</b>` : '<span class="text-slate-400">尚未啟靈（鑲嵌時自動免費啟靈）</span>'}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">重洗採 3 選 1 且可保留原機能，絕不影響基礎效能 % 與突破星級。</div>
+          </div>
+          ${subPendingHtml}
+          ${subActionHtml}
+        </div>
+      </div>`;
+    }
+
     let stageBodyHtml = `
       <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
         <div class="flex justify-between text-[11px] text-slate-300 mb-1">
@@ -3493,7 +3979,8 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
             ${reasonHint(cRoll)}
           </div>
         </div>
-      </div>`;
+      </div>
+      ${subAffixCardHtml}`;
 
     rightPanelHtml = `<div class="flex flex-col gap-2">
       <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
@@ -3897,7 +4384,8 @@ window._rsBatchDismantle = lim => {
 };
 window._rsSetAutoDismantle = val => {
   player.rsAutoDismantleBelow = Math.max(0, Math.min(49, parseInt(val, 10) || 0));
-  _rsArtBanner = { tone: 'ok', title: player.rsAutoDismantleBelow > 0 ? `⚙️ 已設定：低於 ${player.rsAutoDismantleBelow}% 掉落自動分解為碎片（仍會登錄圖鑑）` : '⚙️ 已關閉掛機自動分解' };
+  if (typeof state !== 'undefined' && state) state._rsAutoDismantleAt = (state.ticks || 0) + 3000; // 設定後滿 5 分鐘才首次掃描
+  _rsArtBanner = { tone: 'ok', title: player.rsAutoDismantleBelow > 0 ? `⚙️ 已設定：每 5 分鐘定期自動分解背包中低於 ${player.rsAutoDismantleBelow}% 未上鎖遺物石（掉落與離線回歸保留檢視緩衝）` : '⚙️ 已關閉掛機定期自動分解' };
   if (typeof saveGame === 'function') saveGame();
   renderRelicArtisanUI();
 };
@@ -3934,6 +4422,23 @@ window._rsDoForgeRefine = uid => {
   else {
     _rsArtBanner = { tone: 'err', title: `❌ 定向精鑄失敗：${r.reason}` };
     if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoRollSubAffix = uid => {
+  let r = rsRollSubAffixStone(uid);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: '🍀 農圖機能 3 選 1 出爐！請於下方挑選套用或保留原機能。' };
+  else {
+    _rsArtBanner = { tone: 'err', title: `❌ 重洗機能失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsConfirmSubAffix = (uid, key) => {
+  let r = rsConfirmSubAffixStone(uid, key || null);
+  if (r.ok) {
+    let def = r.finalKey && RELIC_T12_SUB_AFFIXES[r.finalKey];
+    _rsArtBanner = { tone: 'ok', title: r.applied ? `✅ 已套用新農圖機能：${def ? def.name : r.finalKey}` : `↩ 已保留原農圖機能：${def ? def.name : r.finalKey}` };
   }
   renderRelicArtisanUI();
 };
@@ -4267,6 +4772,9 @@ function rsOnKill(mob) {
       let _ov = Math.max(0, player.hp + n.killHealHp - (player.mhp || 1));
       player.hp = Math.min(player.mhp || 1, player.hp + n.killHealHp);
       if (_ov > 0) rsAddOverhealShield(player, _ov);
+    }
+    if (n.killHealMp > 0) {
+      player.mp = Math.min(player.mmp || 0, (player.mp || 0) + n.killHealMp);
     }
     if (fl.necroBook && mob.race !== '建築') {
       let pct = Math.max(0.005, (n.killTeamHealPct || 1) / 100);
