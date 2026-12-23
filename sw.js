@@ -8,7 +8,7 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.55-no-auto-reload';
+const SW_VERSION = 'v4.56-sw-install-timeout';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
@@ -33,13 +33,15 @@ const CORE_SHELL_URLS = [
   './wiki/wiki-app.js'
 ];
 
+const INSTALL_FETCH_TIMEOUT_MS = 10000;
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     try {
       const cache = await caches.open(SHELL_CACHE);
       await Promise.all(
         CORE_SHELL_URLS.map((url) =>
-          fetch(new Request(url, { cache: 'no-cache' }))
+          fetchWithTimeout(new Request(url, { cache: 'no-cache' }), INSTALL_FETCH_TIMEOUT_MS)
             .then((res) => { if (res && res.ok) return cache.put(url, res); })
             .catch(() => {})
         )
