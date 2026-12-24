@@ -570,9 +570,9 @@ function getDismantleCandidates() {
     return out;
 }
 
-function dismantleWeaponByUid(targetUid) {
+function dismantleWeaponByUid(targetUid, qty = 1) {
     if (!targetUid) return false;
-    if (!_itemTransaction) return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid));
+    if (!_itemTransaction) return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid, qty));
     let idx = (player.inv || []).findIndex(i => i && i.uid === targetUid);
     if (idx === -1) return false;
     let it = player.inv[idx];
@@ -581,14 +581,19 @@ function dismantleWeaponByUid(targetUid) {
     if (!d || d.type !== 'wpn' || d.isArrow || (typeof isRelicWeaponDef === 'function' && isRelicWeaponDef(d))) return false;
     let meta = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(it.id) : null;
     if (!meta || !meta.dismantle) { logSys('<span class="text-red-400">神話武器無法分解。</span>'); return false; }
+    let stackCnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+    let takeCnt = (qty === 'all') ? stackCnt : Math.min(stackCnt, Math.max(1, Math.floor(Number(qty) || 1)));
     let fullName = (typeof getItemFullName === 'function') ? getItemFullName(it) : d.n;
     let reward = meta.dismantle;
-    let bonusCnt = (it.en || 0) >= 9 ? 1 : 0;   // +9 以上高強化武器多返還 1 份精華
-    let totalCnt = reward.cnt + bonusCnt;
-    player.inv.splice(idx, 1);
+    let bonusCnt = (it.en || 0) >= 9 ? 1 : 0;   // +9 以上高強化武器每把多返還 1 份精華
+    let unitCnt = reward.cnt + bonusCnt;
+    let totalCnt = unitCnt * takeCnt;
+    if (takeCnt >= stackCnt) player.inv.splice(idx, 1);
+    else it.cnt = stackCnt - takeCnt;
     gainItem(reward.id, totalCnt, false, true);
     let rName = (DB.items[reward.id] && DB.items[reward.id].n) || reward.id;
-    logSys(`<span class="text-amber-300 font-bold">♻️【武器分解】</span>分解 ${meta.badge} ${fullName} → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
+    let qtyLabel = takeCnt > 1 ? ` ×${takeCnt}` : '';
+    logSys(`<span class="text-amber-300 font-bold">♻️【武器分解】</span>分解 ${meta.badge} ${fullName}${qtyLabel} → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
     updateUI(); renderTabs(true); saveGame();
     let div = document.getElementById('interaction-content');
     if (div) renderUniversalCraft(div, 'npc_keluya');
@@ -607,15 +612,16 @@ function dismantleWeaponsByGrade(gradeKey) {
         return 0;
     }
     let rmUids = new Set(cands.map(c => c.item.uid));
+    let totalWeapons = cands.reduce((s, c) => s + Math.max(1, Math.floor(Number(c.item.cnt) || 1)), 0);
     player.inv = player.inv.filter(i => !(i && rmUids.has(i.uid)));
-    let totalCnt = cands.length * meta.dismantle.cnt;
+    let totalCnt = totalWeapons * meta.dismantle.cnt;
     gainItem(meta.dismantle.id, totalCnt, false, true);
     let rName = (DB.items[meta.dismantle.id] && DB.items[meta.dismantle.id].n) || meta.dismantle.id;
-    logSys(`<span class="text-amber-300 font-bold">♻️【批量武器分解】</span>共分解 ${cands.length} 把 ${meta.badge} 武器 → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
+    logSys(`<span class="text-amber-300 font-bold">♻️【批量武器分解】</span>共分解 ${totalWeapons} 把 ${meta.badge} 武器 → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
     updateUI(); renderTabs(true); saveGame();
     let div = document.getElementById('interaction-content');
     if (div) renderUniversalCraft(div, 'npc_keluya');
-    return cands.length;
+    return totalWeapons;
 }
 
 function doKeluyaEssenceExchange(idx) {
@@ -651,8 +657,11 @@ function doKeluyaEssenceExchange(idx) {
 function buildWeaponDismantleHTML() {
     let cands = getDismantleCandidates();
     let countByGrade = { normal: 0, uncommon: 0, rare: 0 };
+    let totalWpnCnt = 0;
     cands.forEach(c => {
-        if ((c.item.en || 0) < 7 && countByGrade[c.meta.key] !== undefined) countByGrade[c.meta.key]++;
+        let q = Math.max(1, Math.floor(Number(c.item.cnt) || 1));
+        totalWpnCnt += q;
+        if ((c.item.en || 0) < 7 && countByGrade[c.meta.key] !== undefined) countByGrade[c.meta.key] += q;
     });
     let haveRare = invCountId('mat_grade_rare_essence');
     let haveHero = invCountId('mat_grade_hero_soul');
@@ -666,27 +675,35 @@ function buildWeaponDismantleHTML() {
           <button class="btn bg-slate-700 hover:bg-slate-600 border-slate-500 text-xs py-1.5 px-3" onclick="dismantleWeaponsByGrade('normal')" ${countByGrade.normal ? '' : 'disabled'}>一鍵分解【一般・白】(${countByGrade.normal})</button>
           <button class="btn bg-emerald-900 hover:bg-emerald-800 border-emerald-600 text-xs py-1.5 px-3" onclick="dismantleWeaponsByGrade('uncommon')" ${countByGrade.uncommon ? '' : 'disabled'}>一鍵分解【高級・綠】(${countByGrade.uncommon})</button>
           <button class="btn bg-blue-900 hover:bg-blue-800 border-blue-600 text-xs py-1.5 px-3" onclick="dismantleWeaponsByGrade('rare')" ${countByGrade.rare ? '' : 'disabled'}>一鍵分解【稀有・藍】(${countByGrade.rare})</button>
-          <span class="text-slate-400 text-xs self-center">※ 批量分解自動保留 +7 以上強化武；紫／金武僅限下方單件分解以防誤拆</span>
+          <span class="text-slate-400 text-xs self-center">※ 批量分解自動保留 +7 以上強化武；紫／金武僅限下方單件或同疊全拆以防誤拆</span>
         </div>
       </div>
     `;
 
     if (cands.length) {
-        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${cands.length} 件）：</div><div class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
+        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${totalWpnCnt} 件）：</div><div class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
         cands.forEach(c => {
             let it = c.item, d = c.def, gm = c.meta;
             let rw = gm.dismantle;
             let rwName = (DB.items[rw.id] && DB.items[rw.id].n) || rw.id;
-            let cnt = rw.cnt + ((it.en || 0) >= 9 ? 1 : 0);
+            let stackCnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+            let unitCnt = rw.cnt + ((it.en || 0) >= 9 ? 1 : 0);
+            let stackTag = stackCnt > 1 ? `<span class="text-cyan-300 text-xs font-bold shrink-0">×${stackCnt}</span>` : '';
             let warn = (it.en || 0) >= 7 ? `<span class="text-amber-300 text-xs ml-1">⚠️ 高強化 +${it.en}</span>` : '';
+            let allBtn = stackCnt > 1
+                ? `<button class="btn bg-amber-900 hover:bg-amber-800 border-amber-600 text-xs py-1 px-2.5 shrink-0" onclick="dismantleWeaponByUid('${it.uid}', 'all')">全拆(×${stackCnt})</button>`
+                : '';
             html += `
               <div class="flex items-center justify-between gap-2 bg-slate-800/90 border border-slate-700 rounded px-3 py-2 mb-1.5">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="wpn-grade-pill" style="color:${gm.color};border-color:${gm.borderColor};">${gm.shortBadge}</span>
-                  <span class="${getItemColor(it)} font-bold text-sm truncate">${it.en ? '+' + it.en + ' ' : ''}${d.n}</span>${warn}
-                  <span class="text-slate-400 text-xs shrink-0">→ ${rwName} ×${cnt}</span>
+                  <span class="${getItemColor(it)} font-bold text-sm truncate">${it.en ? '+' + it.en + ' ' : ''}${d.n}</span>${stackTag}${warn}
+                  <span class="text-slate-400 text-xs shrink-0">→ ${rwName} ×${unitCnt}${stackCnt > 1 ? '/把' : ''}</span>
                 </div>
-                <button class="btn bg-rose-900 hover:bg-rose-800 border-rose-600 text-xs py-1 px-3 shrink-0" onclick="dismantleWeaponByUid('${it.uid}')">分解</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button class="btn bg-rose-900 hover:bg-rose-800 border-rose-600 text-xs py-1 px-3 shrink-0" onclick="dismantleWeaponByUid('${it.uid}', 1)">分解${stackCnt > 1 ? '1把' : ''}</button>
+                  ${allBtn}
+                </div>
               </div>
             `;
         });
