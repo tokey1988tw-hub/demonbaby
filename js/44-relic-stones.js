@@ -4834,6 +4834,8 @@ function rsOnKill(mob) {
       if (!a || a._downed || (a.curHp || 0) <= 0 || !a._rsCombat) return;
       let kh = a._rsCombat.nums.killHealHp || 0;
       if (kh > 0) a.curHp = Math.min(a.mhp || 1, (a.curHp || 0) + kh);
+      let km = a._rsCombat.nums.killHealMp || 0;
+      if (km > 0) a.mp = Math.min(a.mmp || 0, (a.mp || 0) + km);
     });
   }
 }

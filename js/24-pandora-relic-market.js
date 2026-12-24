@@ -1998,7 +1998,7 @@
 
     setTimeout(wanderingBuyerSystemTick, 1500);
     setInterval(wanderingBuyerSystemTick, 30000);
-    setInterval(pandoraRelicBindBoardCountdowns, 1000);
+    setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; pandoraRelicBindBoardCountdowns(); }, 1000);
     setInterval(_pinExpiryWatch, 1000);   // 📌 v3.5.77 釘選中的叫賣者一到期就換下一位（只比對兩個數字·到期那一刻才真的重畫）
     try {
         window.addEventListener('storage', e => {

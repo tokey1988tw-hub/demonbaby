@@ -940,7 +940,7 @@
         btn.onclick = function () { openPvpArena(); };
         document.body.appendChild(btn);
     }
-    setInterval(_pvpSyncEntryButton, 2000);
+    setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; _pvpSyncEntryButton(); }, 2000);
 
     // ---------- 匯出到全域 ----------
     window.pvpCardBuild = pvpCardBuild;

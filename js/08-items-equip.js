@@ -2601,36 +2601,21 @@ let _relicSummarySig = '';
 function renderRelicStoneSummary() {
     let box = document.getElementById('stats-relic-summary');
     if (!box || !player || !player.eq) return;
-    let stones = [];
-    let subAgg = {};
-    let stoneDetails = [];
+
+    // 1. 先用輕量欄位快速組裝簽章，未變動直接 early-return（避免戰鬥中每秒 10 次反覆重算）
+    let entries = [];
+    let rawSigParts = [];
     for (let sl in player.eq) {
         let host = player.eq[sl];
-        if (!host || !Array.isArray(host.relicStones)) continue;
+        if (!host || !Array.isArray(host.relicStones) || !host.relicStones.length) continue;
+        let mult = (sl === 'offwpn') ? 0.5 : 1.0;
         for (let st of host.relicStones) {
             if (!st || !st.id) continue;
-            stones.push(st);
-            let sName = (typeof DB !== 'undefined' && DB.items && DB.items[st.id]) ? (DB.items[st.id].n || st.id) : st.id;
-            let brief = '';
-            if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
-                let sc = rsComputeScaledStone(st, 1);
-                if (sc) {
-                    let arr = rsFormatStoneBriefEffects(sc);
-                    if (Array.isArray(arr) && arr.length) brief = arr.join('、');
-                }
-            }
-            if (typeof rsComputeSubAffixBonus === 'function') {
-                let sub = rsComputeSubAffixBonus(st, 1);
-                if (sub && sub.val > 0) {
-                    let def = (typeof RELIC_T12_SUB_AFFIXES !== 'undefined' && RELIC_T12_SUB_AFFIXES[sub.key]) ? RELIC_T12_SUB_AFFIXES[sub.key] : null;
-                    if (!subAgg[sub.key]) subAgg[sub.key] = { key: sub.key, label: (def && def.label) || sub.label || sub.key, unit: (def && def.unit) || sub.unit || '', val: 0, cap: (def && def.cap) || 0 };
-                    subAgg[sub.key].val += sub.val;
-                }
-            }
-            stoneDetails.push({ name: sName, brief });
+            entries.push({ slot: sl, host, stone: st, mult });
+            rawSigParts.push(`${sl}:${host.id}:${st.id}:${st.relicPowerPct || 0}:${st.relicStar || 0}:${st.relicSubKey || ''}`);
         }
     }
-    if (!stones.length) {
+    if (!entries.length) {
         if (_relicSummarySig !== 'empty') {
             _relicSummarySig = 'empty';
             box.style.display = 'none';
@@ -2638,15 +2623,14 @@ function renderRelicStoneSummary() {
         }
         return;
     }
+
     let rc = player._rsCombat || {};
     let n = rc.nums || {};
     let rwList = Array.isArray(rc.runewordList) ? rc.runewordList : [];
     let raceMap = rc.racePctByGroup || {};
     let eleMap = rc.elePctByEle || {};
     let sig = [
-        stones.length,
-        stoneDetails.map(x => `${x.name}:${x.brief}`).join(';'),
-        Object.keys(subAgg).sort().map(k => `${k}:${subAgg[k].val}`).join(','),
+        rawSigParts.join(';'),
         Object.keys(raceMap).sort().map(k => `${k}:${raceMap[k]}`).join(','),
         Object.keys(eleMap).sort().map(k => `${k}:${eleMap[k]}`).join(','),
         n.bonusExpPct || 0, n.bonusGoldPct || 0, n.bonusDropPct || 0,
@@ -2659,6 +2643,47 @@ function renderRelicStoneSummary() {
     if (sig === _relicSummarySig) return;
     _relicSummarySig = sig;
     box.style.display = 'block';
+
+    // 2. 僅在有變動時計算明細，並與 rsApplyAllSocketedStats 口徑 100% 一致（依效能降冪排序、同名只取最高 %、副手折半）
+    let effPctFn = (typeof rsEffectivePowerPct === 'function')
+        ? rsEffectivePowerPct
+        : (st => Number(st && st.relicPowerPct) || 10);
+    entries.sort((a, b) => effPctFn(b.stone) - effPctFn(a.stone));
+
+    let usedIds = new Set();
+    let subAgg = {};
+    let stoneDetails = [];
+    let activeCount = 0;
+
+    for (let item of entries) {
+        let st = item.stone;
+        let isDup = usedIds.has(st.id);
+        let sName = (typeof DB !== 'undefined' && DB.items && DB.items[st.id]) ? (DB.items[st.id].n || st.id) : st.id;
+        if (isDup) {
+            stoneDetails.push({ name: sName, brief: '', dup: true, offhand: item.mult < 1 });
+            continue;
+        }
+        usedIds.add(st.id);
+        activeCount++;
+
+        let brief = '';
+        if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
+            let sc = rsComputeScaledStone(st, item.mult);
+            if (sc) {
+                let arr = rsFormatStoneBriefEffects(sc);
+                if (Array.isArray(arr) && arr.length) brief = arr.join('、');
+            }
+        }
+        if (typeof rsComputeSubAffixBonus === 'function') {
+            let sub = rsComputeSubAffixBonus(st, item.mult);
+            if (sub && sub.val > 0) {
+                let def = (typeof RELIC_T12_SUB_AFFIXES !== 'undefined' && RELIC_T12_SUB_AFFIXES[sub.key]) ? RELIC_T12_SUB_AFFIXES[sub.key] : null;
+                if (!subAgg[sub.key]) subAgg[sub.key] = { key: sub.key, label: (def && def.label) || sub.label || sub.key, unit: (def && def.unit) || sub.unit || '', val: 0, cap: (def && def.cap) || 0 };
+                subAgg[sub.key].val += sub.val;
+            }
+        }
+        stoneDetails.push({ name: sName, brief, dup: false, offhand: item.mult < 1 });
+    }
 
     let subTags = Object.values(subAgg).map(s => {
         let shown = s.cap > 0 ? Math.min(s.cap, s.val) : s.val;
@@ -2705,13 +2730,21 @@ function renderRelicStoneSummary() {
         ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(51,65,85,0.55);font-size:11px;color:#c4b5fd;">符文之語：${rwList.map(r => `<b>【${r.name}】</b>`).join(' ')}</div>`
         : '';
     let detailHtml = stoneDetails.length
-        ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(51,65,85,0.55);font-size:11px;color:#cbd5e1;display:flex;flex-direction:column;gap:2px;">${stoneDetails.map(d => `<div><b style="color:#e2e8f0;">${d.name}</b>${d.brief ? `：<span style="color:#94a3b8;">${d.brief}</span>` : ''}</div>`).join('')}</div>`
+        ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(51,65,85,0.55);font-size:11px;color:#cbd5e1;display:flex;flex-direction:column;gap:2px;">${stoneDetails.map(d => {
+            if (d.dup) return `<div style="color:#64748b;"><span style="text-decoration:line-through;">${d.name}</span> <span style="color:#f87171;">（同名重複未生效）</span></div>`;
+            let offTag = d.offhand ? ' <span style="color:#fbbf24;">(副手折半)</span>' : '';
+            return `<div><b style="color:#e2e8f0;">${d.name}</b>${offTag}${d.brief ? `：<span style="color:#94a3b8;">${d.brief}</span>` : ''}</div>`;
+        }).join('')}</div>`
         : '';
+
+    let countTxt = activeCount < entries.length
+        ? `生效 <b style="color:#fde68a;">${activeCount}</b>/${entries.length} 顆`
+        : `共 <b style="color:#fde68a;">${entries.length}</b> 顆`;
 
     box.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid #334155;">
             <span style="font-weight:800;color:#7dd3fc;font-size:12.5px;">💎 已裝備遺物石加成總覽</span>
-            <span style="font-size:11px;color:#94a3b8;">共 <b style="color:#fde68a;">${stones.length}</b> 顆</span>
+            <span style="font-size:11px;color:#94a3b8;">${countTxt}</span>
         </div>
         ${subTags ? `<div style="margin-top:3px;">${subTags}</div>` : '<div style="font-size:11px;color:#64748b;">尚無 T1/T2 啟靈詞綴</div>'}
         ${raceEleHtml}

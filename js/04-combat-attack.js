@@ -1854,6 +1854,7 @@ function playerStatusResisted(kind) {
     if (typeof lrP9StatusResistBonus === 'function') pct += lrP9StatusResistBonus(player, kind);     // 🏹 v6.3 燃燒之箭／火精靈盾異常抗性
     if (typeof lrP10StatusResistBonus === 'function') pct += lrP10StatusResistBonus(player, kind);   // ✨ v7.1 專注意志／援護盟友全異常抗性
     if (typeof rsStatusResistBonus === 'function') pct += rsStatusResistBonus(player, kind);         // 💎 v7.0 遺物石異常抗性（10%~50% 毒/冰/麻抗）
+    if (player.d && player.d._polyAbnormalResist > 0) pct += player.d._polyAbnormalResist;           // 🦋 變身形態全異常抗性（獨立欄位避免雙算重鑄磐石意志）
     if (typeof lrIsMagicShieldStatusImmune === 'function' && lrIsMagicShieldStatusImmune(player, kind)) imm = true;   // 🏹 v6.3 魔法之盾：免疫暈眩／束縛／緩速／麻痺
     if (typeof bossResonanceCfg === 'function') { let _brc = bossResonanceCfg(player); if (_brc && _brc.abnRes > 0) pct += _brc.abnRes; }   // ✦ 王魂覺醒 III：全異常抵抗 +30%
     if (player._reaperDomSet2) pct += 10;   // 🗼 v4.0 死神支配套裝 2 件：全異常抗性 +10%
@@ -1869,7 +1870,7 @@ function playerStatusResisted(kind) {
 }
 // 🆕 v2.6.11 [傭兵能力補完 #4] 傭兵版裝備狀態抵抗/免疫（比照 playerStatusResisted·讀 ally.eq/skills/d；WEIGHT_COUNT_SLOTS 含 doll 槽→同時涵蓋娃娃 immFreeze/stunResist…）。kind ∈ freeze|stun|paralyze|sleep|slow|poison。
 function allyStatusResisted(ally, kind) {
-    let immF = { freeze: 'immFreeze', stun: 'immStun', paralyze: 'immParalyze', sleep: 'immSleep', slow: 'immSlow', poison: 'immPoison', burn: 'immBurn', blind: 'immBlind' }[kind];   // 🏺 遺物 詛咒三頭獸的犄角：immBurn→免疫灼燒；🏺 v3.7.52 司祭的無眼頭飾：immBlind→免疫闇盲
+    let immF = { freeze: 'immFreeze', stun: 'immStun', paralyze: 'immParalyze', sleep: 'immSleep', slow: 'immSlow', poison: 'immPoison', burn: 'immBurn', scald: 'immBurn', blind: 'immBlind' }[kind];   // 🏺 遺物 詛咒三頭獸的犄角／火龍甲：immBurn→免疫灼燒與燙傷；🏺 v3.7.52 司祭的無眼頭飾：immBlind→免疫闇盲
     let resF = { freeze: 'freezeResist', stun: 'stunResist', paralyze: 'paralyzeResist', sleep: 'sleepResist', slow: 'slowResist', poison: 'poisonResist' }[kind];
     // 🛡️ v3.7.77 抵抗率改「相加」（鏡像玩家 playerStatusResisted·規則完全一致）
     let pct = 0, imm = false;
@@ -1889,6 +1890,7 @@ function allyStatusResisted(ally, kind) {
     if (typeof lrP9StatusResistBonus === 'function') pct += lrP9StatusResistBonus(ally, kind);     // 🏹 v6.3 燃燒之箭／火精靈盾異常抗性
     if (typeof lrP10StatusResistBonus === 'function') pct += lrP10StatusResistBonus(ally, kind);   // ✨ v7.1 專注意志／援護盟友全異常抗性
     if (typeof rsStatusResistBonus === 'function') pct += rsStatusResistBonus(ally, kind);          // 💎 v7.0 遺物石異常抗性（傭兵）
+    if (ally.d && ally.d._polyAbnormalResist > 0) pct += ally.d._polyAbnormalResist;               // 🦋 變身形態全異常抗性（傭兵）
     if (typeof lrIsMagicShieldStatusImmune === 'function' && lrIsMagicShieldStatusImmune(ally, kind)) imm = true;   // 🏹 魔法之盾：免疫暈眩／束縛／緩速／麻痺
     if (ally._reaperDomSet2) pct += 10;   // 🗼 v4.0 死神支配套裝 2 件：全異常抗性 +10%
     let poisonImmune = kind === 'poison' && ally.d && ally.d.immPoison;

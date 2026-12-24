@@ -1030,6 +1030,7 @@ d.mr += (baseMr + bonusMr);
     p._polyDragonDmgPct = 0;
     p._polyVampPct = 0;
     p._polyFireReflect = 0;
+    d._polyAbnormalResist = 0;
     if (p.poly && typeof lrSyncPolyState === 'function') lrSyncPolyState(p.poly);
     if (p.poly && p.buffs.poly > 0 && !polyFormMatchesEquippedWeapon(p.poly, p)) {
         if (p.poly.lrMorph || p.poly.specialMorph) {
@@ -1084,7 +1085,10 @@ d.mr += (baseMr + bonusMr);
         d.mr        += (pf.mr  || 0);                                // MR
         d.meleeCrit += (pf.mcrit || 0); d.rangedCrit += (pf.rcrit || 0); d.magicCrit += (pf.magicCrit || 0);
         d.meleeCritDmg += (pf.mcritDmg || 0); d.rangedCritDmg += (pf.rcritDmg || 0); d.magicCritDmg += (pf.magicCritDmg || 0);
-        if (pf.abnormalResist) d.abnormalResist = (d.abnormalResist || 0) + pf.abnormalResist;
+        if (pf.abnormalResist) {
+            d.abnormalResist = (d.abnormalResist || 0) + pf.abnormalResist;
+            d._polyAbnormalResist = (d._polyAbnormalResist || 0) + pf.abnormalResist;
+        }
         if (pf.eleRes) { d.resFire += pf.eleRes; d.resWater += pf.eleRes; d.resEarth += pf.eleRes; d.resWind += pf.eleRes; }
         if (pf.fireRes) d.resFire += pf.fireRes;
         if (pf.hpPct) p.mhp = Math.floor(p.mhp * (1 + pf.hpPct / 100));
