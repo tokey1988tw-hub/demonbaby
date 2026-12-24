@@ -370,7 +370,7 @@ function recomputeStats() {
         p._bossPowerMap = _bpMap;
         p._bossRelicSetCount = _bpCnt;
         p._bossRelicSetTier = _bpCnt >= 6 ? 3 : (_bpCnt >= 4 ? 2 : (_bpCnt >= 2 ? 1 : 0));
-        if (typeof rsSyncRecomputeEarly === 'function') rsSyncRecomputeEarly(p);
+        if (typeof rsSyncRecomputeEarly === 'function') rsSyncRecomputeEarly(p, d);
         // ✦ 山羊惡魔的雙足【深淵主宰】：擊殺頭目 60 秒內六圍全屬性 +5
         if (_bpMap.goat_ambush && typeof state !== 'undefined' && state && (p._abyssDominionUntil || 0) > state.ticks) {
             d.str += 5; d.dex += 5; d.con += 5; d.int += 5; d.wis += 5; d.cha += 5;
