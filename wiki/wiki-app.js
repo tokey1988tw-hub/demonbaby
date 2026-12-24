@@ -642,7 +642,7 @@
     craftTown: 'all',
     colTab: 'equip', colSub: '',
     petTab: 'book', petTier: 'all',
-    morphTab: 'list', morphTier: 'all', morphRole: 'all',
+    morphTab: 'list', morphTier: 'all', morphRole: 'all', forgeSec: 'all',
     dropSort: 'rank', dropDir: -1
   };
 
@@ -1426,55 +1426,159 @@
     return `<div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.petTab === k ? ' active' : ''}" onclick="WikiApp.set('petTab','${k}')">${l}</button>`).join('')}</div>${body}`;
   }
 
-  // ==================== 9. 變身＆鍛造系統（補上變身預覽圖與鍛造每階材料） ====================
+  // ==================== 9. 變身＆鍛造系統（完整變身表＋六大鍛造強化詳解） ====================
   function renderMorphs() {
-    setHeader('變身＆鍛造系統', '完整變身表＋五大鍛造強化解說');
-    const tabs = [['list', '🦋 變身全覽與卷軸規則'], ['forge', '🔥 鍛造與進階強化解說']];
+    setHeader('變身＆鍛造系統', '完整變身表＋六大鍛造強化詳解');
+    const tabs = [['list', '🦋 變身全覽與卷軸規則'], ['forge', '🔥 鍛造與進階強化詳解']];
     if (S.morphTab === 'forge') {
       const qSteps = typeof QUALITY_UPGRADE_STEPS !== 'undefined' ? QUALITY_UPGRADE_STEPS : [];
       const rSteps = typeof RELIC_BREAKTHROUGH_STEPS !== 'undefined' ? RELIC_BREAKTHROUGH_STEPS : [];
       const refTiers = typeof REFORGE_TIER_ORDER !== 'undefined' ? REFORGE_TIER_ORDER : [];
-      const fmtMats = mats => (mats || []).map(m => `<span class="w-stat-chip">${esc(m.name)} <b>×${fmtNum(m.count)}</b></span>`).join('');
-      return `
-        <div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.morphTab === k ? ' active' : ''}" onclick="WikiApp.set('morphTab','${k}')">${l}</button>`).join('')}</div>
+      const refTierCfgs = typeof REFORGE_TIERS !== 'undefined' ? Object.values(REFORGE_TIERS) : [];
+      const refFocus = typeof REFORGE_WEAPON_FOCUS_META !== 'undefined' ? Object.values(REFORGE_WEAPON_FOCUS_META) : [];
+      const refPools = typeof REFORGE_AFFIX_POOLS !== 'undefined' ? REFORGE_AFFIX_POOLS : {};
+      const relicPools = typeof RELIC_AFFIX_POOLS !== 'undefined' ? RELIC_AFFIX_POOLS : {};
+      const t12Subs = typeof RELIC_T12_SUB_AFFIXES !== 'undefined' ? Object.values(RELIC_T12_SUB_AFFIXES) : [];
+      const bloodRates = typeof BLOOD_EXCHANGE_RATES !== 'undefined' ? BLOOD_EXCHANGE_RATES : [];
+      const fmtMats = mats => (mats || []).map(m => `<span class="w-stat-chip">${esc(m.name)} <b>×${fmtNum(m.count)}</b>${m.altName ? `（或 ${esc(m.altName)}×${fmtNum(m.altCount)}）` : ''}</span>`).join('');
+      const fmtProbs = probs => Object.entries(probs || {}).map(([k, p]) => {
+        const meta = (typeof REFORGE_TIER_META !== 'undefined' && REFORGE_TIER_META[k]) ? REFORGE_TIER_META[k] : null;
+        return `<span class="w-badge" style="${meta ? `color:${meta.color};border-color:${meta.border};` : ''}">${esc((meta && meta.label) || k)} ${Math.round(p * 100)}%</span>`;
+      }).join(' ');
+
+      const fTabs = [
+        ['all', '📋 全部展開'],
+        ['quality', '🔨 品質升階'],
+        ['reforge', '🎲 詞綴重鑄'],
+        ['breakthrough', '⭐ 遺物突破'],
+        ['relicstone', '💎 遺物石工坊'],
+        ['blood', '🩸 血祭祭壇'],
+        ['mythic', '⚡ 神話＆魔眼']
+      ];
+      const show = k => S.forgeSec === 'all' || S.forgeSec === k;
+
+      const secQuality = show('quality') ? `
         <div class="w-card w-guide-sec">
           <h3>🔨 1. 品質升階（奇岩・侏儒鍛造壇・布倫）</h3>
           <ul>
-            <li>五階品質增幅：<b>普通 (+0%) → 優良 (+50%) → 精良 (+100%) → 完美 (+200%) → 大師 (+500%)</b>。</li>
-            <li><b>保底機制</b>：全域升階累計失敗滿 <b>${typeof QUALITY_PITY_THRESHOLD !== 'undefined' ? QUALITY_PITY_THRESHOLD : 8} 次</b>，下一次 <b>100% 必成</b>！</li>
-            <li>支援使用保護卷軸防降階（金幣直購 1 億，持城 8 折＝8,000 萬）。</li>
+            <li><b>適用對象</b>：限<b>已裝備</b>之武器／防具／飾品（排除箭矢、魔法娃娃、魔眼、寵物裝備與席琳遺骸）。</li>
+            <li><b>五階品質增幅</b>：<b>普通 (+0%) → 優良 (+50%) → 精良 (+100%) → 完美 (+200%) → 大師 (+500%)</b>，放大裝備本身的固定基礎數值（六圍、AC、MR、傷害、命中等；負值攻速懲罰等不放大）。</li>
+            <li><b>失敗懲罰</b>：失敗會<b>降 1 階</b>（不會歸零、不會爆裝），消耗的材料與金幣不退還。</li>
+            <li><b>防降保護</b>：勾選使用<b>侏儒守護符</b>可防止失敗降階（金幣直購 1 億、持城 8 折 8,000 萬，或於妖魔堡血祭祭壇以 80,000 妖魔之血兌換）。</li>
+            <li><b>保底機制</b>：全域升階累計失敗滿 <b>${typeof QUALITY_PITY_THRESHOLD !== 'undefined' ? QUALITY_PITY_THRESHOLD : 8} 次</b>，下一次 <b>100% 必成</b>！中途自然成功<b>不歸零</b>，僅觸發保底必成時才歸零。</li>
           </ul>
-          ${qSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標階</th><th>成功率</th><th>金幣費用</th><th>需求材料</th></tr></thead><tbody>${qSteps.map((s, i) => `<tr><td><b>${(typeof QUALITY_TIER_NAMES !== 'undefined' && QUALITY_TIER_NAMES[i + 1]) || ('第 ' + (i + 1) + ' 階')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(s.materials)}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
-        </div>
+          ${qSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標階</th><th>成功率</th><th>金幣費用</th><th>需求材料（累加制）</th></tr></thead><tbody>${qSteps.map((s, i) => `<tr><td><b>${(typeof QUALITY_TIER_NAMES !== 'undefined' && QUALITY_TIER_NAMES[i + 1]) || ('第 ' + (i + 1) + ' 階')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(s.materials)}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
+        </div>` : '';
+
+      const renderReforgePoolList = (label, arr) => {
+        if (!Array.isArray(arr) || !arr.length) return '';
+        return `<details style="margin-top:6px;"><summary style="cursor:pointer;color:#93c5fd;font-weight:700;">📖 展開【${label}】詞綴池（共 ${arr.length} 種：一般 → 創世數值範圍）</summary>
+          <div class="w-table-wrap" style="margin-top:6px;"><table class="w-table"><thead><tr><th>詞綴名稱</th><th>一般(白)</th><th>神話(紅)</th><th>創世(炫金)</th></tr></thead><tbody>
+          ${arr.map(a => `<tr><td><b>${esc(a.name)}</b></td><td>${esc((a.white && a.white.text) || '-')}</td><td style="color:#f87171;">${esc((a.mythic && a.mythic.text) || '-')}</td><td style="color:#f472b6;">${esc((a.genesis && a.genesis.text) || '-')}</td></tr>`).join('')}
+          </tbody></table></div></details>`;
+      };
+
+      const secReforge = show('reforge') ? `
         <div class="w-card w-guide-sec">
           <h3>🎲 2. 裝備詞綴重鑄（奇岩重鑄所・朵林）</h3>
           <ul>
-            <li>七大詞綴稀有度：${refTiers.map(k => `<span class="w-badge">${(typeof REFORGE_TIER_META !== 'undefined' && REFORGE_TIER_META[k] && REFORGE_TIER_META[k].label) || k}</span>`).join(' ')}。</li>
-            <li>武器可依職業選擇重鑄專精方向（物理近戰／遠距／魔攻），洗出高階額傷、爆擊、無視硬皮或雙屬性詞綴。</li>
+            <li><b>適用對象</b>：限<b>已裝備</b>之武器／防具／飾品；重鑄材料優先扣背包，不足時自動讀取倉庫（上鎖物品不會被扣）。</li>
+            <li><b>七大詞綴品階</b>：${refTiers.slice().reverse().map(k => {
+              const m = (typeof REFORGE_TIER_META !== 'undefined' && REFORGE_TIER_META[k]) ? REFORGE_TIER_META[k] : null;
+              return `<span class="w-badge" style="${m ? `color:${m.color};border-color:${m.border};` : ''}">${esc((m && m.label) || k)}</span>`;
+            }).join(' → ')}。</li>
+            <li><b>槽位與鎖定倍率</b>：非遺物武器依階級開槽（白 1／綠 2／藍紫金 3／神話紅 4 槽）；神話裝備解鎖第 4 條「🌟 神話共鳴槽」。最多可鎖定 <code>總槽數 − 1</code> 條，費用倍率為 <b>鎖 1 條 ×2、鎖 2 條 ×4、鎖 3 條 ×8</b>（1 槽白武無法鎖定）。</li>
+            <li><b>詞綴品階共鳴</b>：單件裝備同時擁有 <b>3 條神話+</b> 詞綴 → 該裝全詞綴效用 <b>+10%</b>；達 <b>3 條創世</b> 或 <b>4 條神話+</b> → 全詞綴效用 <b>+20%</b>！</li>
+            <li><b>智慧武器定向</b>：${refFocus.map(f => `<b style="color:${f.color};">${esc(f.label)}</b>（${esc(f.desc)}）`).join('；')}。</li>
           </ul>
-        </div>
+          ${refTierCfgs.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>重鑄檔次</th><th>基礎金幣</th><th>基礎材料</th><th>品階機率／保底</th></tr></thead><tbody>${refTierCfgs.map(t => `<tr><td><b style="color:${t.color};">${esc(t.name)}</b><div style="font-size:11px;color:#94a3b8;">${esc(t.shortDesc || '')}</div></td><td>${fmtGold(t.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(t.materials)}</div></td><td><div style="display:flex;flex-wrap:wrap;gap:4px;">${fmtProbs(t.probs)}</div>${t.pityMax ? `<div style="margin-top:4px;font-size:11px;color:#fde68a;">🛡️ 保底：累計 ${t.pityMax} 抽必出「${esc((REFORGE_TIER_META[t.pityTier] && REFORGE_TIER_META[t.pityTier].label) || t.pityTier)}+」</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${renderReforgePoolList('武器', refPools.weapon)}
+          ${renderReforgePoolList('防具', refPools.armor)}
+          ${renderReforgePoolList('飾品', refPools.accessory)}
+        </div>` : '';
+
+      const secBreakthrough = show('breakthrough') ? `
         <div class="w-card w-guide-sec">
-          <h3>⭐ 3. 遺物突破（奇岩・遺物突破祭壇・賽菈）</h3>
+          <h3>⭐ 3. 遺物突破（奇岩／亞丁・遺物突破祭壇・賽菈）</h3>
           <ul>
-            <li>遺物突破最高 <b>★★★（3 星）</b>，武器每星額外放大基礎威力（+25% / +50% / +100%），防具／飾品可解鎖並 100% 重置專屬突破詞綴。</li>
-            <li><b>保底機制</b>：累計失敗滿 <b>${typeof RELIC_PITY_THRESHOLD !== 'undefined' ? RELIC_PITY_THRESHOLD : 10} 次</b>，下一次突破 100% 必成。</li>
+            <li><b>最高星數</b>：<b>★★★（3 星）</b>，支援「武器遺物」、「防具遺物」、「飾品遺物」以及「<b>50% 滿值遺物石</b>」。</li>
+            <li><b>武器遺物</b>：每星固定放大基礎威力（<b>★ +25% ／ ★★ +50% ／ ★★★ +100%</b>），無詞綴、無重置功能；<b style="color:#f87171;">⚠️ 未加護符失敗將直接摧毀裝備！</b></li>
+            <li><b>防具遺物</b>：首次突破從 12 種詞綴隨機綁定 1 條，後續升星只強化同條數值；失敗會<b>打回未突破</b>（未加護符）。</li>
+            <li><b>飾品遺物</b>：從 4 種爆擊向詞綴（物爆率／魔爆率／物爆傷／魔爆傷）隨機綁定 1 條；失敗會<b>清空詞綴</b>（未加護符）。</li>
+            <li><b>50% 滿值遺物石極限覺醒</b>：已洗滿 50% 效能的遺物石可再突破至 <b>${(typeof RELIC_STONE_STAR_PCTS !== 'undefined' ? RELIC_STONE_STAR_PCTS.slice(1).map((p, i) => `${'★'.repeat(i + 1)} ${p}%`).join(' → ') : '★ 55% → ★★ 62% → ★★★ 70%')}</b>（無重置功能）。</li>
+            <li><b>防爆保護＆保底</b>：使用<b>亞丁王室護符</b>（直購 2.5 億／持城 8 折 2 億／血祭 150,000 血）可免除失敗爆裝或回退；角色全域累計失敗滿 <b>${typeof RELIC_PITY_THRESHOLD !== 'undefined' ? RELIC_PITY_THRESHOLD : 10} 次</b>，下一次 100% 必成（自然成功不歸零）。</li>
+            <li><b>詞綴重置</b>：限防具／飾品遺物，消耗 <b>50 萬金幣 + 遺物席琳結晶 ×3</b>，<b>100% 成功</b>重骰詞綴。</li>
           </ul>
           ${rSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標星數</th><th>成功率</th><th>金幣費用</th><th>需求材料</th></tr></thead><tbody>${rSteps.map((s, i) => `<tr><td><b>${(typeof RELIC_STAR_LABELS !== 'undefined' && RELIC_STAR_LABELS[i + 1]) || ((i + 1) + '★')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(s.materials)}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
-        </div>
+          ${(relicPools.armor && relicPools.armor.length) ? `<details style="margin-top:6px;"><summary style="cursor:pointer;color:#93c5fd;font-weight:700;">📖 展開防具（${relicPools.armor.length} 種）／飾品（${(relicPools.accessory || []).length} 種）突破詞綴表</summary>
+            <div class="w-table-wrap" style="margin-top:6px;"><table class="w-table"><thead><tr><th>部位</th><th>詞綴</th><th>★☆☆</th><th>★★☆</th><th>★★★</th></tr></thead><tbody>
+            ${relicPools.armor.map(a => `<tr><td>防具</td><td><b>${esc(a.name)}</b></td><td>${esc(a.text(a.val[0]))}</td><td>${esc(a.text(a.val[1]))}</td><td style="color:#fde68a;">${esc(a.text(a.val[2]))}</td></tr>`).join('')}
+            ${(relicPools.accessory || []).map(a => `<tr><td>飾品</td><td><b>${esc(a.name)}</b></td><td>${esc(a.text(a.val[0]))}</td><td>${esc(a.text(a.val[1]))}</td><td style="color:#fde68a;">${esc(a.text(a.val[2]))}</td></tr>`).join('')}
+            </tbody></table></div></details>` : ''}
+        </div>` : '';
+
+      const mobDropTbl = typeof RELIC_STONE_TIER_DROP_PCT !== 'undefined' ? RELIC_STONE_TIER_DROP_PCT : { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0 };
+      const bossDropTbl = typeof RELIC_STONE_BOSS_TIER_DROP_PCT !== 'undefined' ? RELIC_STONE_BOSS_TIER_DROP_PCT : { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
+      const exclDropPct = typeof RELIC_STONE_NORMAL_EXCL_DROP_PCT !== 'undefined' ? RELIC_STONE_NORMAL_EXCL_DROP_PCT : 0.001;
+
+      const secRelicStone = show('relicstone') ? `
         <div class="w-card w-guide-sec">
-          <h3>💎 4. 遺物石工坊（分解／篩選／鑲嵌）</h3>
+          <h3>💎 4. 遺物石工坊（奇岩・遺物工匠・歐林）</h3>
           <ul>
-            <li>可將多餘遺物轉化為<b>遺物石</b>並鑲嵌到對應部位裝備，繼承遺物詞綴與能力；支援在工坊內依部位／詞綴篩選快速鑲嵌。</li>
-            <li><b>不計入負重</b>：鑲嵌的遺物石本身重量為 0，不會增加裝備重量。</li>
+            <li><b>T1～T4 分級與掉落規則</b>：
+              一般怪掉落率：T1 <b>${mobDropTbl[1]}%</b> ／ T2 <b>${mobDropTbl[2]}%</b> ／ T3 <b>${mobDropTbl[3]}%</b> ／ T4 <b>不掉落</b>（僅 3 顆一般怪專屬神話共鳴石特例 <b>${exclDropPct}%</b>）；
+              一般 BOSS 獨立表：T1 <b>${bossDropTbl[1]}%</b> ／ T2 <b>${bossDropTbl[2]}%</b> ／ T3 <b>${bossDropTbl[3]}%</b> ／ T4 <b>${bossDropTbl[4]}%</b>；限定時間 BOSS（冷卻王／每日王）享額外高倍率與席琳世界／組隊加成。</li>
+            <li><b>品質曲線與孔位規則</b>：掉落隨機效能 <b>10%～50%</b>（普通 &lt; 精良 25%+ &lt; 稀有 35%+ &lt; 史詩 43%+ &lt; 完美 48%+）；裝備孔數依階級為 <b>一般/稀有 1 孔、英雄/傳說 2 孔、神話 3 孔</b>。</li>
+            <li><b>裝備限制與保護</b>：單件裝備<b>同名遺物石不可重複</b>、副手鑲嵌效用折半、<b>負重為 0</b>、強化爆裝時會自動退回已鑲嵌遺物石。免費覆蓋會銷毀舊石，欲保留舊石請使用<b>付費安全拆石</b>。</li>
+            <li><b>🍀 T1／T2 專屬 13 項啟靈詞綴</b>：掉落時不帶詞綴（維持堆疊 0 佔格）→ <b>鑲嵌至裝備瞬間免費自動啟靈（13 選 1）</b> → 已啟靈石頭可在歐林工坊以 <b>3 選 1 重洗</b>（T1：碎片 ×3 + 5 萬金幣；T2：碎片 ×5 + 10 萬金幣）。部分農圖／續航類設有全身總上限保護；經驗／金幣／掉寶／移速僅主玩家裝備生效。</li>
+            <li><b>雙軌洗練</b>：① <b>重骰洗練</b>（隨機 10%～50%，保留／套用二選一＋保底）；② <b>定向精鑄</b>（穩定 +2%～+5% 直達 50% 滿值，達 50% 後可至亞丁突破至 70%）。</li>
+            <li><b>✦ 專屬古物昇華・神話共鳴</b>：將特定專屬限定遺物石鑲嵌至對應舊裝備，可啟動古物昇華並獲得額外穿透、減傷或終傷共鳴。</li>
+            <li><b>♻️ 碎片分解與自動分解</b>：支援手動批次分解，以及掛機每 5 分鐘定期自動分解掃描（<b>自動保護</b>上鎖、已覺醒、已洗練、已啟靈、高階與首顆收集石）。</li>
           </ul>
-        </div>
+          <div class="w-table-wrap"><table class="w-table"><thead><tr><th>階級</th><th>重骰洗練</th><th>定向精鑄 (+2~5%)</th><th>安全拆石</th><th>啟靈 3 選 1 重洗</th></tr></thead><tbody>
+            <tr><td><b>T1 一般</b></td><td>碎片 ×10 + 5萬</td><td>碎片 ×35 + 15萬</td><td>碎片 ×5 + 5萬</td><td>碎片 ×3 + 5萬</td></tr>
+            <tr><td><b>T2 高級</b></td><td>碎片 ×18 + 12萬</td><td>碎片 ×60 + 40萬</td><td>碎片 ×10 + 15萬</td><td>碎片 ×5 + 10萬</td></tr>
+            <tr><td><b>T3 稀有</b></td><td>碎片 ×28 + 30萬</td><td>碎片 ×95 + 100萬</td><td>碎片 ×18 + 40萬</td><td><span style="color:#64748b;">僅 T1/T2 專屬</span></td></tr>
+            <tr><td><b>T4 傳說</b></td><td>碎片 ×45 + 80萬</td><td>碎片 ×140 + 250萬</td><td>碎片 ×30 + 100萬</td><td><span style="color:#64748b;">僅 T1/T2 專屬</span></td></tr>
+          </tbody></table></div>
+          ${t12Subs.length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;color:#6ee7b7;font-weight:700;">🍀 展開 T1／T2 全部 ${t12Subs.length} 項啟靈詞綴數值與上限表</summary>
+            <div class="w-table-wrap" style="margin-top:6px;"><table class="w-table"><thead><tr><th>分類</th><th>名稱</th><th>能力效果</th><th>T1 (50%基準)</th><th>T2 (50%基準)</th><th>全身上限</th></tr></thead><tbody>
+            ${t12Subs.map(s => `<tr><td>${esc(s.cat)}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.label)}</td><td>+${s.t1}${esc(s.unit)}</td><td style="color:#4ade80;">+${s.t2}${esc(s.unit)}</td><td>${s.cap > 0 ? `<b style="color:#fde68a;">${s.cap}${esc(s.unit)}</b>` : '<span style="color:#94a3b8;">無上限</span>'}</td></tr>`).join('')}
+            </tbody></table></div></details>` : ''}
+        </div>` : '';
+
+      const secBlood = show('blood') ? `
         <div class="w-card w-guide-sec">
-          <h3>⚡ 5. 神話武器鍛造＆魔眼融合路線</h3>
+          <h3>🩸 5. 妖魔堡血祭祭壇（裝備獻祭 → 妖魔之血 → 稀有素材）</h3>
           <ul>
-            <li><b>神話武器（威頓・客盧亞）</b>：四龍英雄武器 → 強化 +10 傳說武器 → 搭配<b>奧里哈魯根金屬板、黑色米索莉金屬板、遺物席琳結晶</b>與龍心鍛造 10 把神話武器；多餘武器可於客盧亞分解換取精華。</li>
+            <li><b>適用對象</b>：與重鑄／升階相反，<b>僅限背包中未裝備的物品</b>（用來消化多餘裝備，支援堆疊裝備自訂獻祭數量）。</li>
+            <li><b>妖魔之血換算公式</b>：<code>基礎 = max(1, floor(定價 ÷ 500)) + floor(強化值 × 0.5)</code>；再依裝備特性疊加倍率：屬性詞綴 <b>+50%</b>、祝福 <b>+50%</b>、遠古 <b>+100%</b>、曾重鑄過 <b>+50%</b>。</li>
+            <li><b>核心用途</b>：穩定取得品質升階必備的 4 種污染精靈水晶、神秘水晶球，以及後期高階資源（祝福防／武卷、侏儒守護符、亞丁王室護符、亞丁聖徽）。</li>
+            <li><b>經典模式提示</b>：經典去席琳模式會將「席琳結晶／遺物席琳結晶」自動替換為等價的「英雄武器之魂 (1,000)／傳說神兵精粹 (8,000)」。</li>
+          </ul>
+          ${bloodRates.length ? `<details style="margin-top:6px;"><summary style="cursor:pointer;color:#fca5a5;font-weight:700;">🩸 展開妖魔之血完整兌換匯率表（共 ${bloodRates.length} 項）</summary>
+            <div class="w-table-wrap" style="margin-top:6px;"><table class="w-table"><thead><tr><th>兌換道具</th><th>所需妖魔之血</th><th>分級</th></tr></thead><tbody>
+            ${bloodRates.map(r => `<tr><td><b>${esc(r.name)}</b></td><td style="color:#fca5a5;"><b>${fmtNum(r.cost)}</b> 滴</td><td>${r.highTier ? '<span class="w-badge" style="color:#fde68a;border-color:#f59e0b;">高階資源</span>' : '<span class="w-badge">常規素材</span>'}</td></tr>`).join('')}
+            </tbody></table></div></details>` : ''}
+        </div>` : '';
+
+      const secMythic = show('mythic') ? `
+        <div class="w-card w-guide-sec">
+          <h3>⚡ 6. 神話武器鍛造＆魔眼融合＆高階工坊路線</h3>
+          <ul>
+            <li><b>神話武器（威頓・客盧亞）</b>：四龍英雄武器 → 強化至 <b>+10 傳說武器</b> → 搭配<b>奧里哈魯根金屬板、黑色米索莉金屬板、遺物席琳結晶</b>與龍心鍛造 10 把神話武器；多餘武器可於客盧亞分解提煉精華兌換核心素材。</li>
             <li><b>龍之魔眼（威頓・米米）</b>：四龍魔眼解封 → 融合「誕生／形象／生命魔眼」→ 進一步結合副本專屬材料鍛造<b>黑龍之魔眼／光龍之魔眼／絕對魔眼</b>。</li>
+            <li><b>高階防具與飾品工坊</b>：炎魔謁見所（惡魔王武器／古代魔神四件套與覺醒）、威頓村（屠龍甲鍛造）、拉斯塔巴德／支配塔工坊（神聖執行團、死神支配套裝、聖物 0～5 階與吉爾塔斯變身戒）。</li>
           </ul>
-        </div>`;
+          <div style="margin-top:8px;">
+            <button type="button" class="w-btn w-btn-primary" onclick="WikiApp.go('craft')">⚒️ 前往【道具製作】查看完整 NPC 配方清單</button>
+          </div>
+        </div>` : '';
+
+      return `
+        <div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.morphTab === k ? ' active' : ''}" onclick="WikiApp.set('morphTab','${k}')">${l}</button>`).join('')}</div>
+        <div class="w-pills" style="margin-top:4px;">${fTabs.map(([k, l]) => `<button class="w-pill gold${S.forgeSec === k ? ' active' : ''}" onclick="WikiApp.set('forgeSec','${k}')">${l}</button>`).join('')}</div>
+        ${secQuality}${secReforge}${secBreakthrough}${secRelicStone}${secBlood}${secMythic}`;
     }
 
     const kw = S.q.trim().toLowerCase();
