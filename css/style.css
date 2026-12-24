@@ -5946,12 +5946,14 @@ body.ui-mobile .story-arena-badge { display: none !important; }
 }
 #battle-death-overlay.hidden { display: none; }
 .battle-death-text {
-  font-size: clamp(40px, 9vw, 76px);
+  font-family: "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", "STKaiti", "KaiTi", serif;
+  font-size: clamp(56px, 14vw, 112px);
   font-weight: 900;
-  letter-spacing: 0.22em;
-  padding-left: 0.22em;
+  line-height: 1;
+  letter-spacing: 0;
+  padding-left: 0;
   color: #ef4444;
-  -webkit-text-stroke: 1px rgba(127, 29, 29, 0.85);
+  -webkit-text-stroke: 2px rgba(153, 27, 27, 0.9);
   text-shadow:
     0 2px 6px rgba(0, 0, 0, 0.92),
     0 0 14px rgba(239, 68, 68, 0.85),
@@ -5981,4 +5983,10 @@ body.ui-mobile .story-arena-badge { display: none !important; }
       0 0 38px rgba(220, 38, 38, 0.75),
       0 0 64px rgba(185, 28, 28, 0.5);
   }
+}
+/* 離線掛機成果視窗開啟時，不顯示死亡遮罩避免任何層級干擾 */
+body:has(#offline-reward-modal) #battle-death-overlay,
+body:has(#offline-reward-modal) #battle-view.is-dead::after {
+  opacity: 0 !important;
+  visibility: hidden !important;
 }
