@@ -2558,6 +2558,11 @@ function saveGame() {
     _mercMonotonicExpGuard();   // 🤝 v3.8.2 受僱中經驗只增不減：序列化前吸收磁碟較高的等級/經驗，防舊快照覆蓋待領帳本領取的經驗
     if(!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson()))) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
     if(typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
+    try {
+        if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {
+            window.SaveShadow.recordSlot(currentSlot, { name: player.name, cls: player.cls, lv: player.lv, gold: player.gold });
+        }
+    } catch (_shErr) {}
     logSys(`遊戲進度已儲存。`);
     _saveFailureNotified = false;
     return true;
