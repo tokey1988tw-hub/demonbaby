@@ -310,7 +310,7 @@
         <div class="mhud-actions">
           <button type="button" id="mhud-btn-rev" class="mhud-btn is-rev hidden" onclick="revive()">復活</button>
           <button type="button" id="mhud-btn-tp" class="mhud-btn is-tp hidden" onclick="playerTeleport()">瞬移</button>
-          <button type="button" id="mhud-btn-hunt" class="mhud-btn is-hunt hidden" onclick="mobSetNav('map')">出村</button>
+          <button type="button" id="mhud-btn-hunt" class="mhud-btn is-hunt hidden" onclick="mobQuickLeaveTown()">出村</button>
           <button type="button" id="mhud-btn-town" class="mhud-btn is-town" onclick="returnToTown()">回村</button>
         </div>
       </div>
@@ -404,7 +404,7 @@
             <span id="mob-npc-count">0 位 NPC</span>
           </div>
         </div>
-        <button type="button" class="mob-town-hunt-btn" onclick="mobSetNav('map')">⚔️ 出村練功</button>
+        <button type="button" class="mob-town-hunt-btn" onclick="mobSetNav('map')">⚔️ 出村移動</button>
       </div>
       <div id="mobile-npc-cats" class="hidden"></div>
       <div id="mobile-npc-grid"></div>
@@ -948,6 +948,146 @@
       };
       listEl.appendChild(btn);
     });
+  }
+
+  // ---------- 4-b. 右上角「出村」一鍵回到回村前最後有效戰鬥地圖 ----------
+  function _mobResolveQuickLeaveTarget() {
+    if (typeof player === 'undefined' || !player) {
+      return { ok: false, reason: '角色尚未載入，請從地圖選單選擇目的地。' };
+    }
+    const tgt = player.lastBattleMap;
+    if (!tgt || typeof tgt !== 'string' || tgt.startsWith('town_')) {
+      return { ok: false, reason: '尚無回村前的戰鬥地圖紀錄，已開啟地圖選單。' };
+    }
+    const dispName = _resolveMapDisplayName(tgt);
+
+    // 1. 隱藏狩獵區域（象牙塔研究室／封印室、巨蟻女皇棲息地）→ 允許直接重進
+    if (typeof isHiddenArea === 'function' && isHiddenArea(tgt)) {
+      return { ok: true, mapKey: tgt, hidden: true, name: dispName };
+    }
+
+    // 2. 需由 NPC 進入的副本／專屬戰場 → 排除快速出村
+    if (tgt === 'rift_battle') {
+      return { ok: false, reason: '時空裂痕戰場須由【時空裂痕入口】NPC 進入，已開啟地圖選單。' };
+    }
+    if (tgt === 'oblivion_travel' || tgt === 'oblivion_island') {
+      return { ok: false, reason: '遺忘之島須至海音找『依斯巴』搭船前往，已開啟地圖選單。' };
+    }
+    if (tgt === 'arena_pvp') {
+      return { ok: false, reason: '決鬥競技場須由古魯丁村莊找『鬥技場管理者』進入，已開啟地圖選單。' };
+    }
+    if (tgt === 'story_boss_arena') {
+      return { ok: false, reason: '主線劇情戰場須由劇情 NPC 觸發進入，已開啟地圖選單。' };
+    }
+    if (typeof ANTHARAS_AREA_NAMES !== 'undefined' && ANTHARAS_AREA_NAMES && ANTHARAS_AREA_NAMES[tgt]) {
+      return { ok: false, reason: `「${ANTHARAS_AREA_NAMES[tgt]}」屬於 NPC 副本，須由對應入口 NPC 進入，已開啟地圖選單。` };
+    }
+    if (typeof SANCTUARY_MAP_NAMES !== 'undefined' && SANCTUARY_MAP_NAMES && SANCTUARY_MAP_NAMES[tgt]) {
+      return { ok: false, reason: `「${SANCTUARY_MAP_NAMES[tgt]}」須由【長老會議廳】找『真．冥皇丹特斯』進入，已開啟地圖選單。` };
+    }
+    if (typeof isDominanceMap === 'function' && isDominanceMap(tgt)) {
+      return { ok: false, reason: `「${dispName}」須由【傲慢之塔 1 樓】與『支配者的裂痕』對話進入，已開啟地圖選單。` };
+    }
+    if (typeof isAbyssDomainMap === 'function' && isAbyssDomainMap(tgt)) {
+      return { ok: false, reason: `「${dispName}」須由【傲慢之塔 1 樓】與『地下神殿・炎魔裂縫』對話進入，已開啟地圖選單。` };
+    }
+
+    // 3. 需消耗道具才能進入的特殊地圖 → 排除快速出村（避免誤扣鑰匙／卷軸）
+    if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS && KING_ROOMS[tgt]) {
+      return { ok: false, reason: `「${KING_ROOMS[tgt].name || dispName}」需消耗鑰匙進入，請從地圖選單手動選擇。` };
+    }
+    if (tgt === 'sandworm_lair' || tgt === 'zeros_lair') {
+      return { ok: false, reason: `「${dispName}」需消耗傳送卷軸進入，請從地圖選單手動選擇。` };
+    }
+    const def = (typeof mapEntryOf === 'function') ? mapEntryOf(tgt) : null;
+    if (def && def.needKey) {
+      return { ok: false, reason: `「${dispName}」需消耗道具進入，請從地圖選單手動選擇。` };
+    }
+
+    // 4. 傲慢之塔：僅持有對應傳送符／支配符（不消耗）之 11F 以上樓層區間允許直接返回
+    if (tgt.startsWith('pride_')) {
+      const mt = /^pride_(\d+)_\d+$/.exec(tgt);
+      const tier = mt ? parseInt(mt[1], 10) : 0;
+      if (tier >= 11 && typeof DB !== 'undefined' && DB.maps && DB.maps[tgt] && typeof prideHasTalisman === 'function' && prideHasTalisman(tier, ['pass', 'dom'])) {
+        return { ok: true, mapKey: tgt, hidden: false, name: dispName };
+      }
+      return { ok: false, reason: `「${dispName}」未持有對應傳送符／支配符，請從地圖選單或傲慢之塔 1 樓進入。` };
+    }
+
+    // 5. 攻城／城堡限定與一般地圖資格檢查
+    if (typeof SIEGE_OUTER_INNER !== 'undefined' && Array.isArray(SIEGE_OUTER_INNER) && SIEGE_OUTER_INNER.includes(tgt) && !(player.siege && player.siege.active)) {
+      return { ok: false, reason: '攻城戰已結束，無法返回原本的攻城區，已開啟地圖選單。' };
+    }
+    if (typeof CASTLE_EXTRA !== 'undefined' && Array.isArray(CASTLE_EXTRA) && CASTLE_EXTRA.includes(tgt) && (typeof castleOwnsCity !== 'function' || !castleOwnsCity('windwood'))) {
+      return { ok: false, reason: '目前未持有風木城，無法返回風木地監，已開啟地圖選單。' };
+    }
+    if (typeof DB === 'undefined' || !DB.maps || !DB.maps[tgt]) {
+      return { ok: false, reason: '上一張戰鬥地圖目前無法前往，已開啟地圖選單。' };
+    }
+    if (def && typeof mapOptDisabled === 'function' && mapOptDisabled(def)) {
+      return { ok: false, reason: `尚未滿足進入「${dispName}」的條件，已開啟地圖選單。` };
+    }
+
+    return { ok: true, mapKey: tgt, hidden: false, name: dispName };
+  }
+
+  function mobQuickLeaveTown() {
+    if (typeof storyIsCutsceneLocked === 'function' && storyIsCutsceneLocked()) return;
+    if (typeof player !== 'undefined' && player && player.statuses &&
+        (player.statuses.stone > 0 || player.statuses.paralyze > 0 || player.statuses.freeze > 0 || player.statuses.stun > 0 || player.statuses.sleep > 0)) {
+      if (typeof logSys === 'function') logSys('你目前無法行動（石化／麻痺／冰凍／暈眩），無法出村。');
+      return;
+    }
+
+    const res = _mobResolveQuickLeaveTarget();
+    if (!res.ok) {
+      if (res.reason && typeof logSys === 'function') {
+        logSys(`<span class="text-amber-300">${res.reason}</span>`);
+      }
+      mobSetNav('map');
+      return;
+    }
+
+    if (typeof mercenaryRoleBattleBlocked === 'function' && mercenaryRoleBattleBlocked(res.mapKey)) {
+      return;
+    }
+
+    if (res.hidden && typeof enterHiddenArea === 'function') {
+      try { enterHiddenArea(res.mapKey); } catch (e) {}
+      _syncMobileMapList(true);
+      _syncMobileNpcGrid(true);
+      _syncMobileBattleStage();
+      _syncMobileSkillBar(true);
+      mobSetNav('battle');
+      return;
+    }
+
+    if (typeof setMapSelectors === 'function') {
+      try { setMapSelectors(res.mapKey); } catch (e) {}
+    }
+    const mapSel = document.getElementById('map-select');
+    if (!mapSel || mapSel.value !== res.mapKey) {
+      if (typeof syncMapSelectors === 'function') { try { syncMapSelectors(); } catch (e) {} }
+      if (typeof logSys === 'function') {
+        logSys(`<span class="text-amber-300">「${res.name || res.mapKey}」目前無法直接前往，已開啟地圖選單。</span>`);
+      }
+      mobSetNav('map');
+      return;
+    }
+
+    if (typeof changeMap === 'function') {
+      try { changeMap(); } catch (e) {}
+    }
+    const nowMap = (typeof mapState !== 'undefined' && mapState) ? mapState.current : '';
+    _syncMobileMapList(true);
+    _syncMobileNpcGrid(true);
+    _syncMobileBattleStage();
+    _syncMobileSkillBar(true);
+    if (nowMap && !nowMap.startsWith('town_')) {
+      mobSetNav('battle');
+    } else {
+      mobSetNav('map');
+    }
   }
 
   function _syncMobileSquadEmpty() {
@@ -1654,6 +1794,7 @@
   window.mobSetMoreSub = mobSetMoreSub;
   window.mobSetNpcCat = mobSetNpcCat;
   window.mobChooseMapCat = mobChooseMapCat;
+  window.mobQuickLeaveTown = mobQuickLeaveTown;
 
   // ---------- 🛡️ v4.41 S4：手機返回鍵／iOS 側滑防誤退 PWA 攔截 ----------
   let _backGuardWired = false;
