@@ -1434,6 +1434,15 @@ function killMob(idx) {
     }
 
     // === 怪物專屬掉落（依「怪物掉落資料.md」）：每樣物品各自獨立判定一次 ===
+    // 🐉 v4.59d 四大龍（安塔瑞斯／法利昂／林德拜爾／巴拉卡斯）7 種器官改走「通關必抽器官池（不重複隨機給 1～3 個）」，取消原 3.5% 各自獨立骰（心臟維持獨立稀有掉落）
+    const _FOUR_DRAGON_ORGAN_POOLS = {
+        '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
+        '被侵蝕的瘋狂法利昂':   ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
+        '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
+        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale',  'mat_valakas_claw',  'mat_valakas_eye',  'mat_valakas_blood',  'mat_valakas_flesh',  'mat_valakas_bone',  'mat_valakas_fang']
+    };
+    let _organPool = (!_kbNoReward && _FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? _FOUR_DRAGON_ORGAN_POOLS[mob.n] : null;
+    let _organPoolSet = _organPool ? new Set(_organPool) : null;
     let dropList = _kbNoReward ? [] : (MOB_DROPS[mob.n] || []);   // 🔧 魔獸軍王之室：除頭目外不掉落物品
     let _dropBase = (mob._grace ? 5 : (mob._sherine ? (mob._sherineMad ? 5 : 3) : 1));   // 🔮 席琳的世界 ×3（瘋狂×5）／恩賜怪 ×5（無組隊疊乘）
     let _dropMult = _dropBase * classicDropMult();
@@ -1442,6 +1451,7 @@ function killMob(idx) {
             let itemId = entry[0];
             let ratePct = entry[1];               // 機率(%)
             if(!DB.items[itemId]) return;          // 該物品不存在於資料庫則略過
+            if(_organPoolSet && _organPoolSet.has(itemId)) return;   // 🐉 四大龍 7 種器官改由下方器官池統一抽出 1～3 個
             if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
             if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
             if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
@@ -1457,6 +1467,17 @@ function killMob(idx) {
         });
     };
     _rollMobDropsOnce();
+    if (_organPool) {
+        // 🐉 v4.59d 四大龍通關必抽器官池（從 7 種不重複隨機抽出）：一般世界 1～3 個／普通席琳 2～4 個／瘋狂席琳 3～5 個
+        let _orgMin = mob._sherine ? (mob._sherineMad ? 3 : 2) : 1;
+        let _pickCnt = _orgMin + Math.floor(Math.random() * 3);
+        let _poolCopy = _organPool.slice();
+        for (let _oi = _poolCopy.length - 1; _oi > 0; _oi--) {
+            let _oj = Math.floor(Math.random() * (_oi + 1));
+            let _tmp = _poolCopy[_oi]; _poolCopy[_oi] = _poolCopy[_oj]; _poolCopy[_oj] = _tmp;
+        }
+        _poolCopy.slice(0, _pickCnt).forEach(oid => { if (DB.items[oid]) gainItem(oid, 1); });
+    }
     // 👑 v4.50 瘋狂席琳組隊 BOSS 額外獎勵：保底遺物碎片＋P≥4 機率額外戰利品重骰
     if (!_kbNoReward && _sqRew.bossShardBonus > 0 && DB.items['item_relic_shard']) {
         gainItem('item_relic_shard', _sqRew.bossShardBonus);

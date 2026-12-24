@@ -436,6 +436,21 @@ function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.
 window.isAfkDimmed = isAfkDimmed;
 window.isRenderSuppressed = isRenderSuppressed;
 function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed())) || (typeof state !== 'undefined' && state.ff)); }
+// ⚡ v4.59d 滿團特效節流與 DOM 併發上限（PC 220→80、手機 70→60；非投射物大法同目標跨隊員合併防疊播＋短冷卻）
+const _spellFxCooldownAt = Object.create(null);
+let _spellFxCooldownSize = 0;
+function _getVfxDomCap() { return _isMobPerfMode() ? 60 : 80; }
+function _vfxMarkCooldown(key) {
+    if (!key) return;
+    let now = Date.now();
+    if (_spellFxCooldownSize > 240) {
+        for (let k in _spellFxCooldownAt) {
+            if (now - _spellFxCooldownAt[k] > 5000) { delete _spellFxCooldownAt[k]; _spellFxCooldownSize--; }
+        }
+    }
+    if (!(_spellFxCooldownAt[key] > 0)) _spellFxCooldownSize++;
+    _spellFxCooldownAt[key] = now;
+}
 function playSpellFx(skn, mob, caster) {
     let cleanup = null;
     try {
@@ -443,23 +458,31 @@ function playSpellFx(skn, mob, caster) {
         let cfg = SPELL_FX[skn]; if (!cfg) return;
         // 🔮 v2.7.44 屬性變體(cfg.byEle)：依「目標怪屬性 mob.e」選對應幀組(如能量感測 火/水/地/風)·目標無對應屬性(none等)→靜默不播
         if (cfg.byEle) { let _v = cfg.byEle[mob.e]; if (!_v) return; cfg = Object.assign({}, cfg, _v); }
-        let _casterKey = caster && caster !== player ? ('ally:' + String(caster._slot || caster.enSeed || 'unknown')) : 'player';
-        let fxKey = skn + '|' + mob.uid + '|' + _casterKey;
+        let _isAllyCaster = !!(caster && caster !== player);
+        let _casterKey = _isAllyCaster ? ('ally:' + String(caster._slot || caster.enSeed || 'unknown')) : 'player';
+        // ⚡ 非投射物型大法／光柱：同目標跨隊員共用 fxKey，避免 10 人滿團同怪疊出多層超大光柱
+        let fxKey = cfg.proj ? (skn + '|' + mob.uid + '|' + _casterKey) : (skn + '|' + mob.uid);
         if (_spellFxActive[fxKey]) return;   // 🔒 該目標的此特效還在播 → 不疊第二個
+        if (!cfg.proj) {
+            let _cdMs = _isAllyCaster ? 650 : 350;
+            let _lastEnd = _spellFxCooldownAt[fxKey] || 0;
+            if (_lastEnd > 0 && (Date.now() - _lastEnd) < _cdMs) return;
+        }
         let ml = document.getElementById('mob-list');
         let slot = ml && ml.querySelector('.mob-target[data-uid="' + mob.uid + '"]');
         if (!slot) return;
         let box = slot.querySelector('.mob-img-inner') || slot.querySelector('.mob-img-wrap') || slot;
         let r = box.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return;
         let layer = _vfxLayer();
-        let _fxCap = _isMobPerfMode() ? 70 : 220;
-        if (layer.childElementCount > _fxCap) return;   // 洗版保護（手機壓低上限避免 GPU 過載）
+        let _fxCap = _getVfxDomCap();
+        if (layer.childElementCount > _fxCap) return;   // 洗版保護（避免滿團多層 DOM 合成拖慢 CPU/GPU）
         let nodes = [], timer = null, frame = null;
         cleanup = _vfxTrackCleanup(() => {
             if (timer !== null) clearInterval(timer);
             if (frame !== null) cancelAnimationFrame(frame);
             nodes.forEach(el => el.remove());
             if (_spellFxActive[fxKey] === cleanup) delete _spellFxActive[fxKey];
+            if (!cfg.proj) _vfxMarkCooldown(fxKey);
         });
         _spellFxActive[fxKey] = cleanup;
         let _mobImg = box.querySelector('img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2)');
@@ -578,8 +601,13 @@ function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
     try {
         if (_vfxMute() || !cfg || !cfg.dir || !cfg.prefix) return;
         let layer = _vfxLayer();
-        let _fxCap = _isMobPerfMode() ? 70 : 220;
+        let _fxCap = _getVfxDomCap();
         if (layer.childElementCount > _fxCap) return;
+        if (fxKey) {
+            let _lastB = _spellFxCooldownAt[fxKey] || 0;
+            if (_lastB > 0 && (Date.now() - _lastB) < 300) return;
+            _vfxMarkCooldown(fxKey);
+        }
         let frames = _preloadFxFrames(cfg.dir, cfg.prefix, cfg.n || 12);
         let shadowFrames = cfg.shadowPrefix ? _preloadFxFrames(cfg.dir, cfg.shadowPrefix, cfg.n || 12) : null;
         let first = frames[0];
