@@ -502,19 +502,117 @@
       mo.observe(townMap, { childList: true });
     }
 
-    // (j) 點擊非按鈕型 .tip-host（例如技能圖示）開啟觸控詳情底部抽屜
+    // (j) 手機觸控詳情底部抽屜：點擊非按鈕型 .tip-host（技能圖示／商店商品／製作材料成品／圖鑑／倉庫實例）開啟資訊欄
     document.addEventListener('click', function (ev) {
       if (!document.body.classList.contains('ui-mobile')) return;
       const sheet = document.getElementById('mobile-tip-sheet');
+      const target = ev.target;
       if (sheet && !sheet.classList.contains('hidden')) {
-        if (!sheet.contains(ev.target)) sheet.classList.add('hidden');
+        if (sheet.contains(target)) return;
+        sheet.classList.add('hidden');
       }
-      const skHost = ev.target && ev.target.closest ? ev.target.closest('.classic-skill-cell[data-tip-skill]') : null;
-      if (skHost && skHost.tagName !== 'BUTTON') {
+      if (!target || !target.closest) return;
+      // 不干擾按鈕、輸入框、下拉選單等互動元件（如商店購買按鈕／數量框）
+      if (target.closest('button, input, select, textarea, a, label')) return;
+
+      const skHost = target.closest('.classic-skill-cell[data-tip-skill]');
+      if (skHost) {
         const sid = skHost.getAttribute('data-tip-skill');
-        if (sid) _showMobileSkillTip(sid);
+        if (sid) { _showMobileSkillTip(sid); return; }
+      }
+
+      const tipHost = target.closest('.tip-host');
+      if (!tipHost || tipHost.classList.contains('list-item')) return;
+
+      const tSkill = tipHost.getAttribute('data-tip-skill');
+      if (tSkill) { _showMobileSkillTip(tSkill); return; }
+
+      const tUid = tipHost.getAttribute('data-tip-uid');
+      if (tUid) {
+        _showMobileItemTipByUid(tUid, tipHost.getAttribute('data-tip-src') || 'inv');
+        return;
+      }
+
+      const tId = tipHost.getAttribute('data-tip-id');
+      if (tId) {
+        _showMobileItemTipById(tId, tipHost.hasAttribute('data-tip-craft'));
+        return;
+      }
+
+      // 舊式製作／NPC 商店純圖示 .tip-host：依 img src 反查 itemId
+      const ic = document.getElementById('interaction-content');
+      if (ic && ic.contains(tipHost)) {
+        const img = tipHost.querySelector('img');
+        const src = img ? img.getAttribute('src') : null;
+        const resolvedId = src ? _resolveMobTipItemIdBySrc(src) : null;
+        if (resolvedId) _showMobileItemTipById(resolvedId, false);
       }
     }, true);
+  }
+
+  let _mobIcon2IdMap = null;
+  function _resolveMobTipItemIdBySrc(src) {
+    if (!src || typeof DB === 'undefined' || !DB || !DB.items) return null;
+    if (!_mobIcon2IdMap) {
+      _mobIcon2IdMap = Object.create(null);
+      for (const id in DB.items) {
+        const u = (typeof getIconUrl === 'function') ? getIconUrl(DB.items[id]) : null;
+        if (u && !_mobIcon2IdMap[u]) _mobIcon2IdMap[u] = id;
+      }
+    }
+    return _mobIcon2IdMap[src] || null;
+  }
+
+  function _showMobileItemTipSheet(titleHtml, bodyHtml) {
+    const sheet = document.getElementById('mobile-tip-sheet');
+    if (!sheet) return;
+    sheet.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid #334155;padding-bottom:6px;">
+        <div style="font-weight:800;font-size:15px;min-width:0;word-break:break-word;">${titleHtml}</div>
+        <button type="button" class="mhud-btn shrink-0" onclick="document.getElementById('mobile-tip-sheet').classList.add('hidden')">✕ 關閉</button>
+      </div>
+      <div style="line-height:1.55;color:#cbd5e1;font-size:12px;">${bodyHtml}</div>
+    `;
+    sheet.classList.remove('hidden');
+  }
+
+  function _showMobileItemTipById(id, isCraft) {
+    if (!id || typeof DB === 'undefined' || !DB || !DB.items || !DB.items[id]) return;
+    const d = DB.items[id];
+    const colorCls = (typeof getItemColor === 'function') ? getItemColor({ id }) : 'text-slate-100';
+    if (isCraft && typeof buildItemDescHTML === 'function') {
+      const it = { id, uid: 'mob-tip', cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false };
+      const title = `<span class="${colorCls}">${typeof getItemFullName === 'function' ? getItemFullName(it) : d.n}</span>`;
+      _showMobileItemTipSheet(title, buildItemDescHTML(it));
+      return;
+    }
+    if (typeof window.buildItemTipHTML === 'function') {
+      const raw = window.buildItemTipHTML(id, false);
+      const title = `<span class="text-cyan-300">📦 物品資訊</span>`;
+      _showMobileItemTipSheet(title, raw);
+      return;
+    }
+    _showMobileItemTipSheet(`<span class="${colorCls}">${d.n || id}</span>`, d.d || '（無詳細說明）');
+  }
+
+  function _showMobileItemTipByUid(uidv, src) {
+    if (!uidv || typeof player === 'undefined' || !player) return;
+    let it = null;
+    try {
+      if (src === 'wh' && typeof loadWarehouse === 'function') {
+        const w = loadWarehouse();
+        it = ((w && w.items) || []).find(x => x && x.uid === uidv) || null;
+      } else if (src === 'eq' && player.eq) {
+        for (const k in player.eq) { if (player.eq[k] && player.eq[k].uid === uidv) { it = player.eq[k]; break; } }
+      } else {
+        it = (player.inv || []).find(x => x && x.uid === uidv) || null;
+      }
+    } catch (e) {}
+    if (!it) return;
+    const colorCls = (typeof getItemColor === 'function') ? getItemColor(it) : 'text-slate-100';
+    const title = `<span class="${colorCls}">${typeof getItemFullName === 'function' ? getItemFullName(it) : it.id}</span>`;
+    const body = (typeof buildItemDescHTML === 'function') ? buildItemDescHTML(it) : '';
+    _showMobileItemTipSheet(title, body || '（無詳細說明）');
   }
 
   function _showMobileSkillTip(skillId) {

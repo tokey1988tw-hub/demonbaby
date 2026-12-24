@@ -323,11 +323,11 @@ function renderShopItems() {
         let priceDisp = id === 'wpn_5' ? shopPrice(100).toLocaleString() : (id === 'wpn_22' ? shopPrice(200).toLocaleString() : shopPrice(d.p || 0).toLocaleString());
 
         el.innerHTML = `
-            <div class="flex items-center gap-4 min-w-0 flex-1 ${dim ? 'opacity-50' : ''}">
-                <div class="w-12 h-12 bg-slate-900 rounded border border-slate-600 flex items-center justify-center shrink-0 tip-host">
+            <div class="flex items-center gap-4 min-w-0 flex-1 tip-host cursor-pointer ${dim ? 'opacity-50' : ''}" data-tip-id="${id}" data-tip-shop="1">
+                <div class="w-12 h-12 bg-slate-900 rounded border border-slate-600 flex items-center justify-center shrink-0">
                     <img src="${imgUrl}" onerror="this.style.display='none';" class="w-10 h-10 object-contain pointer-events-none ${glowClass}">
                 </div>
-                <div class="flex flex-col items-start gap-1.5">
+                <div class="flex flex-col items-start gap-1.5 min-w-0">
                     <span class="${getItemColor({ id })} font-bold text-lg leading-none truncate">
                         ${nameDisp}${learned ? ' <span class="text-slate-500 text-xs font-normal">已習得</span>' : (cantLearn ? ' <span class="text-red-500 text-xs font-normal">無法學習</span>' : '')}
                     </span>

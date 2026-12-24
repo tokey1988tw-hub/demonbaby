@@ -2704,19 +2704,22 @@ body.ui-mobile #poly-modal #lr-poly-mobile-footer .btn {
   font-size: 13.5px !important;
 }
 
-/* 觸控提示底部卡片 (#mobile-tip-sheet) */
+/* 觸控提示置中彈窗 (#mobile-tip-sheet) */
 body.ui-mobile #mobile-tip-sheet {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(92vw, 420px);
   z-index: 95;
-  padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 16px;
   background: rgba(15, 23, 42, 0.98);
-  border-top: 2px solid #eab308;
-  border-radius: 14px 14px 0 0;
-  box-shadow: 0 -12px 35px rgba(0, 0, 0, 0.85);
-  max-height: 55dvh;
+  border: 2px solid #eab308;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.88), 0 0 0 9999px rgba(2, 6, 23, 0.55);
+  max-height: 70dvh;
   overflow-y: auto;
   color: #e2e8f0;
   font-size: 13px;
