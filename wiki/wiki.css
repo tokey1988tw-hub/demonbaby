@@ -442,11 +442,88 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
   .wiki-mob-btn.active {
     background: var(--accent-soft); border-color: rgba(59,130,246,0.45); color: #93c5fd;
   }
-  .wiki-mob-btn.highlight {
-    color: #fde68a; border-color: rgba(245,158,11,0.38); background: rgba(245,158,11,0.12);
+  .wiki-mob-btn.highlight:not(.active) {
+    color: #fde68a; border-color: transparent; background: transparent;
   }
   .wiki-mob-btn .m-ico { font-size: 16px; line-height: 1; }
 }
 @media (max-width: 480px) {
   .wiki-page-badge { display: none !important; }
+}
+
+/* ==================== 💎 遺物石獨立大項目＆專屬搜尋系統 ==================== */
+.rs-search-panel {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+.rs-search-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.rs-search-box {
+  position: relative; flex: 1 1 260px; min-width: 0;
+  display: flex; align-items: center;
+}
+.rs-search-ico {
+  position: absolute; left: 10px; font-size: 14px; pointer-events: none;
+}
+.rs-search-input {
+  width: 100%; background: #090f1d; color: #f8fafc;
+  border: 1px solid #334155; border-radius: 9px;
+  padding: 8px 32px 8px 34px; font-size: 13.5px; outline: none;
+}
+.rs-search-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+.rs-search-clear {
+  position: absolute; right: 8px; background: transparent; border: 0;
+  color: #94a3b8; cursor: pointer; font-size: 13px; padding: 2px 5px;
+}
+.rs-search-clear.hidden { display: none; }
+.rs-mob-filter-btn { display: none; }
+.rs-chips-row {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  margin-bottom: 8px;
+}
+.rs-filter-lbl {
+  font-size: 12px; font-weight: 700; color: #94a3b8; align-self: center; margin-right: 2px;
+}
+.rs-result-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+  font-size: 12.5px; color: #cbd5e1;
+}
+.rs-result-controls { display: flex; align-items: center; gap: 6px; }
+.rs-select {
+  background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+  border-radius: 7px; padding: 4px 8px; font-size: 12px; outline: none;
+}
+.rs-excl-line {
+  font-size: 11.5px; color: #fde68a; background: rgba(120, 53, 15, 0.35);
+  border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px;
+  padding: 4px 7px; margin-top: 6px;
+}
+.rs-eff-box {
+  margin-top: 7px; display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; line-height: 1.4;
+}
+.rs-eff-row { display: flex; align-items: flex-start; gap: 6px; }
+.rs-eff-tag {
+  flex: 0 0 auto; font-size: 10.5px; font-weight: 800;
+  padding: 1px 6px; border-radius: 5px; white-space: nowrap;
+}
+.rs-eff-tag.is-50 { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.45); }
+.rs-eff-tag.is-70 { background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45); }
+
+@media (max-width: 860px) {
+  .rs-search-panel { position: sticky; top: 0; z-index: 15; padding: 10px; }
+  .rs-search-input { font-size: 15px; }
+  .rs-mob-filter-btn { display: inline-flex; }
+  .rs-chips-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .rs-chips-row .w-pill { flex: 0 0 auto; }
+  .rs-filter-body { display: none; padding-top: 8px; border-top: 1px solid rgba(51, 65, 85, 0.6); margin-top: 6px; }
+  .rs-filter-body.is-open { display: block; }
+  .rs-view-toggle { display: none; }
 }
