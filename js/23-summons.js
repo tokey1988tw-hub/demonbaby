@@ -118,7 +118,7 @@ function _sumOwnerMdBonus(owner) {
 function _sumScaledHit(mobLv, tierIdx, mastery, owner) {
     owner = owner || player;
     const lv = Math.max(1, owner.lv || 1);
-    const cha = Math.max(0, (owner.d && owner.d.cha) || 0);
+    const cha = Math.max(0, Math.min(100, (owner.d && owner.d.cha) || 0));
     return lv + Math.floor(lv * 0.75 + cha * 0.35)
         + Math.floor((mobLv || 1) / 8) + Math.max(0, tierIdx || 0) + (mastery ? 5 : 0);
 }
@@ -126,7 +126,7 @@ function _sumSkillPower(s, owner) {
     owner = owner || player;
     const e = _sumTierOf(s && s.form);
     const tierIdx = e ? Math.max(0, SUMMON_TIERS.indexOf(e.tier)) : 0;
-    const cha = Math.max(0, (owner.d && owner.d.cha) || 0);
+    const cha = Math.max(0, Math.min(100, (owner.d && owner.d.cha) || 0));
     return Math.max(1, Math.floor((s && s.lv || 1) + (owner.lv || 1) * 0.35 + tierIdx * 2 + cha * 0.5));
 }
 function _sumHpDpsMult(t, m) {   // 同階生存力換輸出：低血較痛、高血較坦；0.35 次方避免血量差距被放大成失衡
@@ -141,7 +141,7 @@ function _sumDerive(mob, owner) {
     if (!e) return { flat: 0, dice: 1, aspd: 20, dmgMult: 1, hit: 0, ac: 10, dr: 0 };   // 🛡️ v3.2.40 防呆：未知 form（改名/殘留實體）回安全預設，不 null-deref（js/04 呼叫端無 try/catch）
     const t = e.tier, m = e.mob;
     const tierIdx = Math.max(0, SUMMON_TIERS.indexOf(t));
-    const cha = Math.max(0, (owner.d && owner.d.cha) || 0);
+    const cha = Math.max(0, Math.min(100, (owner.d && owner.d.cha) || 0));
     const squadDps = (39 + 0.09 * cha * (owner.lv || 1)) * (1 + tierIdx * 0.06) * (t.premium || 1) * _sumHpDpsMult(t, m);
     const designCount = Math.max(1, t.cap || 1);   // 🧙 v3.2.24 單價＝基準/上限·恆定（每隻獨立·第 6 隻同為全額不稀釋）
     const mean = (squadDps / designCount) * (m.aspd / 10);
@@ -149,9 +149,10 @@ function _sumDerive(mob, owner) {
     const dice = Math.max(1, Math.round((mean - flat) * 2));
     const mastery = (owner.mastery === 'm_summon');   // 🧙 召喚精通沿用：傷害×1.2、命中+5
     const greater = (typeof lrHasSkill === 'function' && lrHasSkill(owner, 'sk_mage_greater_summon'));   // 🔮 v6.0 終極召喚術：傷害×1.45、命中+10、DR+12
+    const chaOverMult = 1 + (((owner.d && owner.d.overChaPetDmgPct) || 0) / 100);   // 🎯 v4.59 魅力 101~500 超越紅利
     return {
         flat, dice, aspd: m.aspd,
-        dmgMult: (mastery ? 1.2 : 1) * (greater ? 1.45 : 1) * (1 + Math.min(12, Math.max(0, ((owner.d && owner.d.magicDmg) || 0) + _sumOwnerMdBonus(owner))) / 80),   // 🏺 v3.7.20 +summonMdmg
+        dmgMult: (mastery ? 1.2 : 1) * (greater ? 1.45 : 1) * chaOverMult * (1 + Math.min(12, Math.max(0, ((owner.d && owner.d.magicDmg) || 0) + _sumOwnerMdBonus(owner))) / 80),   // 🏺 v3.7.20 +summonMdmg
         hit: _sumScaledHit(m.lv, tierIdx, mastery, owner) + (greater ? 10 : 0),
         ac: 10 - Math.floor(m.lv / 4),   // 被打時的防禦（越低越難被命中）
         dr: Math.floor(m.lv / 10) + (greater ? 12 : 0)
@@ -640,7 +641,7 @@ function summonV2AttackOnce(s, d, t, owner) {
 function spiritAttackOnce(s, t, owner) {
     owner = owner || player;   // 🧝 玩家實體／傭兵無敵抽象精靈共用同一傷害公式
     const spec = _spiritSpec(s.skId, s.ele, !!s._king);   // 🧝 v3.2.26 四屬性獨立參數（dice/scale/攻速依屬性·王含 AOE）
-    const cha = (owner.d && owner.d.cha) || 0;
+    const cha = Math.min(100, (owner.d && owner.d.cha) || 0);
     const _sgb = (typeof summonGearBonus === 'function') ? summonGearBonus(owner) : { dmg: 0, hit: 0 };
     const _ia = (typeof teamIlluAura === 'function') ? teamIlluAura(s, true) : null;   // 🩹 幻覺光環：精靈命中吃 eh；md 由 owner.d＋下方其他隊員差額進 summonDamageMult，避免重複計算
     const _ownerIa = (owner !== player && !((owner.buffs || {}).sk_illu_lich > 0) && typeof teamIlluAura === 'function') ? teamIlluAura(owner, true) : null;   // 傭兵補其他隊員的巫妖魔傷；自身光環已在 owner.d。🩹 v3.4.47：owner 自身已持有巫妖→不再補差額（共享使全隊持有＝原寫法必雙算）
@@ -651,7 +652,7 @@ function spiritAttackOnce(s, t, owner) {
     if (!((r === 20) || (r !== 1 && hv >= r))) { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-purple-300">${s.form}</span> 的攻擊未命中。`, 'miss'); return; }
     const flat = Math.floor(cha * (owner.lv || 1) / (spec.scale || 20));
     const mrPen = (spec.mrPenBase || 0) + Math.floor(cha / 10);
-    let mult = summonDamageMult(smLike, owner, true, (_ownerIa && _ownerIa.md) || 0);
+    let mult = summonDamageMult(smLike, owner, true, (_ownerIa && _ownerIa.md) || 0) * (1 + (((owner.d && owner.d.overChaPetDmgPct) || 0) / 100));   // 🎯 v4.59 魅力 101~500 超越紅利
     let _rsSpShare = (typeof rsGetSummonPetShare === 'function') ? rsGetSummonPetShare(owner) : null;
     if (_rsSpShare) {
         mult *= _rsSpShare.dmgMult;

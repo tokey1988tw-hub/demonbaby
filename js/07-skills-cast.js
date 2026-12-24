@@ -619,7 +619,7 @@ function castSkillInner(skId) {
             player.mp -= cost; player.cds.atkSk = getAutoCastInterval(player, false, player.cds.atkSk);
             if (sk.hpCost) player.hp = Math.max(1, player.hp - effHpCost(sk));
             let layers = t.weakExpose || 0;
-            let perLayerBonus = Math.max(15, Math.floor(((player.d && player.d.str) || 0) * 0.8));   // 🐉 弱點曝光每層傷害隨力量成長（原固定 10）
+            let perLayerBonus = Math.max(15, Math.floor(Math.min(100, (player.d && player.d.str) || 0) * 0.8));   // 🐉 弱點曝光每層傷害隨力量成長（1~100 鎖 100）
             let bonus = layers > 0 ? perLayerBonus * layers : 0;
             let consume = layers > 0 && !hasMastery('k_weakness');   // 🏅 弱點精通：屠宰者不消耗弱點曝光
             let _slRand = !!(wpn.slaughterRandom || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'slaughterRandom')));   // 🏺 v3.6.44 凜冽的青色火炎：屠宰者變成攻擊 5 次·每擊隨機攻擊場上任意目標
@@ -1055,7 +1055,7 @@ function castSkillInner(skId) {
                 let _wgCast = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(player.eq.wpn, player.classicMode) : null;
                 let _lrMag = (typeof lrMagicBonusParams === 'function') ? lrMagicBonusParams(player, skId, sk) : null;
                 let _ignMrTotal = ((_castWpn && _castWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgCast && _wgCast.isMagic && _wgCast.ignMrPct) || 0) + ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0) + ((t._lrGreatRevealUntil || 0) > state.ticks ? 10 : 0) + ((t._lrInvisBreakUntil || 0) > state.ticks ? 12 : 0);
-                if (_ignMrTotal > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _ignMrTotal) / 100));   // ✦ 王魂傳奇【長老連詠／冥皇威壓】＋王魂共鳴＋⚔️ v5.1 法系武器階級破魔＋🔮 v5.5~v7.1 究極光裂術／真視／隱身破壞者破魔
+                if (_ignMrTotal > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _ignMrTotal) / 100));   // 🎯 v4.59 法系無視 MR 上限由 75% 調降為 50%
                 let mrFactor = (_castWpn && _castWpn.spellIgnoreMr) ? 1 : mrMult(effMr);   // 🏺 v3.6.44 血祭儀式短刀：施放的傷害魔法無視目標魔法抗性
 
                 let dmgArray = sk.multiDmg || (sk.dmgDice ? [[sk.dmgDice[0], sk.dmgDice[1]]] : []);
@@ -1099,6 +1099,7 @@ function castSkillInner(skId) {
                     totalDmg = illusionMagicDmg(totalDmg, false);   // 🔮 攻擊技能下拉選單可選的一般傷害法術，不觸發幻覺2/5與5/5
                     totalDmg = Math.max(1, Math.floor(totalDmg * equipSkillDmgMult(sk, skId) * (_autoCastNow ? (_equipWpnField('autoCastDmgMult') || (typeof rsGetMultNum === 'function' ? rsGetMultNum(player, 'autoCastDmgMult', 1) : 1)) : 1)));   // 🏺 遺物 特定技能傷害倍率（冰錐/光箭/究極光裂術 ×1.5）；🐍 枯竭魔杖：auto 施放傷害 ×autoCastDmgMult(1.5)
                     if (typeof bossRelicAllDmgMult === 'function') { let _mbm = bossRelicAllDmgMult(player, t, true); if (_mbm !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _mbm)); }
+                    if (player.d && player.d.overIntDmgPct > 0) totalDmg = Math.max(1, Math.floor(totalDmg * (1 + player.d.overIntDmgPct / 100)));   // 🎯 v4.59 智力 101~500 超越紅利：魔法總傷害 +1%/10點（上限 +40%）
                     if (_lrMag && _lrMag.dmgMult > 1) totalDmg = Math.max(1, Math.floor(totalDmg * _lrMag.dmgMult));   // 🔮 v5.5 天堂R 究極光裂術：剋星最終傷害 ×1.35
                     if (typeof lrMobVulnerabilityMult === 'function') { let _lrMV = lrMobVulnerabilityMult(t, false, false) * ((typeof lrP9MobVulnMult === 'function') ? lrP9MobVulnMult(t, false) : 1) * ((typeof lrP10MobVulnMult === 'function') ? lrP10MobVulnMult(t, false) : 1); if (_lrMV !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _lrMV)); }   // 🔮 v5.5~v7.1 天堂R 魔法易傷
                     if (typeof lrP10OutDmgMult === 'function') { let _lrMO = lrP10OutDmgMult(player); if (_lrMO !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _lrMO)); }   // ✨ v7.1 創造魔法武器／變形共鳴／立方化身魔法輸出增益

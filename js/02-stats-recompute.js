@@ -87,8 +87,8 @@ function applyReforgeAffixes(d, p, affixes, item) {
         if (!aff || !aff.key) return;
         if (aff.key === 'physDmgBonus') { let _v = sv(aff.val); d.meleeDmg += _v; d.rangedDmg += _v; }
         else if (aff.key === 'physDmgPct') { let _v = sv(aff.val); d.meleeDmgPct += _v; d.rangedDmgPct += _v; }
-        else if (aff.key === 'strScaleDmg') { d.meleeDmg += Math.floor((d.str || 0) * sf(aff.coef || 1.0)); }
-        else if (aff.key === 'dexScaleDmg') { d.rangedDmg += Math.floor((d.dex || 0) * sf(aff.coef || 1.0)); }
+        else if (aff.key === 'strScaleDmg') { d.meleeDmg += Math.floor(Math.min(100, d.str || 0) * sf(aff.coef || 1.0)); }
+        else if (aff.key === 'dexScaleDmg') { d.rangedDmg += Math.floor(Math.min(100, d.dex || 0) * sf(aff.coef || 1.0)); }
         else if (aff.key === 'physCritRate') { let _v = sv(aff.val); d.meleeCrit += _v; d.rangedCrit += _v; }
         else if (aff.key === 'physCritDmg') { let _v = sv(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
         else if (aff.key === 'trueDmgPierce') {
@@ -377,13 +377,20 @@ function recomputeStats() {
         }
     }
 
-    // 🎯 六維屬性效果上限 100（v3.1.51 由 80 拓展）：效果表(getStr/Dex/Int/Con/Wis... 系列·js/01)已依 60→80 段曲線鏡射設定到 100，超過 100 無對應能力。
-    //    故在此(Phase 1 加總完、Phase 2 換算前)把最終屬性夾擠至 ≤100：
-    //    ① 讓 HP/MP 線性成長(getConGrowth/getWisGrowth·原本無上限)亦止於 100；② 資訊欄(讀 d.str)顯示不超過 100，避免玩家誤會配更高有加成。
-    //    註：只夾「衍生最終值 d.*」，不動 player.base/alloc/panacea(原始配點保留、可回憶蠟燭退還)；各效果自身更低的內部上限(ER封60/MpReduce封45/MR封60·項圈計數封60)刻意不隨拓展、維持原值。
-    { let _ATTR_CAP = 100;
+    // 🎯 v4.59 六維屬性上限解除至 500（1~100 原查表與既有倍率鎖在 100，101~500 改為每 10 點 +1% 超越紅利，500 封頂 +40%）
+    { let _ATTR_CAP = 500;
       d.str = Math.min(_ATTR_CAP, d.str); d.dex = Math.min(_ATTR_CAP, d.dex); d.int = Math.min(_ATTR_CAP, d.int);
-      d.con = Math.min(_ATTR_CAP, d.con); d.wis = Math.min(_ATTR_CAP, d.wis); d.cha = Math.min(_ATTR_CAP, d.cha); }
+      d.con = Math.min(_ATTR_CAP, d.con); d.wis = Math.min(_ATTR_CAP, d.wis); d.cha = Math.min(_ATTR_CAP, d.cha);
+      let _overStep = (v) => Math.floor(Math.max(0, Math.min(_ATTR_CAP, v || 0) - 100) / 10);
+      d.overStrDmgPct    = _overStep(d.str);   // 近戰總傷害 +1%/10點（上限 +40%）
+      d.overDexDmgPct    = _overStep(d.dex);   // 遠距總傷害 +1%/10點（上限 +40%）
+      d.overIntDmgPct    = _overStep(d.int);   // 魔法總傷害 +1%/10點（上限 +40%）
+      d.overConHpPct     = _overStep(d.con);   // 最大 HP +1%/10點（上限 +40%）
+      d.overConDrPct     = _overStep(d.con);   // 承受傷害 -1%/10點（上限 -40%，併入全系統 70% 總減免上限）
+      d.overWisMpPct     = _overStep(d.wis);   // 最大 MP +1%/10點（上限 +40%）
+      d.overWisMpRegen   = _overStep(d.wis);   // MP 自然回復 +1/10點（上限 +40）
+      d.overChaPetDmgPct = _overStep(d.cha);   // 寵物／召喚／傭兵傷害 +1%/10點（上限 +40%）
+    }
 
     // ===== Phase 2：依「最終屬性」一次性換算所有衍生戰鬥數值 =====
     // 職業基礎 MR 與 等級成長
@@ -474,9 +481,9 @@ function recomputeStats() {
     d.mpReduce  += getIntMpReduce(d.int);
     // 精神（MR / MP恢復）
     d.mr  += getWisMR(d.wis);
-    if (p.eq) { for (let _k in p.eq) { let _e = p.eq[_k], _ed = _e && DB.items[_e.id]; if (_ed && _ed.mrPerWis) d.mr += d.wis * _ed.mrPerWis; } }   // 🏺 魔力阻抗襯衫：每 1 點最終精神增加 MR
+    if (p.eq) { for (let _k in p.eq) { let _e = p.eq[_k], _ed = _e && DB.items[_e.id]; if (_ed && _ed.mrPerWis) d.mr += Math.min(100, d.wis) * _ed.mrPerWis; } }   // 🏺 魔力阻抗襯衫：每 1 點最終精神增加 MR（鎖 100）
     if (p.skills && p.skills.includes('sk_royal_kingguard')) d.mr += 10;   // 👑 王者加護（被動）：MR+10
-    d.mpR  = getWisMpRegen(d.wis);
+    d.mpR  = getWisMpRegen(d.wis) + (d.overWisMpRegen || 0);
     d.hpR  = 0;   // HP自然恢復量(裝備/精靈斗篷加成)：每次重算先歸零，避免持續疊加且卸下不還原
     // 體質（HP自然恢復量上限）
     d.hpRegenMax = getConHpRegenMax(d.con);
@@ -1335,6 +1342,9 @@ d.mr += (baseMr + bonusMr);
         d.dr = Math.max(0, Math.floor((d.dr || 0) * 0.80)); // ⛰️ v4.22 異界崩裂岩陣：減傷 -20%
     }
     if (typeof rsSyncRecomputeFinal === 'function') rsSyncRecomputeFinal(p, d);   // 💎 v7.5 遺物石銘文終段結算（爆溢增傷／魔防轉穿）
+    // 🎯 v4.59 六維 101~500 超越紅利：CON 最大 HP +1%/10點、WIS 最大 MP +1%/10點（均封頂 +40%）
+    if (d.overConHpPct > 0) p.mhp = Math.round(p.mhp * (1 + d.overConHpPct / 100) * 100) / 100;
+    if (d.overWisMpPct > 0) p.mmp = Math.round(p.mmp * (1 + d.overWisMpPct / 100) * 100) / 100;
 
     // 🐾 馴獸師的飼料袋（allLures）：裝備時視為持有全部誘捕狀態；petCaptureOnKill 讀 player._allLures（不消耗、卸下即失效）
     p._allLures = (typeof rsHasFlag === 'function' && rsHasFlag(p, 'allLures'));

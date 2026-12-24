@@ -33,8 +33,15 @@ function magicAttrDefense(target, ele) {
 function magicTierMult(tier) {
     return 1 + Math.max(0, Number(tier) || 0) / 10;
 }
+function magicEffectiveSp(sp) {
+    sp = Math.max(1, Number(sp) || 1);
+    if (sp <= 60) return sp;
+    if (sp <= 120) return 60 + (sp - 60) * 0.5;
+    return 90 + (sp - 120) * 0.25;
+}
 function magicDamageCoef(dStats, attrDefense, spellTier) {
-    let sp = Math.max(1, magicIntSp(dStats) + magicItemSp(dStats));
+    let rawSp = Math.max(1, magicIntSp(dStats) + magicItemSp(dStats));
+    let sp = magicEffectiveSp(rawSp);   // 🎯 v4.59 總 SP 超過 60 軟遞減（61~120 折半、121+ 25%），平抑大師裝法系平方膨脹
     let attr = Math.max(0, Math.min(1, Number(attrDefense) || 0));
     let base = Math.max(0, 1 - attr + 3 * sp / 32);
     return base * (spellTier == null ? 1 : magicTierMult(spellTier));
@@ -2655,9 +2662,11 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     { let _hm = (_cw && _cw.heavyMult) || (typeof rsGetCrushConfig === 'function' && rsGetCrushConfig(player) && rsGetCrushConfig(player).heavyMult > 1 ? rsGetCrushConfig(player).heavyMult : 0); if (heavy && _hm > 1) _outDmg = Math.max(1, Math.floor(_outDmg * _hm)); }   // 🏺 遺物 鎧甲守衛的笨重巨劍：觸發重擊時傷害 ×heavyMult（1.5）
     { let _hbd = ((_cw && _cw.heavyBonusDmg) || 0) + (typeof rsGetNum === 'function' ? rsGetNum(player, 'heavyBonusDmg', 0) : 0); if (heavy && _hbd > 0) _outDmg += _hbd; }   // 🌅 遺物 牛鬼的斷角：觸發重擊時額外傷害 +N（固定值·倍率後加算）
     { let _wpnPct = (_cw && (isRanged ? _cw.rangedDmgPct : _cw.meleeDmgPct)) || 0;   // 🔧 武器本身的%加成要另外讀：js/02 裝備加總迴圈故意skip wpn欄位（武器逐次揮擊時單獨算），不會進player.d
-      let _statPct = Math.floor(((isRanged ? player.d.dex : player.d.str) || 0) / 10) * 10;   // 💪🏹 近戰每 10 點 STR +10%、遠程每 10 點 DEX +10%（全職業平衡：補齊弓手後期倍率！）
+      let _statPct = Math.floor(Math.min(100, (isRanged ? player.d.dex : player.d.str) || 0) / 10) * 10;   // 💪🏹 近戰每 10 點 STR +10%、遠程每 10 點 DEX +10%（1~100 鎖 100）
       let _dmgPctMul = 1 + (((isRanged ? player.d.rangedDmgPct : player.d.meleeDmgPct) || 0) + _wpnPct + _statPct) / 100;
-      if (_dmgPctMul !== 1) _outDmg = Math.max(1, Math.floor(_outDmg * _dmgPctMul)); }   // 🏺 遺物系統：近/遠距離傷害百分比加成（meleeDmgPct/rangedDmgPct，武器+防具/飾品/基礎補強+屬性 合併）
+      if (_dmgPctMul !== 1) _outDmg = Math.max(1, Math.floor(_outDmg * _dmgPctMul));
+      let _overPhysPct = isRanged ? (player.d.overDexDmgPct || 0) : (player.d.overStrDmgPct || 0);   // 🎯 v4.59 六維 101~500 超越紅利：近戰/遠距總傷害 +1%/10點（上限 +40%）
+      if (_overPhysPct > 0) _outDmg = Math.max(1, Math.floor(_outDmg * (1 + _overPhysPct / 100))); }
     if (target && target._earthShatterUntil > state.ticks) _outDmg = Math.max(1, Math.floor(_outDmg * 1.20));   // 🪨 地面障礙破甲：目標承受物理傷害 +20%
     if (player.cls === 'elf' && player.elfEle === 'water' && player.hp >= (player.mhp || 1) * 0.75) _outDmg = Math.max(1, Math.floor(_outDmg * 1.25));   // 💧 水妖被動【盈水增幅】：HP ≥ 75% 時全傷害 +25%
     if (_hpBp('phoenix_rebirth') && target && target._burnDot && target._burnDot.left > 0) _outDmg = Math.max(1, Math.floor(_outDmg * 1.40));   // ✦ 浴火涅槃：對灼燒目標 +40%
@@ -3044,7 +3053,7 @@ function procCounter(t, atkDmg) {
     let res = getPhysicalDmg(dice, t, wpn, null, false, true, false, hasMastery('k_counter'));   // forceHeavy=false, forceHit=true；🏅 反擊精通：必定爆擊
     let dmg = Math.max(1, Math.floor(res.dmg * (hasMastery('k_counter') ? 0.65 : 0.50)));   // 傷害 50%（🏅 反擊精通：+30% → 65%）
     if (_cbOn && atkDmg > 0) {   // 🥋 反擊屏障・借力打力：傷害改為「借到的攻擊力 × 玩家力量」，取代下方原本的×2
-        let _strMul = 1 + Math.floor((player.d.str || 0) / 10) * 0.2;   // 🥋 力量每 10 點 +20%（力量100 → ×3.0）
+        let _strMul = 1 + Math.floor(Math.min(100, player.d.str || 0) / 10) * 0.2;   // 🥋 力量每 10 點 +20%（1~100 鎖 100 → 最高 ×3.0）
         dmg = Math.max(1, Math.floor(atkDmg * _strMul));
     } else {
         if (_cbOn && player.eq.wpn && getWeaponTags(player.eq.wpn.id).includes('單手劍')) dmg = Math.max(1, Math.floor(dmg * 2));   // 🔧 反擊屏障：原生反擊(單手劍)武器最終傷害×2
@@ -3448,7 +3457,7 @@ function qiguPlayerAttack(target, wpn) {
     if (target.st && (target.st.confuse > 0 || target.st.panic > 0)) effMr = Math.max(0, effMr - 10);   // 🔮 混亂/恐慌：MR-10（下限0，與其他魔法路徑 mrMult(Math.max(0,...)) 一致）
     let _wgQigu = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus((player.eq && player.eq.wpn) || wpn, player.classicMode) : null;
     { let _qmr = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_impact') ? 15 : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_soul_destroy') ? 15 : 0);
-      if (_qmr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _qmr) / 100)); }
+      if (_qmr > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _qmr) / 100)); }
     let ignoreMr = (player.mastery === 'i_qigu' && wpn.qigu);   // 🔮 奇古獸精通：裝備奇古獸時無視魔抗
     let dmg = Math.max(1, Math.floor(raw * (ignoreMr ? 1 : mrMult(effMr))));
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(ele, target.e)));   // ⚔️ 屬性剋制 ×1.4(剋)/×0.6(被剋)（取代舊 +6）
@@ -3470,6 +3479,7 @@ function qiguPlayerAttack(target, wpn) {
     if (_qBpKey === 'valakas_resonance' && target._burnDot && target._burnDot.left > 0) dmg = Math.max(1, Math.floor(dmg * 1.30));   // ✦ 火龍共鳴：對灼燒目標 +30%
     let _ocQ = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : null;
     if (typeof bossRelicAllDmgMult === 'function') { let _qbm = bossRelicAllDmgMult(player, target, true); if (_qbm !== 1) dmg = Math.max(1, Math.floor(dmg * _qbm)); }   // ✦ 方案 A+C：王魂共鳴＆防具飾品最終增傷
+    if (d.overIntDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * (1 + d.overIntDmgPct / 100)));   // 🎯 v4.59 智力 101~500 超越紅利：魔法總傷害 +1%/10點（上限 +40%）
     if (_ocQ && _ocQ.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocQ.dmgMult));   // ⚡ v4.5 奇古獸普攻超頻第二段最終傷害
     if (typeof egSquadApplyIncomingDmg === 'function') dmg = egSquadApplyIncomingDmg(target, dmg, ele, true);   // 👥 v4.50 奇古獸普攻套用組隊四屬抗＋獨立魔傷減免（不受 ignoreMr 無視）
     target.curHp -= dmg;
