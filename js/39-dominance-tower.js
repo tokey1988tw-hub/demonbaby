@@ -539,7 +539,7 @@ function domBossSpawnChance(mapKey) {
           ['mat_awaken_remnant', cfg.isTop ? 12 : Number((3 + cfg.floor * 0.6).toFixed(1))],
           ['scroll_weapon_b', 4], ['scroll_armor_b', 4]
         ];
-        if (cfg.floor >= 7 && !cfg.isTop) bDrops.push(['item_dom_top_scroll', 15]);
+        if (cfg.floor >= 7 && cfg.floor < 10) bDrops.push(['item_dom_top_scroll', 15]);
         if (cfg.floor <= 9) bDrops.push(['ring_dom_morph', 0.12 + cfg.floor * 0.02]);
         if (cfg.floor === 10) bDrops.push(['armguard_ugnus', 0.45], ['item_dom_top_scroll', 35]);
         if (cfg.isTop) bDrops.push(['blt_reaper_mythic', 0.45], ['ring_reaper_mythic', 0.3]);
@@ -550,7 +550,7 @@ function domBossSpawnChance(mapKey) {
           ['scroll_weapon_b', 10], ['scroll_armor_b', 10],
           ['item_quality_protect', 8], ['item_relic_protect', 5]
         ];
-        if (cfg.floor >= 6 && !cfg.isTop) awDrops.push(['item_dom_top_scroll', 35]);
+        if (cfg.floor >= 6 && cfg.floor < 10) awDrops.push(['item_dom_top_scroll', 35]);
         if (cfg.floor <= 9) awDrops.push(['ring_dom_morph', 0.45 + cfg.floor * 0.06]);
         if (cfg.floor === 10) awDrops.push(['armguard_ugnus', 1.2], ['item_dom_top_scroll', 70]);
         if (cfg.isTop) awDrops.push(['blt_reaper_mythic', 1.2], ['ring_reaper_mythic', 0.9], ['doll_支配者的真身', 0.25]);

@@ -492,13 +492,22 @@
       }
     };
 
-    if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
-      Object.keys(MOB_DROPS).forEach(mobName => {
-        (MOB_DROPS[mobName] || []).forEach(ent => {
+    // 合併主掉落表 MOB_DROPS 與 6 張獨立職業／記憶／暗黑掉落表，確保戰士／劍士／龍騎士／幻術士／黑妖掉落 100% 可查
+    const dropTables = [];
+    if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) dropTables.push(MOB_DROPS);
+    if (typeof DARK_WEAPON_DROPS !== 'undefined' && DARK_WEAPON_DROPS) dropTables.push(DARK_WEAPON_DROPS);
+    if (typeof DRAGON_DROPS !== 'undefined' && DRAGON_DROPS) dropTables.push(DRAGON_DROPS);
+    if (typeof WARRIOR_DROPS !== 'undefined' && WARRIOR_DROPS) dropTables.push(WARRIOR_DROPS);
+    if (typeof FENCER_DROPS !== 'undefined' && FENCER_DROPS) dropTables.push(FENCER_DROPS);
+    if (typeof MEM_DROPS !== 'undefined' && MEM_DROPS) dropTables.push(MEM_DROPS);
+    if (typeof DARK_CRYSTAL_DROPS !== 'undefined' && DARK_CRYSTAL_DROPS) dropTables.push(DARK_CRYSTAL_DROPS);
+    dropTables.forEach(tbl => {
+      Object.keys(tbl).forEach(mobName => {
+        (tbl[mobName] || []).forEach(ent => {
           if (Array.isArray(ent) && ent[0]) addDropRow(mobName, ent[0], Number(ent[1]) || 0);
         });
       });
-    }
+    });
     if (typeof lrGetMapBossSkillDrops === 'function') {
       IDX.maps.forEach(mp => {
         mp.mobs.forEach(mid => {
