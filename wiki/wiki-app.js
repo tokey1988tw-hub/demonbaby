@@ -98,12 +98,51 @@
     return '';
   }
 
+  function renderAtlasThumbHtml(dirKey, boxSize) {
+    if (!dirKey || typeof ATLAS_MANIFEST === 'undefined' || !ATLAS_MANIFEST) return '';
+    const ent = ATLAS_MANIFEST[dirKey];
+    if (!ent || !Array.isArray(ent.p) || !ent.p.length || !ent.s) return '';
+    const pref = ['idle_', 'sword1_idle_', 'd5/idle_', 'd0/idle_', 'walk_', 'sword1_walk_', 'd5/walk_', 'd0/walk_'];
+    let seq = null;
+    for (const k of pref) { if (ent.s[k]) { seq = ent.s[k]; break; } }
+    if (!seq) {
+      for (const k of Object.keys(ent.s)) {
+        if (!/_s_$|_w\d?_$|effect/.test(k)) { seq = ent.s[k]; break; }
+      }
+    }
+    if (!seq) return '';
+    const [sheetIdx, startSlot] = seq;
+    const sheet = ent.p[sheetIdx] || ent.p[0];
+    if (!sheet) return '';
+    const [file, cols, cw, ch] = sheet;
+    const col = startSlot % cols;
+    const row = Math.floor(startSlot / cols);
+    const sz = boxSize || 54;
+    const scale = Math.min(sz / Math.max(1, cw), sz / Math.max(1, ch));
+    const encoded = dirKey.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    const url = wikiAssetUrl(encoded + '/' + encodeURIComponent(file));
+    return `<div style="width:${cw}px;height:${ch}px;background-image:url('${url}');background-position:-${col * cw}px -${row * ch}px;background-repeat:no-repeat;transform:scale(${scale.toFixed(4)});transform-origin:center center;image-rendering:pixelated;flex:0 0 auto;"></div>`;
+  }
+
   function morphThumbInfo(f) {
     if (!f) return null;
+    const base = f.morphBase || f.n;
+    // 優先使用 WebP 雪碧圖（避免對已封裝成 Atlas 的目錄發送散裝 PNG 404 請求）
+    const atlasCandidates = [
+      'assets/morphanim/' + base,
+      'assets/classanim/' + base,
+      'assets/anim/' + base
+    ];
     try {
       if (typeof lrMorphPreviewSource === 'function') {
         const info = lrMorphPreviewSource(f, typeof player !== 'undefined' ? player : null);
         if (info && info.thumb) {
+          const m = decodeURIComponent(info.thumb).match(/(assets\/(?:morphanim|classanim|anim)\/[^/]+)\//);
+          if (m && m[1]) atlasCandidates.unshift(m[1]);
+          for (const dk of atlasCandidates) {
+            const html = renderAtlasThumbHtml(dk, 54);
+            if (html) return { atlasHtml: html };
+          }
           return {
             src: wikiAssetUrl(info.thumb),
             fallback: info.fallbackThumb ? wikiAssetUrl(info.fallbackThumb) : ''
@@ -111,7 +150,10 @@
         }
       }
     } catch (e) {}
-    const base = f.morphBase || f.n;
+    for (const dk of atlasCandidates) {
+      const html = renderAtlasThumbHtml(dk, 54);
+      if (html) return { atlasHtml: html };
+    }
     const u = pickAnimFrame('assets/morphanim/' + base) || pickAnimFrame('assets/anim/' + base);
     return u ? { src: u, fallback: '' } : null;
   }
@@ -348,7 +390,8 @@
     itemDrops: {},     // itemId -> [{ mobName, mobLv, grade, rank }]
     itemCraft: {},     // itemId -> [{ npcName, townName }]
     craftGroups: [],   // [{ town, npcId, npcName, npcTitle, npcDesc, recipes: [...] }]
-    skillBookDrop: {}, // skillId -> [{ bookId, bookName }]
+    skillBookDrop: {}, // skillId -> [{ bookId, bookName, bookDesc, price }]
+    itemShops: {},     // itemId -> [{ townName, npcName, price }]
     sets: []           // [{ name, items: [{id,it}], bonusHint }]
   };
 
@@ -505,17 +548,24 @@
     });
     IDX.sets = [...setByName.values()].filter(g => g.items.length > 0);
 
-    // 5. 技能書對應技能索引
+    // 5. 技能書對應技能索引（同時相容 it.sk 與 it.learn）
     Object.keys(db.items || {}).forEach(id => {
       const it = db.items[id];
-      if (!it || !it.learn) return;
-      if (!IDX.skillBookDrop[it.learn]) IDX.skillBookDrop[it.learn] = [];
-      IDX.skillBookDrop[it.learn].push({ bookId: id, bookName: it.n || '' });
+      const skId = it && (it.sk || it.learn);
+      if (!skId) return;
+      if (!IDX.skillBookDrop[skId]) IDX.skillBookDrop[skId] = [];
+      IDX.skillBookDrop[skId].push({
+        bookId: id,
+        bookName: it.n || '',
+        bookDesc: typeof it.d === 'string' ? it.d.trim() : '',
+        price: it.p || 0
+      });
     });
 
-    // 6. NPC 所在村莊表（從真實結構 DB.towns 讀取）與完整製作菜單
+    // 6. NPC 所在村莊表、商店索引（從 DB.towns 與共用 SHOP_LISTS 讀取）與完整製作菜單
     const npcTownMap = {};
     const npcMeta = {};
+    const shopLists = (typeof SHOP_LISTS !== 'undefined' && SHOP_LISTS) ? SHOP_LISTS : {};
     Object.values(db.towns || {}).forEach(town => {
       if (!town || !Array.isArray(town.npcs)) return;
       const tLabel = town.n || '城鎮工坊';
@@ -523,6 +573,17 @@
         if (!npc || !npc.id) return;
         npcTownMap[npc.id] = tLabel;
         npcMeta[npc.id] = npc;
+        const rawShop = Array.isArray(npc.items) ? npc.items : (Array.isArray(shopLists[npc.id]) ? shopLists[npc.id] : (npc.type === 'shop' ? (shopLists.default || []) : []));
+        rawShop.forEach(itemId => {
+          if (!IDX.itemShops[itemId]) IDX.itemShops[itemId] = [];
+          if (!IDX.itemShops[itemId].some(s => s.npcName === (npc.n || npc.id) && s.townName === tLabel)) {
+            IDX.itemShops[itemId].push({
+              townName: tLabel,
+              npcName: npc.n || npc.id,
+              price: (db.items[itemId] && db.items[itemId].p) || 0
+            });
+          }
+        });
       });
     });
 
@@ -625,7 +686,10 @@
     { id: 'mobs',        group: 'main', ico: '👹', label: '怪物地圖', short: '怪物' },
     { id: 'craft',       group: 'main', ico: '⚒️', label: '製作菜單', short: '製作' },
     { id: 'collections', group: 'main', ico: '📚', label: '收藏圖鑑', short: '收藏' },
-    { id: 'pets',        group: 'main', ico: '🐾', label: '寵物圖鑑', short: '寵物' },
+    { id: 'pets',        group: 'main', ico: '🐾', label: '寵物＆召喚', short: '寵召' },
+    { id: 'story',       group: 'extra', ico: '📖', label: '主線《亞丁編年史》', short: '主線' },
+    { id: 'towns',       group: 'extra', ico: '🏘️', label: '城鎮 NPC 與商店', short: '城鎮' },
+    { id: 'siege',       group: 'extra', ico: '🏰', label: '攻城戰＆七大城堡', short: '攻城' },
     { id: 'morphs',      group: 'extra', ico: '🦋', label: '變身＆鍛造系統', short: '變身' },
     { id: 'guides',      group: 'extra', ico: '📜', label: '系統公式＆攻略', short: '攻略' },
     { id: 'drops',       group: 'tool',  ico: '🔍', label: '掉落雙向查詢', short: '掉落', highlight: true }
@@ -642,8 +706,10 @@
     craftTown: 'all',
     colTab: 'equip', colSub: '',
     petTab: 'book', petTier: 'all',
+    townKey: 'all',
+    siegeCastle: 'all',
     morphTab: 'list', morphTier: 'all', morphRole: 'all', forgeSec: 'all',
-    dropSort: 'rank', dropDir: -1
+    dropSort: 'rank', dropDir: -1, dropPage: 1
   };
 
   function renderNav() {
@@ -663,8 +729,12 @@
       side.innerHTML = html;
     }
     if (mob) {
-      mob.innerHTML = NAV_ITEMS.map(x =>
-        `<button type="button" class="wiki-mob-btn${S.page === x.id ? ' active' : ''}" onclick="WikiApp.go('${x.id}')"><span class="m-ico">${x.ico}</span><span>${x.short}</span></button>`
+      // 手機底部導覽將「掉落查詢」提前至第 2 格，首屏即可一鍵開啟
+      const mobOrder = ['home', 'drops', 'items', 'skills', 'mobs', 'story', 'towns', 'pets', 'siege', 'craft', 'collections', 'morphs', 'classes', 'guides'];
+      const ordered = mobOrder.map(id => NAV_ITEMS.find(x => x.id === id)).filter(Boolean);
+      NAV_ITEMS.forEach(x => { if (!ordered.includes(x)) ordered.push(x); });
+      mob.innerHTML = ordered.map(x =>
+        `<button type="button" class="wiki-mob-btn${x.highlight ? ' highlight' : ''}${S.page === x.id ? ' active' : ''}" onclick="WikiApp.go('${x.id}')"><span class="m-ico">${x.ico}</span><span>${x.short}</span></button>`
       ).join('');
     }
   }
@@ -914,15 +984,25 @@
       </div>
       <div class="w-grid-3">
         ${list.slice(0, 120).map(({ id, sk, lr, clsList, extraOwner, grade, descText }) => {
-          const books = IDX.skillBookDrop[id] || (lr && lr.bookId && db.items[lr.bookId] ? [{ bookId: lr.bookId, bookName: db.items[lr.bookId].n }] : []);
+          const books = IDX.skillBookDrop[id] || (lr && lr.bookId && db.items[lr.bookId] ? [{ bookId: lr.bookId, bookName: db.items[lr.bookId].n, bookDesc: typeof db.items[lr.bookId].d === 'string' ? db.items[lr.bookId].d.trim() : '', price: db.items[lr.bookId].p || 0 }] : []);
+          const genericSet = new Set(['施放增益強化狀態', '常駐被動能力強化', '召喚精靈或魔物協同作戰', '職業專屬魔法與戰鬥技能', '單體攻擊技能', '範圍攻擊技能', '恢復角色生命值']);
+          let finalDesc = descText;
+          const bookDesc = books.map(b => b.bookDesc).find(d => d && d.length > 8 && !/^可學等級\s*\d+/.test(d));
+          if (bookDesc && (!finalDesc || genericSet.has(finalDesc) || bookDesc.length > finalDesc.length + 6)) {
+            finalDesc = bookDesc;
+          }
+          const shopHints = [];
           const dropHints = [];
+          const craftHints = [];
+          const bookNames = [...new Set(books.map(b => b.bookName).filter(Boolean))];
           books.forEach(b => {
-            const ds = IDX.itemDrops[b.bookId] || [];
-            ds.slice(0, 3).forEach(d => dropHints.push(`${d.mobName}（${d.grade.label}）`));
+            (IDX.itemShops[b.bookId] || []).slice(0, 2).forEach(s => shopHints.push(`${s.townName}・${s.npcName}${s.price ? ` (${fmtGold(s.price)})` : ''}`));
+            (IDX.itemDrops[b.bookId] || []).slice(0, 3).forEach(d => dropHints.push(`${d.mobName}（${d.grade.label}）`));
+            (IDX.itemCraft[b.bookId] || []).slice(0, 2).forEach(c => craftHints.push(`${c.townName}・${c.npcName}`));
           });
-          if (grade === '英雄') dropHints.push('赫克托爾・英雄自選箱');
-          if (grade === '傳說') dropHints.push('赫克托爾・傳說自選箱');
-          if (grade === '神話') dropHints.push('盧達・神話自選箱');
+          if (grade === '英雄') craftHints.push('赫克托爾・英雄自選箱');
+          if (grade === '傳說') craftHints.push('赫克托爾・傳說自選箱');
+          if (grade === '神話') craftHints.push('盧達・神話自選箱');
           const ico = skillIcon(sk);
           const badgeCls = grade === '神話' || grade === '唯一' ? 'w-b-mythic'
             : (grade === '傳說' ? 'w-b-legend'
@@ -944,10 +1024,12 @@
                   </div>
                 </div>
               </div>
-              <div class="w-desc">${esc(descText)}</div>
+              <div class="w-desc">${esc(finalDesc)}</div>
               <div class="w-meta-line">
-                職業：${esc(ownerText)}
-                ${dropHints.length ? `<br>📍 取得：${esc([...new Set(dropHints)].slice(0, 4).join(' ／ '))}` : ''}
+                職業：${esc(ownerText)}${bookNames.length ? ` ｜ 📘 ${esc(bookNames[0])}` : ''}
+                ${shopHints.length ? `<br>🛒 商店：${esc([...new Set(shopHints)].slice(0, 2).join(' ／ '))}` : ''}
+                ${dropHints.length ? `<br>👹 掉落：${esc([...new Set(dropHints)].slice(0, 3).join(' ／ '))}${bookNames.length ? ` <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(bookNames[0]).replace(/'/g, "\\'")}')">查全部</a>` : ''}` : ''}
+                ${craftHints.length ? `<br>⚒️ 製作/箱：${esc([...new Set(craftHints)].slice(0, 2).join(' ／ '))}` : ''}
               </div>
             </div>`;
         }).join('')}
@@ -1323,16 +1405,56 @@
       ${body}`;
   }
 
-  // ==================== 8. 寵物圖鑑（完整修復名稱、體質、待機圖與誘捕表） ====================
+  // ==================== 8. 寵物＆召喚圖鑑 ====================
   function renderPets() {
-    setHeader('寵物圖鑑', '圖鑑・誘捕餌料・成長公式');
+    setHeader('寵物＆召喚圖鑑', '寵物圖鑑・誘捕・召喚術・成長公式');
     const petEntries = (typeof PET_BOOK !== 'undefined' && PET_BOOK) ? Object.entries(PET_BOOK) : [];
     const kw = S.q.trim().toLowerCase();
-    const tabs = [['book', '🐾 寵物圖鑑'], ['lure', '🍖 捕捉與誘餌'], ['formula', '📊 成長公式']];
+    const tabs = [['book', '🐾 寵物圖鑑'], ['summon', '🧙 召喚術圖鑑'], ['lure', '🍖 捕捉與誘餌'], ['formula', '📊 成長公式']];
     const kindLabels = { phys: '物理型', mag: '魔法型', spec: '特殊型' };
 
     let body = '';
-    if (S.petTab === 'book') {
+    if (S.petTab === 'summon') {
+      const tiers = typeof SUMMON_TIERS !== 'undefined' && Array.isArray(SUMMON_TIERS) ? SUMMON_TIERS : [];
+      const zTiers = typeof ZOMBIE_TIERS !== 'undefined' && Array.isArray(ZOMBIE_TIERS) ? ZOMBIE_TIERS : [];
+      body = `
+        <div class="w-card w-card-purple w-guide-sec">
+          <h3>🧙 召喚術核心規則（共 ${tiers.length} 階）</h3>
+          <ul>
+            <li><b>無召喚控制戒指</b>：固定召喚「已解鎖最高階（上限 Lv.52 魔熊階）」預設怪；習得《終極召喚術》且 Lv.80+ 預設召喚 <b>深淵黑豹王</b>。</li>
+            <li><b>裝備召喚控制戒指</b>：可自由挑選特定召喚物，並解鎖 Lv.56～72 高階召喚獸（黑豹需 Lv.72、魅力 44）；Lv.28～48 階召喚上限由 5 隻提升至 6 隻。</li>
+            <li><b>攻速與特效</b>：攻速由實際攻擊幀數決定；高階召喚獸具備全體魔法、劇毒噴射、寒冰緩速與地面震裂暈眩等專屬技能。</li>
+          </ul>
+        </div>
+        <div class="w-table-wrap">
+          <table class="w-table">
+            <thead><tr><th>解鎖等級</th><th>召喚獸名稱</th><th>魔物等級</th><th>HP</th><th>攻速(ticks)</th><th>上限／條件</th><th>專屬觸發技</th></tr></thead>
+            <tbody>
+              ${tiers.flatMap(t => (t.mobs || []).filter(m => !kw || m.n.toLowerCase().includes(kw)).map(m => {
+                const conds = [];
+                if (m.ring) conds.push('需召喚控制戒');
+                if (t.reqCha) conds.push(`魅力 ${t.reqCha}`);
+                if (t.reqSkill) conds.push('需終極召喚術');
+                const procs = (m.proc || []).map(p => `${p.name} (${Math.round((p.p || 0) * 100)}%)`).join('、');
+                return `<tr>
+                  <td><b>Lv.${t.reqLv}</b></td>
+                  <td><b>${esc(m.n)}</b></td>
+                  <td>Lv.${m.lv}</td>
+                  <td>${fmtNum(m.hp)}</td>
+                  <td>${m.aspd}</td>
+                  <td>${t.fixedCount ? `固定 ${t.fixedCount} 隻` : `最多 ${t.cap}/${t.ringCap} 隻`}${conds.length ? `・<span class="w-badge w-b-mid">${esc(conds.join('、'))}</span>` : ''}</td>
+                  <td style="font-size:12px;color:#7dd3fc;">${esc(procs || '普攻')}</td>
+                </tr>`;
+              })).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${zTiers.length ? `
+          <div class="w-card w-guide-sec" style="margin-top:12px;">
+            <h3>🧟 造屍術階級表</h3>
+            <div class="w-stat-list">${zTiers.map(z => `<span class="w-stat-chip">Lv.${z.reqLv}+ → Lv.${z.lv} 殭屍 <b>HP ${fmtNum(z.hp)}</b></span>`).join('')}</div>
+          </div>` : ''}`;
+    } else if (S.petTab === 'book') {
       const tiers = [['all', '全部階級'], [0, '一般型態'], [1, '高等進化'], [2, '特殊／神龍']];
       const list = petEntries.filter(([name, p]) => {
         if (S.petTier !== 'all' && String(p.tier || 0) !== String(S.petTier)) return false;
@@ -1627,7 +1749,7 @@
           return `
             <div class="w-card">
               <div class="w-item-head">
-                ${th ? `<div class="w-morph-thumb-box"><img src="${th.src}" alt="" onerror="${th.fallback ? `this.onerror=null;this.src='${th.fallback}'` : "this.style.visibility='hidden'"}" /></div>` : ''}
+                ${th ? `<div class="w-morph-thumb-box">${th.atlasHtml ? th.atlasHtml : `<img src="${th.src}" alt="" onerror="${th.fallback ? `this.onerror=null;this.src='${th.fallback}'` : "this.style.visibility='hidden'"}" />`}</div>` : ''}
                 <div style="min-width:0;flex:1;">
                   <div class="w-item-title">${esc(f.n)} <span style="font-size:11.5px;color:#94a3b8;">Lv.${f.lv || 1}</span></div>
                   <div class="w-item-sub" style="margin-top:3px;">
@@ -1743,8 +1865,11 @@
       else d = a.grade.rank - b.grade.rank || a.mobLv - b.mobLv;
       return d * S.dropDir;
     });
-    const shown = rows.slice(0, 150);
-    setHeader('掉落雙向查詢', `命中 ${rows.length} 筆（顯示前 ${shown.length}）`);
+    const perPage = 80;
+    const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+    if (S.dropPage > totalPages) S.dropPage = totalPages;
+    const shown = rows.slice((S.dropPage - 1) * perPage, S.dropPage * perPage);
+    setHeader('掉落雙向查詢', `命中 ${rows.length} 筆（第 ${S.dropPage} / ${totalPages} 頁）`);
 
     const db = DB || {};
     return `
@@ -1782,7 +1907,155 @@
           </tbody>
         </table>
       </div>
-      ${rows.length > 150 ? `<div class="w-pager">為維持效能僅顯示前 150 筆（共命中 ${rows.length} 筆），請輸入更精確的關鍵字。</div>` : ''}`;
+      <div class="w-pager">
+        <button class="w-btn" ${S.dropPage <= 1 ? 'disabled' : ''} onclick="WikiApp.page('dropPage',-1)">◀ 上一頁</button>
+        <span>第 ${S.dropPage} / ${totalPages} 頁（共命中 ${rows.length} 筆）</span>
+        <button class="w-btn" ${S.dropPage >= totalPages ? 'disabled' : ''} onclick="WikiApp.page('dropPage',1)">下一頁 ▶</button>
+      </div>`;
+  }
+
+  // ==================== 12. 主線劇情《亞丁編年史》 ====================
+  function renderStory() {
+    const chs = typeof STORY_CHAPTERS !== 'undefined' && Array.isArray(STORY_CHAPTERS) ? STORY_CHAPTERS : [];
+    setHeader('主線《亞丁編年史》', `共 ${chs.length} 章史詩劇情與獎勵`);
+    const kw = S.q.trim().toLowerCase();
+    const db = DB || {};
+    const stepTypeLabel = { talk: '💬 對話', kill: '⚔️ 討伐', boss: '👑 頭目戰', collect: '📦 收集' };
+    const filtered = chs.filter(c => !kw || `${c.title} ${c.era} ${c.summary} ${c.titleName} ${(c.steps || []).map(s => s.title).join(' ')}`.toLowerCase().includes(kw));
+    if (!filtered.length) return `<div class="w-card">目前尚無符合條件的主線章節資料。</div>`;
+    return filtered.map(c => {
+      const rewItems = ((c.rewards && c.rewards.items) || []).map(r => {
+        const it = db.items && db.items[r.id];
+        return `${(it && it.n) || r.id} ×${r.cnt || 1}`;
+      });
+      return `
+        <div class="w-card w-card-gold w-guide-sec" style="margin-bottom:12px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;">
+            <span class="w-badge w-b-mythic">第 ${c.num} 章</span>
+            <h3 style="margin:0;">${esc(c.title || '')}</h3>
+            <span class="w-badge">${esc(c.era || '')}</span>
+            <span class="w-badge w-b-high">${esc(c.lvRange || '')}</span>
+            <span class="w-badge">📍 特羅斯駐點：${esc(c.trosTownName || '')}</span>
+          </div>
+          <div class="w-desc" style="margin-bottom:8px;">${esc(c.summary || '')}</div>
+          <div class="w-stat-list" style="margin-bottom:8px;">
+            ${c.titleName ? `<span class="w-stat-chip">🏅 通關稱號：<b>${esc(c.titleName)}</b>（${esc(c.titleBonusText || '')}）</span>` : ''}
+            ${c.rewards && c.rewards.gold ? `<span class="w-stat-chip">💰 金幣：<b>${fmtGold(c.rewards.gold)}</b></span>` : ''}
+            ${rewItems.map(t => `<span class="w-stat-chip">🎁 ${esc(t)}</span>`).join('')}
+          </div>
+          <div class="w-table-wrap">
+            <table class="w-table">
+              <thead><tr><th style="width:60px;">步驟</th><th style="width:92px;">類型</th><th>任務目標</th><th>條件／備註</th></tr></thead>
+              <tbody>
+                ${(c.steps || []).map((st, idx) => `
+                  <tr>
+                    <td>#${idx + 1}</td>
+                    <td><span class="w-badge">${stepTypeLabel[st.type] || esc(st.type)}</span></td>
+                    <td><b>${esc(st.title || '')}</b></td>
+                    <td style="font-size:12px;color:#94a3b8;">${st.need ? `目標擊殺 ${st.need} 隻` : (st.bossId ? `實景頭目戰（${esc(st.bossId)}）` : '與特羅斯王子對話推進')}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // ==================== 13. 城鎮 NPC 與商店價目 ====================
+  function renderTowns() {
+    const db = DB || {};
+    const towns = Object.entries(db.towns || {});
+    setHeader('城鎮 NPC 與商店', `共 ${towns.length} 座安全區城鎮`);
+    const kw = S.q.trim().toLowerCase();
+    const shownTowns = towns.filter(([k]) => S.townKey === 'all' || S.townKey === k);
+    return `
+      <div class="w-pills">
+        <button class="w-pill${S.townKey === 'all' ? ' active' : ''}" onclick="WikiApp.set('townKey','all')">全部城鎮 (${towns.length})</button>
+        ${towns.map(([k, t]) => `<button class="w-pill${S.townKey === k ? ' active' : ''}" onclick="WikiApp.set('townKey','${k}')">${esc(t.n || k)}</button>`).join('')}
+      </div>
+      ${shownTowns.map(([k, t]) => {
+        const shopLists = (typeof SHOP_LISTS !== 'undefined' && SHOP_LISTS) ? SHOP_LISTS : {};
+        const getNpcShop = n => Array.isArray(n.items) ? n.items : (Array.isArray(shopLists[n.id]) ? shopLists[n.id] : (n.type === 'shop' ? (shopLists.default || []) : []));
+        const npcs = (t.npcs || []).filter(n => {
+          if (!kw) return true;
+          const shopNames = getNpcShop(n).map(id => (db.items[id] && db.items[id].n) || id).join(' ');
+          return `${t.n} ${n.n} ${n.role || ''} ${n.desc || ''} ${shopNames}`.toLowerCase().includes(kw);
+        });
+        if (!npcs.length) return '';
+        return `
+          <div class="w-card w-guide-sec" style="margin-bottom:12px;">
+            <h3>🏘️ ${esc(t.n || k)} <span style="font-size:12px;color:#94a3b8;font-weight:400;">（${npcs.length} 位 NPC）</span></h3>
+            <div class="w-grid-3">
+              ${npcs.map(n => {
+                const shopIds = getNpcShop(n);
+                return `
+                  <div class="w-card" style="background:rgba(15,23,42,.7);">
+                    <div class="w-item-title">${esc(n.n || n.id)} ${n.role ? `<span class="w-badge">${esc(n.role)}</span>` : ''}</div>
+                    ${n.desc ? `<div class="w-desc">${esc(n.desc)}</div>` : ''}
+                    ${shopIds.length ? `
+                      <details style="margin-top:6px;">
+                        <summary style="cursor:pointer;color:#7dd3fc;font-size:12px;font-weight:700;">🛒 販售商品（${shopIds.length} 項・含城主 8 折價）</summary>
+                        <div style="margin-top:5px;display:flex;flex-direction:column;gap:3px;font-size:12px;">
+                          ${shopIds.slice(0, 40).map(id => {
+                            const it = db.items && db.items[id];
+                            const p = (it && it.p) || 0;
+                            return `<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid rgba(51,65,85,.4);padding:2px 0;">
+                              <span>${esc((it && it.n) || id)}</span>
+                              <span style="color:#fde68a;white-space:nowrap;">${p ? `${fmtGold(p)}（8折 ${fmtGold(Math.floor(p * 0.8))}）` : '依規則'}</span>
+                            </div>`;
+                          }).join('')}
+                        </div>
+                      </details>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('')}`;
+  }
+
+  // ==================== 14. 攻城戰＆七大城堡 ====================
+  function renderSiege() {
+    const raw = (typeof window !== 'undefined' && window.SIEGE_GUARD_DATA && window.SIEGE_GUARD_DATA.units) ? Object.values(window.SIEGE_GUARD_DATA.units) : [];
+    const castleNames = {
+      kent: '肯特城', orc: '妖魔城堡', windwood: '風木城', giran: '奇岩城',
+      heine: '海音城', dwarf: '侏儒城堡', aden: '亞丁城', common: '共通守軍'
+    };
+    const kw = S.q.trim().toLowerCase();
+    const sources = [...new Set(raw.map(u => u.source || 'common'))];
+    const filtered = raw.filter(u => {
+      if (S.siegeCastle !== 'all' && (u.source || 'common') !== S.siegeCastle) return false;
+      if (kw && !`${u.name} ${u.category || ''} ${u.role || ''} ${castleNames[u.source] || ''}`.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+    setHeader('攻城戰＆七大城堡', `共 ${filtered.length} 種守城兵種與城主配置`);
+    return `
+      <div class="w-card w-card-gold w-guide-sec">
+        <h3>🏰 攻城戰核心規則</h3>
+        <ul>
+          <li><b>持城特權</b>：血盟攻下城堡後成為城主，享有<b>全城鎮商店 8 折優惠</b>、專屬城堡領地與城主皇冠徽章。</li>
+          <li><b>動態等級縮放</b>：多數守城衛兵與城主依挑戰玩家等級動態縮放（<code>player_offset</code>），並依城堡特性配置近戰、遠距、法師與城主王。</li>
+        </ul>
+      </div>
+      <div class="w-pills">
+        <button class="w-pill${S.siegeCastle === 'all' ? ' active' : ''}" onclick="WikiApp.set('siegeCastle','all')">全部城堡 (${raw.length})</button>
+        ${sources.map(src => `<button class="w-pill${S.siegeCastle === src ? ' active' : ''}" onclick="WikiApp.set('siegeCastle','${src}')">${esc(castleNames[src] || src)}</button>`).join('')}
+      </div>
+      <div class="w-table-wrap">
+        <table class="w-table">
+          <thead><tr><th>所屬城堡</th><th>守軍名稱</th><th>分類／定位</th><th>等級範圍</th><th>攻速</th><th>屬性</th></tr></thead>
+          <tbody>
+            ${filtered.slice(0, 120).map(u => `
+              <tr>
+                <td><span class="w-badge">${esc(castleNames[u.source] || u.source || '共通')}</span></td>
+                <td><b>${esc(u.name || u.unitId)}</b></td>
+                <td>${esc(u.category || '')} ${u.role ? `<span class="w-badge">${esc(u.role)}</span>` : ''}</td>
+                <td>${u.fixedLevel ? `固定 Lv.${u.fixedLevel}` : `Lv.${u.minLevel || '?'}～${u.maxLevel || '?'}${u.levelOffset ? ` (玩家+${u.levelOffset})` : ''}`}</td>
+                <td>${u.atkSpd ? `${u.atkSpd}s` : '-'}</td>
+                <td>${esc((u.element && ELE_NAMES[u.element]) || '無')}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
   }
 
   // ==================== 路由與控制 ====================
@@ -1800,6 +2073,9 @@
       else if (S.page === 'craft') html = renderCraft();
       else if (S.page === 'collections') html = renderCollections();
       else if (S.page === 'pets') html = renderPets();
+      else if (S.page === 'story') html = renderStory();
+      else if (S.page === 'towns') html = renderTowns();
+      else if (S.page === 'siege') html = renderSiege();
       else if (S.page === 'morphs') html = renderMorphs();
       else if (S.page === 'guides') html = renderGuides();
       else if (S.page === 'drops') html = renderDrops();
@@ -1842,6 +2118,7 @@
     sortDrop(col) {
       if (S.dropSort === col) S.dropDir *= -1;
       else { S.dropSort = col; S.dropDir = col === 'rank' ? -1 : 1; }
+      S.dropPage = 1;
       render();
     },
     jumpDrop(keyword) {
@@ -1858,6 +2135,10 @@
 
   function boot() {
     buildIndexes();
+    const vt = document.getElementById('wiki-ver-tag');
+    if (vt && typeof GAME_VERSION !== 'undefined') {
+      vt.textContent = `版本：${GAME_VERSION}・即時同步遊戲資料庫`;
+    }
     const h = (location.hash || '').replace(/^#/, '');
     if (h && NAV_ITEMS.some(x => x.id === h)) S.page = h;
 
