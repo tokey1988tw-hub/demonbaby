@@ -33,7 +33,7 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.48-canvas-vfx-catchup">
+    <link rel="stylesheet" href="css/style.css?v=v4.58b-death-overlay">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
     <link rel="stylesheet" href="css/mobile.css?v=v4.42-qol-wave2">
@@ -422,7 +422,7 @@
                 </div>
             </div> <!-- 👈 就是少了這個標籤！它是用來把 panel-header 關閉的 -->
             
-            <div id="battle-view" class="p-4"><div id="status-icon-bar" aria-label="角色狀態圖示"></div><div id="mob-list" class="flex gap-4 w-full"></div></div>
+            <div id="battle-view" class="p-4"><div id="status-icon-bar" aria-label="角色狀態圖示"></div><div id="mob-list" class="flex gap-4 w-full"></div><div id="battle-death-overlay" class="hidden" aria-hidden="true"><span class="battle-death-text">死亡</span></div></div>
                 
                 <div id="town-view" class="hidden p-6 flex-col items-center gap-4 flex-1 h-full min-h-0">
                     <h2 class="text-3xl font-bold text-emerald-400 drop-shadow-md shrink-0 hidden" id="town-name">銀騎士村</h2>
@@ -814,7 +814,7 @@
 <script src="js/05-kill-progression.js?v=v4.57-relic-tier-subaffix"></script>
     <script src="js/06-status-allies.js?v=v4.50-squad-relic-tier"></script>
     <script src="js/07-skills-cast.js?v=v4.43-qol-wave3"></script>
-<script src="js/08-items-equip.js?v=v4.58a-wiki-forge"></script>
+<script src="js/08-items-equip.js?v=v4.58b-death-overlay"></script>
 <script src="js/09-vfx-render.js?v=v4.53-webp-atlas-full"></script>
     <script src="js/10-ui-tabs.js?v=v4.51-relic-stack-balance"></script>
 <script src="js/11-world-map.js?v=v4.53-webp-atlas-full"></script>

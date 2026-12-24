@@ -5922,3 +5922,63 @@ body.ui-mobile .story-arena-badge { display: none !important; }
   background: rgba(180, 83, 9, 0.48);
   color: #fffbeb;
 }
+
+/* 💀 戰鬥畫面死亡大紅字與周圍微紅暈光 */
+#battle-view.is-dead::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at center, rgba(127, 29, 29, 0.08) 38%, rgba(185, 28, 28, 0.34) 100%);
+  box-shadow: inset 0 0 38px rgba(220, 38, 38, 0.55), inset 0 0 80px rgba(153, 27, 27, 0.42);
+  animation: battleDeathHalo 2.4s ease-in-out infinite;
+}
+#battle-death-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 40;
+}
+#battle-death-overlay.hidden { display: none; }
+.battle-death-text {
+  font-size: clamp(40px, 9vw, 76px);
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: #ef4444;
+  -webkit-text-stroke: 1px rgba(127, 29, 29, 0.85);
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.92),
+    0 0 14px rgba(239, 68, 68, 0.85),
+    0 0 32px rgba(220, 38, 38, 0.6),
+    0 0 56px rgba(185, 28, 28, 0.4);
+  animation: battleDeathTextPulse 2.4s ease-in-out infinite;
+  user-select: none;
+}
+@keyframes battleDeathHalo {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+@keyframes battleDeathTextPulse {
+  0%, 100% {
+    transform: scale(1);
+    text-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.92),
+      0 0 12px rgba(239, 68, 68, 0.75),
+      0 0 26px rgba(220, 38, 38, 0.5),
+      0 0 46px rgba(185, 28, 28, 0.35);
+  }
+  50% {
+    transform: scale(1.03);
+    text-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.95),
+      0 0 18px rgba(248, 113, 113, 0.95),
+      0 0 38px rgba(220, 38, 38, 0.75),
+      0 0 64px rgba(185, 28, 28, 0.5);
+  }
+}

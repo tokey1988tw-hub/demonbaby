@@ -2333,6 +2333,9 @@ function _updateUIImpl() {
     try { if (typeof updatePvpButtonTone === 'function') updatePvpButtonTone(); } catch (e) {}
     try { renderSyslogPandora(); } catch (e) {}   // 🔧 系統日誌標題列右側：黑市拍賣中商品
     document.getElementById('st-lv').innerText = player.lv;
+    { let _bv = document.getElementById('battle-view'), _do = document.getElementById('battle-death-overlay'), _isDead = !!(player && player.dead);
+      if (_bv && _bv.classList.contains('is-dead') !== _isDead) _bv.classList.toggle('is-dead', _isDead);
+      if (_do && _do.classList.contains('hidden') === _isDead) _do.classList.toggle('hidden', !_isDead); }
     { let _inTown = mapState.current.startsWith('town_');   // 🔧 村莊→藍色「出發」一鍵回上一張戰鬥地圖；戰鬥地圖→綠色回村/回城
       let _txt = _inTown ? '出發' : (siegeVictoryActive() ? '回城' : '回村');
       let _fn  = _inTown ? departToLastBattle : returnToTown;
