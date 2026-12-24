@@ -414,7 +414,7 @@ function allyActiveCap() {
 }
 // 王族魅力只調整可帶傭兵數量，不再影響傭兵傷害、HP 或 MP。
 // 保留此相容函式供既有各傷害路徑呼叫；固定回傳 1 可一次停用所有舊魅力能力倍率。
-function royalAllyMult() { return 1; }
+function royalAllyMult() { return 1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100); }   // 🎯 v4.59 魅力 101~500 超越紅利：傭兵傷害 +1%/10點（上限 +40%）
 function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && a._slot === String(slotN))); }
 // 🤝 v3.7.62 反向受僱索引：讓「被招募的來源角色」知道自己目前是別人的傭兵。
 // 完整角色存檔只在首次相容遷移或驗證僱主時讀取；平時 heartbeat 僅讀這個小型索引，避免多開時反覆解壓 8 份大存檔。

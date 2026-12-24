@@ -1866,8 +1866,8 @@ function getConPotionPct(con) {
 
 // ---------- 精神 WIS：MP成長 / MP自然恢復量 / MR / 藍色藥水加成 ----------
 function getWisGrowth(wis) {
-    // 精神9 = 0；之後每+1精神 +0.5
-    return Math.max(0, wis - 9) * 0.5;
+    // 精神9 = 0；之後每+1精神 +0.5（1~100 基礎成長鎖在 100，101~500 改走超越紅利）
+    return Math.max(0, Math.min(100, wis) - 9) * 0.5;
 }
 function getWisMpRegen(wis) {
     return lookupStep(wis, [

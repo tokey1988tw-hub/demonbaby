@@ -2245,7 +2245,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
     // 🔧 暗隱術：100% 迴避一次物理攻擊（迴避後失效並進入 5 秒冷卻）；否則依 ER 有效迴避率判定
     let _stealthDodge = !!(player.buffs && player.buffs.sk_dark_stealth > 0);
     let _titanEr = (player.skills.includes('sk_warrior_titan_bullet') && player.hp < player.mhp * titanThreshold()) ? 50 : 0;   // ⚔️ 泰坦：子彈：HP<40%(反彈精通 80%) 時 ER+50（即時判定，不入 recomputeStats）
-    if (!mob.magicMelee && !_asleep && !(player.d && player.d.noEvade && !_stealthDodge) && (_stealthDodge || roll(1, 100) <= effResistPct(player.d.er + _titanEr))) {   // 😤 magicMelee(白目幻術士)：一般攻擊視為魔法·必定命中不可迴避   // 🏺 笨重的鋼鐵石盾 noEvade：無法迴避（暗隱術 100% 迴避不受限）
+    if (!mob.magicMelee && !_asleep && !(player.d && player.d.noEvade && !_stealthDodge) && (_stealthDodge || roll(1, 100) <= Math.min(60, effResistPct(player.d.er + _titanEr)))) {   // 😤 magicMelee(白目幻術士)：一般攻擊視為魔法·必定命中不可迴避   // 🏺 笨重的鋼鐵石盾 noEvade：無法迴避（暗隱術 100% 迴避不受限）；🎯 v4.59 實戰總迴避率硬封頂 60%
         logCombat(`${player.name || '你'} 成功迴避攻擊。`, 'evade');
         // ✦ 林德拜爾的風屬性斗篷【疾風殘影】：迴避成功立刻斬出風刃反擊並獲得 3 秒攻速+25%、爆擊率+15%
         if (!player.dead && typeof hasBossPower === 'function' && hasBossPower(player, 'lindvior_gale')) {
@@ -2388,6 +2388,8 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
           if (typeof lrP9DmgTakenMult === 'function') _drMult *= lrP9DmgTakenMult(player);   // 🏹 v6.3 燃燒之箭／魔法之盾承傷減免
           if (typeof lrP10DmgTakenMult === 'function') _drMult *= lrP10DmgTakenMult(player, mob, false);   // ✨ v7.1 Phase 10 援護盟友／高崙／變形虛化／甦生護體減免
           if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player); // 💎 v7.0 遺物石專屬減傷
+          if (player.d && player.d.overConDrPct > 0) _drMult *= (1 - player.d.overConDrPct / 100);   // 🎯 v4.59 體質 101~500 超越紅利：承傷 -1%/10點（上限 -40%）
+          _drMult = Math.max(0.30, _drMult);   // 🎯 v4.59 全系統百分比承傷減免硬封頂 70%（至少承受 30% 傷害，杜絕準無敵）
           totalDmg = Math.max(0, Math.floor(totalDmg * _drMult)); }
 
         // 常駐被動：看破（敵人版）— 命中時依機率造成兩倍傷害（5 + 等級/10 %）
@@ -3918,6 +3920,8 @@ function _applyMobMagicInner(mob, sk) {
           if (typeof lrP10DmgTakenMult === 'function') _drMult *= lrP10DmgTakenMult(player, mob, true);               // ✨ v7.1 Phase 10 援護盟友／變形虛化／甦生護體法傷減免
           if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player);                         // 💎 v7.0 遺物石專屬減傷
           if (typeof rsGetMagicDmgTakenMult === 'function') _drMult *= rsGetMagicDmgTakenMult(player);               // 🔷 v7.5 符文之語【秘法聖盾】承受魔法傷害 -12%
+          if (player.d && player.d.overConDrPct > 0) _drMult *= (1 - player.d.overConDrPct / 100);                  // 🎯 v4.59 體質 101~500 超越紅利：承傷 -1%/10點（上限 -40%）
+          _drMult = Math.max(0.30, _drMult);                                                                        // 🎯 v4.59 全系統百分比承傷減免硬封頂 70%（至少承受 30% 傷害，杜絕準無敵）
           dmg = Math.floor(dmg * _drMult); }
         dmg = Math.floor(dmg * mobRageDmgMult(mob) * (typeof egMobOutgoingDmgMult === 'function' ? egMobOutgoingDmgMult(mob) : 1));   // 🔥 狂暴／霸主狂化
         if (typeof ironGuardTauntWeakensAttack === 'function' && ironGuardTauntWeakensAttack(mob)) dmg = Math.floor(dmg * 0.88);   // 🔮 鐵衛 5/5：受嘲諷目標的技能傷害 -12%
