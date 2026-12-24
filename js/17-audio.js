@@ -29,7 +29,8 @@ const CREATION_FRAME_SFX = {
     m_fencer: { frame: 1, sound: 1602 }, f_fencer: { frame: 1, sound: 1601 }
 };
 Object.keys(CREATION_FRAME_SFX).forEach(function (key) {
-    SFX_DEFS['creation_' + key] = { file: '' + CREATION_FRAME_SFX[key].sound, vol: 0.65, throttle: 0 };
+    // 創角音效延後至進創角實際觸發才載入，避免開局首次點擊一次併發 20+ 個音檔請求
+    SFX_DEFS['creation_' + key] = { file: '' + CREATION_FRAME_SFX[key].sound, vol: 0.65, throttle: 0, preload: false };
 });
 var _sfxCfg = { on: true, vol: 50 };          // 預設開啟、音量 50%
 var _sfxPool = {}, _sfxIdx = {}, _sfxLast = {}, _sfxInited = false;
@@ -44,9 +45,9 @@ function _sfxLoadCfg() {
 }
 function _sfxSaveCfg() { try { if (typeof _lsSet === 'function') _lsSet('fb5_sfx', JSON.stringify(_sfxCfg)); } catch (e) {} }
 
-// 載入單一音效：素材庫以 ogg 為主，依序試 ogg→mp3→wav；第一個能播者→建立 N 個元素的播放池；全部失敗→該事件保持靜音
+// 載入單一音效：素材庫全為 ogg，僅載入 ogg（避免短暫連線中斷時改探測不存在的 mp3/wav 產生 404）
 function _sfxTryLoad(key, def) {
-    var exts = ['ogg', 'mp3', 'wav'], i = 0;
+    var exts = ['ogg'], i = 0;
     function tryNext() {
         if (i >= exts.length) { _sfxPool[key] = null; return; }
         var url = 'assets/sfx/' + def.file + '.' + exts[i++];

@@ -2125,6 +2125,7 @@ function updateCreateUI() {
     const btnStart = document.getElementById('btn-start');
     if(btnStart){
         btnStart.disabled = left <= 0 ? false : true;
+        btnStart.textContent = left > 0 ? `尚有 ${left} 點未分配` : '建立角色・進入亞丁';
         btnStart.title = left > 0 ? `請先將剩餘 ${left} 點能力分配完畢` : '點擊創立角色進入亞丁世界';
     }
     renderCreationPresets();

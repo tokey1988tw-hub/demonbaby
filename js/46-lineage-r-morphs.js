@@ -1558,6 +1558,16 @@ function lrOpenVisualPolySelect(uid) {
         let m = document.getElementById('poly-modal');
         if (m) m.classList.add('hidden');
     };
+    if (typeof document !== 'undefined' && !window._lrPolyEscBound) {
+        window._lrPolyEscBound = true;
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            let m = document.getElementById('poly-modal');
+            if (m && !m.classList.contains('hidden')) {
+                window.closePolyModal();
+            }
+        });
+    }
 
     window.setLastPolyChoice = function (name) {
         let found = findPolyForm(name);

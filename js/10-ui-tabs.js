@@ -3821,8 +3821,14 @@ function pvpRevenge(i, choiceIndex) {
     renderPvpTab();
 }
 function switchTab(t, btn) {
-    Array.from(btn.parentElement.children).forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if (!btn) {
+        btn = document.querySelector(`.tab-bar button[onclick*="switchTab('${t}'"]`)
+           || document.querySelector(`.tab-bar button[onclick*='switchTab("${t}"']`);
+    }
+    if (btn && btn.parentElement) {
+        Array.from(btn.parentElement.children).forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
     // 👇 更新陣列名單
     ['stats', 'equip', 'weapons', 'skill', 'armors', 'items', 'audit', 'pvp', 'clan', 'automation'].forEach(id => { let _e = document.getElementById(`tab-${id}`); if(_e) _e.classList.add('hidden'); });   // 🔧 v2.6.74 自動化設定改分頁內嵌（tab-automation）
     document.getElementById(`tab-${t}`).classList.remove('hidden');
