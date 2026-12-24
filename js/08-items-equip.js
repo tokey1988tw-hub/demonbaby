@@ -2619,7 +2619,8 @@ function renderRelicStoneSummary() {
             if (typeof rsComputeSubAffixBonus === 'function') {
                 let sub = rsComputeSubAffixBonus(st, 1);
                 if (sub && sub.val > 0) {
-                    if (!subAgg[sub.key]) subAgg[sub.key] = { key: sub.key, label: sub.label || sub.key, unit: sub.unit || '', val: 0, cap: (typeof RELIC_T12_SUB_AFFIXES !== 'undefined' && RELIC_T12_SUB_AFFIXES[sub.key]) ? (RELIC_T12_SUB_AFFIXES[sub.key].cap || 0) : 0 };
+                    let def = (typeof RELIC_T12_SUB_AFFIXES !== 'undefined' && RELIC_T12_SUB_AFFIXES[sub.key]) ? RELIC_T12_SUB_AFFIXES[sub.key] : null;
+                    if (!subAgg[sub.key]) subAgg[sub.key] = { key: sub.key, label: (def && def.label) || sub.label || sub.key, unit: (def && def.unit) || sub.unit || '', val: 0, cap: (def && def.cap) || 0 };
                     subAgg[sub.key].val += sub.val;
                 }
             }
@@ -2663,8 +2664,18 @@ function renderRelicStoneSummary() {
     }).join('');
 
     let raceEleTags = [];
-    for (let g in raceMap) { if (raceMap[g] > 0) raceEleTags.push(`對${g}傷害 +${raceMap[g]}%`); }
-    for (let e in eleMap) { if (eleMap[e] > 0) raceEleTags.push(`對${e}屬傷害 +${eleMap[e]}%`); }
+    for (let g in raceMap) {
+        if (raceMap[g] > 0) {
+            let rLbl = (typeof RELIC_RACE_GROUPS !== 'undefined' && RELIC_RACE_GROUPS[g] && RELIC_RACE_GROUPS[g].label) || g;
+            raceEleTags.push(`對${rLbl}傷害 +${raceMap[g]}%`);
+        }
+    }
+    for (let e in eleMap) {
+        if (eleMap[e] > 0) {
+            let eLbl = (typeof RELIC_ELE_LABELS !== 'undefined' && RELIC_ELE_LABELS[e]) || e;
+            raceEleTags.push(`對${eLbl}傷害 +${eleMap[e]}%`);
+        }
+    }
     let raceEleHtml = raceEleTags.length
         ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${raceEleTags.map(t => `<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);color:#fde68a;font-size:11px;">${t}</span>`).join('')}</div>`
         : '';
