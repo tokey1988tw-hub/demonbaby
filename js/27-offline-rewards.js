@@ -29,11 +29,12 @@
     // 🧪 v3.7.90 自動買藥的金幣保留比例：離線一次結算沒有中途煞車，最多只動用 (1-此值) 的金幣，
     //   避免掛機 12 小時回來金幣被買藥花光（線上是逐次觸發·玩家看得到隨時能停）。
     const OFFLINE_GOLD_RESERVE_PCT = 0.20;
-    // 💀 v3.7.90 / v7.9.12 潛在暴斃率：只保留「實測真的掉破 20% 瀕死血線」的風險；
-    //   若角色連續安全狩獵滿 OFFLINE_SAFE_STREAK_RESET_MS（3 分鐘）或防禦面板明顯提升，舊死亡率與低血棘輪會自動洗白。
+    // 💀 v3.7.90 / v7.9.12 / v4.58f 潛在暴斃率：只保留「實測真的掉破 20% 瀕死血線」的風險；
+    //   若角色連續安全狩獵滿 OFFLINE_SAFE_STREAK_RESET_MS（3 分鐘且血線維持 30% 以上）、防禦面板明顯提升、或調降世界難度（如關掉席琳），舊死亡率與高耗水基線會徹底洗白。
     const OFFLINE_LATENT_DEATH_HP_PCT = 0.20;
     const OFFLINE_LATENT_DEATH_MAX_PER_HOUR = 0.05;
     const OFFLINE_SAFE_STREAK_RESET_MS = 3 * 60 * 1000;
+    const OFFLINE_SAFE_STREAK_HP_PCT = 0.30;
 
     let _offlineRuntime = null;
     let _offlineLoading = false;
@@ -278,26 +279,39 @@
         return result;
     }
 
+    function _offlineCurrentWorldTier() {
+        if (typeof player === 'undefined' || !player || player.classicMode) return 0;
+        let mad = typeof sherineMadActive === 'function' ? !!sherineMadActive() : !!player.sherineMad;
+        if (mad) return 2;
+        let sh = typeof sherineWorldActive === 'function' ? !!sherineWorldActive() : !!player.sherineWorld;
+        return sh ? 1 : 0;
+    }
+
     function _offlineCurrentPowerSig() {
         if (typeof player === 'undefined' || !player) return null;
         let mhp = Math.max(1, Math.round(Number(player.mhp) || 1));
         let dr = Math.round(Number(player.d && player.d.dr) || 0);
         let ac = Math.round(Number(player.d && player.d.ac) || 0);
-        return { mhp: mhp, dr: dr, ac: ac };
+        return { mhp: mhp, dr: dr, ac: ac, worldTier: _offlineCurrentWorldTier() };
     }
 
     function _offlinePowerSig(raw) {
         if (!raw || typeof raw !== 'object' || !(Number(raw.mhp) > 0)) return null;
-        return {
+        let sig = {
             mhp: Math.max(1, Math.round(_offlineFinite(raw.mhp, 1))),
             dr: Math.round(_offlineFinite(raw.dr, 0)),
             ac: Math.round(_offlineFinite(raw.ac, 0))
         };
+        if (raw.worldTier != null) {
+            sig.worldTier = Math.max(0, Math.min(2, Math.floor(_offlineFinite(raw.worldTier, 0))));
+        }
+        return sig;
     }
 
     function _offlinePowerImproved(prevSig, curSig) {
         if (!prevSig || !curSig) return false;
-        return curSig.mhp >= prevSig.mhp * 1.15 || curSig.dr >= prevSig.dr + 5 || curSig.ac <= prevSig.ac - 5;
+        let worldEasier = prevSig.worldTier != null && curSig.worldTier != null && curSig.worldTier < prevSig.worldTier;
+        return worldEasier || curSig.mhp >= prevSig.mhp * 1.15 || curSig.dr >= prevSig.dr + 5 || curSig.ac <= prevSig.ac - 5;
     }
 
     function _offlineSurvivalProfile(raw) {
@@ -422,10 +436,11 @@
     function _offlineResetSurvivalRuntime(map) {
         let hp = typeof player !== 'undefined' && player ? Math.max(0, Number(player.hp) || 0) : 0;
         let mhp = typeof player !== 'undefined' && player ? Math.max(1, Number(player.mhp) || 1) : 1;
+        let hpPct = _offlineClamp(hp / mhp, 0, 1);
         _offlineSurvivalRuntime = {
             map: String(map || ''), activeMs: 0, safeMs: 0, damage: 0, healing: 0,
             potionHealing: 0, potionUses: 0, potionCounts: Object.create(null), potionHeals: Object.create(null),
-            deaths: 0, minHpPct: _offlineClamp(hp / mhp, 0, 1),
+            deaths: 0, minHpPct: hpPct, safeMinHpPct: hpPct,
             startHp: hp, lastHp: hp, lastTick: -1, deathTick: -1,
             baseSurvival: null, baseSet: false
         };
@@ -508,34 +523,38 @@
         let base = _offlineSurvivalProfile(rt.baseSurvival);
         let curSig = _offlineCurrentPowerSig();
         let gearUpgraded = !!(base && base.powerSig && _offlinePowerImproved(base.powerSig, curSig));
-        let safeReset = rt.deaths === 0 && rt.safeMs >= OFFLINE_SAFE_STREAK_RESET_MS && rt.minHpPct >= 0.45;
-        let baseMs = (base && !gearUpgraded) ? Math.min(base.sampleMs, 30 * 60 * 1000) : 0;
+        let safeMinHp = rt.safeMinHpPct != null ? rt.safeMinHpPct : rt.minHpPct;
+        let safeReset = rt.deaths === 0 && rt.safeMs >= OFFLINE_SAFE_STREAK_RESET_MS && safeMinHp >= OFFLINE_SAFE_STREAK_HP_PCT;
+        let resetBase = gearUpgraded || safeReset;
+        if (resetBase) rt.baseSurvival = null;
+        let baseMs = (base && !resetBase) ? Math.min(base.sampleMs, 30 * 60 * 1000) : 0;
         let sampleMs = Math.max(1, baseMs + rt.activeMs);
         let total = (rate, ms) => Math.max(0, Number(rate) || 0) * ms / 60000;
         // 若零死亡且安全血線未跌破危險門檻，窗口末尾剛好少一口補血的正常鋸齒波動不視為長期淨扣血
-        let rtDamage = (rt.deaths === 0 && rt.minHpPct >= OFFLINE_LATENT_DEATH_HP_PCT && rt.damage > rt.healing)
+        let effectiveMinHp = safeReset ? safeMinHp : rt.minHpPct;
+        let rtDamage = (rt.deaths === 0 && effectiveMinHp >= OFFLINE_LATENT_DEATH_HP_PCT && rt.damage > rt.healing)
             ? rt.healing : rt.damage;
-        let baseDamage = total(base && base.damagePerMin, baseMs);
-        let baseHealing = total(base && base.healingPerMin, baseMs);
-        if (base && (safeReset || (base.deaths === 0 && base.minHpPct >= OFFLINE_LATENT_DEATH_HP_PCT)) && baseDamage > baseHealing) {
+        let baseDamage = (base && !resetBase) ? total(base.damagePerMin, baseMs) : 0;
+        let baseHealing = (base && !resetBase) ? total(base.healingPerMin, baseMs) : 0;
+        if (base && !resetBase && base.deaths === 0 && base.minHpPct >= OFFLINE_LATENT_DEATH_HP_PCT && baseDamage > baseHealing) {
             baseDamage = baseHealing;
         }
         let damage = baseDamage + rtDamage;
         let healing = baseHealing + rt.healing;
-        let potionId = (base && !gearUpgraded && base.potionId) ? base.potionId : '';
-        let dominantPotionUses = (base && !gearUpgraded && base.potionId) ? total(base.potionPerMin, baseMs) : 0;
+        let potionId = (base && !resetBase && base.potionId) ? base.potionId : '';
+        let dominantPotionUses = (base && !resetBase && base.potionId) ? total(base.potionPerMin, baseMs) : 0;
         Object.keys(rt.potionCounts).forEach(id => {
             let count = Math.max(0, Number(rt.potionCounts[id]) || 0);
-            let candidate = count + (base && !gearUpgraded && base.potionId === id ? total(base.potionPerMin, baseMs) : 0);
+            let candidate = count + (base && !resetBase && base.potionId === id ? total(base.potionPerMin, baseMs) : 0);
             if (candidate > dominantPotionUses) { dominantPotionUses = candidate; potionId = id; }
         });
-        let basePotionUses = (base && !gearUpgraded) ? total(base.potionPerMin, baseMs) : 0;
-        let basePotionHeal = (base && !gearUpgraded) ? total(base.potionHealPerMin, baseMs) : 0;
-        let deathEvents = ((base && !gearUpgraded && !safeReset) ? base.deathRatePerHour * baseMs / 3600000 : 0) + rt.deaths;
-        let nextMinHp = rt.minHpPct;
-        if (base && !gearUpgraded && !safeReset) {
-            if (rt.deaths === 0 && rt.activeMs >= 30000 && rt.minHpPct >= 0.45 && base.minHpPct < rt.minHpPct) {
-                nextMinHp = (base.minHpPct * baseMs + rt.minHpPct * rt.activeMs * 2) / Math.max(1, baseMs + rt.activeMs * 2);
+        let basePotionUses = (base && !resetBase) ? total(base.potionPerMin, baseMs) : 0;
+        let basePotionHeal = (base && !resetBase) ? total(base.potionHealPerMin, baseMs) : 0;
+        let deathEvents = ((base && !resetBase) ? base.deathRatePerHour * baseMs / 3600000 : 0) + rt.deaths;
+        let nextMinHp = effectiveMinHp;
+        if (base && !resetBase) {
+            if (rt.deaths === 0 && rt.activeMs >= 30000 && safeMinHp >= OFFLINE_SAFE_STREAK_HP_PCT && base.minHpPct < safeMinHp) {
+                nextMinHp = (base.minHpPct * baseMs + safeMinHp * rt.activeMs * 2) / Math.max(1, baseMs + rt.activeMs * 2);
             } else {
                 nextMinHp = Math.min(base.minHpPct, rt.minHpPct);
             }
@@ -1914,7 +1933,8 @@
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
 
             if (mercBlocked || !inValidHuntMap || !source.eligible || bossLocked || !profile || profile.map !== source.map || uncoveredMs < OFFLINE_MIN_MS || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
-                _offlineResetRuntime(currentMap);
+                let keepSurvival = !!(isResume && !mercBlocked && inValidHuntMap && !(player && player.dead) && _offlineSurvivalRuntime && _offlineSurvivalRuntime.map === currentMap);
+                _offlineResetRuntime(currentMap, keepSurvival);
                 _offlineLastHeartbeatAt = now;
                 _offlinePrepareSnapshot(now);
                 return false;
@@ -2018,17 +2038,25 @@
                 _offlineSurvivalTickCtx = null;
                 if (ctx && rt === _offlineSurvivalRuntime) {
                     let afterHp = Math.max(0, Number(player.hp) || 0);
+                    let mhp = Math.max(1, Number(player.mhp) || 1);
+                    let hpPct = _offlineClamp(afterHp / mhp, 0, 1);
                     if (rt.deathTick !== (state && state.ticks)) {
                         let residual = afterHp - ctx.beforeHp - ctx.directHealing;
                         if (residual < 0) rt.damage += -residual;
                         else if (residual > 0) rt.healing += residual;
                         rt.activeMs += TICK_MS;
-                        rt.safeMs = (rt.safeMs || 0) + TICK_MS;
+                        if (hpPct >= OFFLINE_SAFE_STREAK_HP_PCT) {
+                            if (!rt.safeMs) rt.safeMinHpPct = hpPct;
+                            else rt.safeMinHpPct = Math.min(rt.safeMinHpPct != null ? rt.safeMinHpPct : hpPct, hpPct);
+                            rt.safeMs = (rt.safeMs || 0) + TICK_MS;
+                        } else {
+                            rt.safeMs = 0;
+                            rt.safeMinHpPct = hpPct;
+                        }
                         rt.lastTick = state && state.ticks;
                     }
                     rt.lastHp = afterHp;
-                    let mhp = Math.max(1, Number(player.mhp) || 1);
-                    rt.minHpPct = Math.min(rt.minHpPct, _offlineClamp(afterHp / mhp, 0, 1));
+                    rt.minHpPct = Math.min(rt.minHpPct, hpPct);
                 }
             }
             return result;
@@ -2109,6 +2137,7 @@
         }
         rt.lastHp = hp;
         rt.minHpPct = 0;
+        rt.safeMinHpPct = 0;
         rt.safeMs = 0;
         rt.deaths++;
         rt.deathTick = tickNo;
