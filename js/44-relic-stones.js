@@ -3619,30 +3619,35 @@ function _rsSyncForgeSelection(uid) {
   _rsPendingConfirm = null;
 }
 
+let _rsArtFilterOpen = false;
+window._rsToggleArtFilter = () => { _rsArtFilterOpen = !_rsArtFilterOpen; renderRelicArtisanUI(); };
+
 function _rsRenderFilterToolbar(opts = false) {
   let cfg = (opts && typeof opts === 'object') ? opts : { hideSlotBtns: false };
   let hideSlotBtns = !!cfg.hideSlotBtns;
   const fBtn = (fk, fl) => `<button type="button" onclick="window._rsSetArtFilter('${fk}')" class="btn px-2 py-0.5 text-[11px] ${_rsArtFilter === fk ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${fl}</button>`;
   const tBtn = (tk, tl) => `<button type="button" onclick="window._rsSetArtTierFilter(${tk})" class="btn px-1.5 py-0.5 text-[11px] ${_rsArtTierFilter === tk ? 'bg-amber-700 text-white border-amber-400 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${tl}</button>`;
   const sOpt = (sk, sl) => `<option value="${sk}" ${_rsArtSort === sk ? 'selected' : ''}>${sl}</option>`;
-  let hasActive = !!(_rsArtSearch || _rsArtFilter !== 'all' || _rsArtTierFilter > 0);
-  // v4.43a 移除流派篩選列（目前無流派詞綴系統）
-  return `<div class="flex flex-col gap-1.5 p-2 rounded bg-slate-900 border border-slate-700 text-xs">
-    <div class="flex flex-wrap items-center gap-1.5">
-      <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="window._rsSetArtSearch(this.value)" onkeydown="if(event.key==='Escape')window._rsResetArtFilters();" placeholder="🔍 搜石名／能力（如破硬皮、爆擊、吸血）" class="flex-1 min-w-0 bg-slate-950 text-slate-100 border border-slate-600 focus:border-cyan-400 rounded px-2 py-1 text-xs outline-none" style="min-width:150px;">
+  let isSlotFilter = (_rsArtFilter === 'wpn' || _rsArtFilter === 'arm' || _rsArtFilter === 'acc');
+  let activeCnt = ((_rsArtFilter !== 'all' && !(hideSlotBtns && isSlotFilter)) ? 1 : 0) + (_rsArtTierFilter > 0 ? 1 : 0);
+  let hasActive = !!(_rsArtSearch || activeCnt > 0);
+  return `<div class="rs-filter-bar">
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="if(!event.isComposing)window._rsSetArtSearch(this.value)" oncompositionend="window._rsSetArtSearch(this.value)" onkeydown="if(event.key==='Escape'&&!event.isComposing)window._rsResetArtFilters();" placeholder="🔍 搜尋石名／能力" class="flex-1 min-w-0 bg-slate-950 text-slate-100 border border-slate-600 focus:border-amber-400 rounded px-2 py-1 text-xs outline-none" style="min-width:130px;">
       <select onchange="window._rsSetArtSort(this.value)" class="bg-slate-800 text-slate-200 border border-slate-600 rounded px-1.5 py-1 text-[11px] shrink-0">
-        ${sOpt('tier_desc','階級 高→低（T4→T1）')}
+        ${sOpt('tier_desc','階級 高→低')}
         ${sOpt('pct_desc','效能 高→低')}
         ${sOpt('pct_asc','效能 低→高')}
-        ${sOpt('star_desc','突破星級優先')}
+        ${sOpt('star_desc','突破優先')}
       </select>
-      ${hasActive ? `<button type="button" onclick="window._rsResetArtFilters()" class="btn px-2 py-1 text-[11px] bg-rose-950 hover:bg-rose-900 border-rose-500/60 text-rose-200 font-bold shrink-0">↺ 重置</button>` : ''}
+      <button type="button" onclick="window._rsToggleArtFilter()" class="btn px-2 py-1 text-[11px] shrink-0 ${_rsArtFilterOpen || activeCnt ? 'bg-amber-800/80 text-amber-100 border-amber-400 font-bold' : 'bg-slate-800 text-slate-200 border-slate-600'}">篩選${activeCnt ? `(${activeCnt})` : ''} ${_rsArtFilterOpen ? '▴' : '▾'}</button>
+      ${hasActive ? `<button type="button" onclick="window._rsResetArtFilters()" class="btn px-2 py-1 text-[11px] bg-rose-950 hover:bg-rose-900 border-rose-500/60 text-rose-200 font-bold shrink-0">↺</button>` : ''}
     </div>
-    <div class="flex flex-wrap items-center gap-1">
+    ${_rsArtFilterOpen ? `<div class="rs-filter-collapse">
       <span class="text-[10px] text-slate-400 mr-0.5">階級：</span>${tBtn(0,'全部')}${tBtn(4,'T4')}${tBtn(3,'T3')}${tBtn(2,'T2')}${tBtn(1,'T1')}
       <span class="text-slate-600 mx-0.5">｜</span>
-      ${fBtn('all','全部')}${fBtn('excl','⭐專屬')}${fBtn('common','✨共通')}${fBtn('full50','50%滿值')}${fBtn('under50','<50%')}${fBtn('starred','★突破')}${hideSlotBtns ? '' : `${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}`}
-    </div>
+      ${fBtn('all','不限')}${fBtn('excl','⭐專屬')}${fBtn('common','✨共通')}${fBtn('full50','50%滿')}${fBtn('under50','<50%')}${fBtn('starred','★突破')}${hideSlotBtns ? '' : `${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}`}
+    </div>` : ''}
   </div>`;
 }
 
@@ -3683,14 +3688,76 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     </div>`;
   }
 
-  let hostBtns = hosts.map(h => {
-    let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones.length : 0;
-    let mx = rsGetMaxSockets(h.item);
-    let active = h.item.uid === _rsSelHostUid;
-    let itemName = (typeof DB !== 'undefined' && DB.items[h.item.id]) ? DB.items[h.item.id].n : h.item.id;
-    let plus = (h.item.en || 0) > 0 ? `+${h.item.en} ` : '';
-    return `<button onclick="window._rsSelectHost('${h.item.uid}')" class="btn px-2 py-1 text-xs ${active ? 'bg-amber-700 text-white border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">${plus}${itemName} ${_rsHostDotsHtml(h.item)} (${cur}/${mx})</button>`;
-  }).join('');
+  // 依裝備位置固定分組（4 欄固定矩陣・無捲軸・一眼找到目標部位）
+  const SLOT_GROUPS = [
+    {
+      title: '⚔️ 武器・防具',
+      slots: [
+        { k: 'wpn', lbl: '武' },
+        { k: 'shield', lbl: '盾' },
+        { k: 'helm', lbl: '頭' },
+        { k: 'armor', lbl: '甲' },
+        { k: 'cloak', lbl: '篷' }
+      ]
+    },
+    {
+      title: '🧤 衣著・肢體',
+      slots: [
+        { k: 'tshirt', lbl: 'T' },
+        { k: 'gloves', lbl: '手' },
+        { k: 'belt', lbl: '腰' },
+        { k: 'shin', lbl: '脛' },
+        { k: 'boots', lbl: '靴' }
+      ]
+    },
+    {
+      title: '💎 飾品・娃娃',
+      slots: [
+        { k: 'amulet', lbl: '項' },
+        { k: 'ear1', lbl: '耳1' },
+        { k: 'ear2', lbl: '耳2' },
+        { k: 'doll', lbl: '娃' }
+      ]
+    },
+    {
+      title: '💍 戒指',
+      slots: [
+        { k: 'ring1', lbl: '戒1' },
+        { k: 'ring2', lbl: '戒2' },
+        { k: 'ring3', lbl: '戒3' },
+        { k: 'ring4', lbl: '戒4' }
+      ]
+    }
+  ];
+  const hostBySlot = {};
+  hosts.forEach(h => { hostBySlot[h.slot] = h; });
+  const mappedKeys = new Set(SLOT_GROUPS.flatMap(g => g.slots.map(s => s.k)));
+  const extraHosts = hosts.filter(h => !mappedKeys.has(h.slot));
+  if (extraHosts.length) {
+    SLOT_GROUPS[2].slots = SLOT_GROUPS[2].slots.concat(extraHosts.map(h => ({ k: h.slot, lbl: h.slot === 'eye' ? '眼' : ((typeof RELIC_SLOT_SHORT !== 'undefined' && RELIC_SLOT_SHORT[h.slot]) || '裝') })));
+  }
+
+  let hostBtns = `<div class="rs-eq-matrix">${SLOT_GROUPS.map(grp => `
+    <div class="rs-eq-group">
+      <div class="rs-eq-group-title">${grp.title}</div>
+      <div class="rs-eq-group-list">
+        ${grp.slots.map(sl => {
+          const h = hostBySlot[sl.k];
+          if (!h) {
+            return `<div class="rs-eq-cell is-empty"><span class="rs-eq-tag">${sl.lbl}</span><span class="rs-eq-name">—</span></div>`;
+          }
+          const active = h.item.uid === _rsSelHostUid;
+          const itemName = (typeof DB !== 'undefined' && DB.items[h.item.id]) ? DB.items[h.item.id].n : h.item.id;
+          const plus = (h.item.en || 0) > 0 ? `+${h.item.en} ` : '';
+          const fullTitle = `${sl.lbl}｜${plus}${itemName}`;
+          return `<button type="button" onclick="window._rsSelectHost('${h.item.uid}')" title="${_rsEscHtml(fullTitle)}" class="rs-eq-cell ${active ? 'is-active' : ''}">
+            <span class="rs-eq-tag">${sl.lbl}</span>
+            <span class="rs-eq-name">${plus}${_rsEscHtml(itemName)}</span>
+            <span class="rs-eq-dots">${_rsHostDotsHtml(h.item)}</span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`).join('')}</div>`;
 
   if (!selH) {
     return `${lastDiffHtml}${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true })}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
@@ -3739,7 +3806,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
         </div>
       </div>`;
     } else {
-      slotsHtml += `<div class="p-2 rounded bg-slate-950 border border-dashed border-slate-700 text-xs text-slate-400">◇ 孔位 ${idx + 1}：空置中（從下方挑選相容遺物石即可直接鑲嵌）</div>`;
+      slotsHtml += `<div class="p-2 rounded bg-slate-950 border border-dashed border-slate-700 text-xs text-slate-400">◇ 孔位 ${idx + 1}：空置中（從下方點選遺物石預覽後按「鑲嵌」）</div>`;
     }
   }
 
@@ -3828,11 +3895,11 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   let socketToolbarHtml = _rsRenderFilterToolbar({ hideSlotBtns: true });
 
   return `${lastDiffHtml}
-    <div class="flex flex-wrap gap-1.5" style="max-height:110px;overflow-y:auto;">${hostBtns}</div>
+    ${hostBtns}
     <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div class="font-bold text-sm text-amber-300">⚔️ [已穿戴] ${typeof getItemFullName === 'function' ? getItemFullName(e) : hostDef.n}（孔位 ${cur.length}/${mx} ${_rsHostDotsHtml(e)}）</div>
-        <div class="text-[11px] text-slate-400">${isFull ? `⚠️ 孔位已滿：目前瞄準 <b class="text-amber-300">孔位 ${targetReplaceIdx + 1}</b>（覆蓋會銷毀舊石，想保留請按「安全拆石」）` : '💡 尚有空孔，點擊下方石頭即可直接鑲嵌'}</div>
+        <div class="text-[11px] text-slate-400">${isFull ? `⚠️ 孔位已滿：目前瞄準 <b class="text-amber-300">孔位 ${targetReplaceIdx + 1}</b>（覆蓋會銷毀舊石，想保留請按「安全拆石」）` : '💡 尚有空孔，點選下方石頭預覽後按「鑲嵌」'}</div>
       </div>
       <div class="flex flex-col gap-1.5">${slotsHtml}</div>
       ${rwSection}
@@ -3929,8 +3996,8 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     }
 
     let maxDoneBanner = curP >= 50 ? `<div class="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-500 text-xs flex flex-wrap items-center justify-between gap-2 mt-2">
-      <span class="text-emerald-200">🎉 <b>效能已達 50% 滿值！</b>可前往亞丁城突破至 ★55%～★★★70%，或直接鑲嵌至裝備孔位。</span>
-      <button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">💎 前往裝備鑲嵌 ➔</button>
+      <span class="text-emerald-200">✓ <b>基礎效能已滿（50%${(st.relicStar || 0) > 0 ? ` + 突破 → ${effP}%` : ''}）</b>，可赴亞丁城突破至 70% 或直接鑲嵌。</span>
+      <button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-3 py-1.5 text-xs bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">前往鑲嵌 ➔</button>
     </div>` : '';
 
     let subAffixCardHtml = '';
@@ -3980,27 +4047,27 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       </div>`;
     }
 
-    let stageBodyHtml = `
-      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
+    let stageBodyHtml = curP >= 50
+      ? `${pendingHtml}${maxDoneBanner}`
+      : `<div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
         <div class="flex justify-between text-[11px] text-slate-300 mb-1">
-          <span>🔨 <b>效能洗練</b>：當前基礎效能 <b>${curP}% / 50%</b></span>
-          <span>累計重骰：<b>${refCnt}</b> 次</span>
+          <span>效能 <b>${curP}% / 50%</b></span>
+          <span>已重骰 <b>${refCnt}</b> 次</span>
         </div>
-        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-          <div class="h-full ${curP >= 50 ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${progW}%"></div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+          <div class="h-full bg-amber-400" style="width:${progW}%"></div>
         </div>
-        <div class="text-[11px] text-slate-400 mt-1">保底機制：再骰 <b class="text-cyan-300">${toPity10}</b> 次必出 ≥35% ｜ 再骰 <b class="text-amber-300">${toPity25}</b> 次必出 ≥45%</div>
+        <div class="text-[11px] text-slate-400 mt-1">保底：再骰 <b class="text-cyan-300">${toPity10}</b> 次 ≥35% ｜ 再骰 <b class="text-amber-300">${toPity25}</b> 次 ≥45%</div>
       </div>
       ${pendingHtml}
-      ${maxDoneBanner}
       <div class="mt-2">
         <div class="rs-strategy-card">
           <div>
-            <div class="text-xs font-bold text-purple-300">🎲 賭運重骰（10%～50%）</div>
-            <div class="text-[11px] text-slate-400 mt-1">低消耗重抽數值，出爐後可自由選擇「套用」或「保留原值」，滿 50% 後可於亞丁城進一步突破覺醒！</div>
+            <div class="text-xs font-bold text-amber-200">🎲 效能重骰（10%～50%）</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">出爐後可自由「套用」或「保留原值」。</div>
           </div>
           <div>
-            <button onclick="window._rsDoRollRefine('${st.uid}')" ${!canPayRoll ? 'disabled' : ''} class="btn w-full px-3 py-1.5 text-xs bg-purple-700 hover:bg-purple-600 text-white font-bold">🎲 重骰（${cRoll.shards} 片 + ${cRoll.gold.toLocaleString()} 金）</button>
+            <button onclick="window._rsDoRollRefine('${st.uid}')" ${!canPayRoll ? 'disabled' : ''} class="btn w-full px-3 py-2 text-xs bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">洗練（${cRoll.shards} 片 + ${cRoll.gold.toLocaleString()} 金）</button>
             ${reasonHint(cRoll)}
           </div>
         </div>
@@ -4044,9 +4111,9 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
 // 工作區 ③：碎片與分解（合併「分解多餘石頭」＋「材料／金幣換碎片」）
 function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
   let isSubEx = (_rsNpcTab === 'exchange');
-  let subSwitcher = `<div class="flex flex-wrap gap-2 mb-2">
-    <button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-3 py-1.5 text-xs font-bold ${!isSubEx ? 'bg-red-800 text-white border-red-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">♻️ 分解多餘遺物石（可調自動分解＆鎖定）</button>
-    <button onclick="window._rsSwitchArtisanTab('exchange')" class="btn px-3 py-1.5 text-xs font-bold ${isSubEx ? 'bg-cyan-700 text-white border-cyan-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">✨ 結晶／材料／金幣 換遺物碎片</button>
+  let subSwitcher = `<div class="flex gap-1.5 mb-2">
+    <button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn flex-1 px-2.5 py-1.5 text-xs font-bold ${!isSubEx ? 'bg-red-800 text-white border-red-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">♻️ 分解遺物石</button>
+    <button onclick="window._rsSwitchArtisanTab('exchange')" class="btn flex-1 px-2.5 py-1.5 text-xs font-bold ${isSubEx ? 'bg-cyan-700 text-white border-cyan-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">✨ 材料換碎片</button>
   </div>`;
 
   if (isSubEx) {
@@ -4186,9 +4253,8 @@ function renderRelicArtisanUI(targetContainer) {
   if (_rsNpcTab === 'mods' || _rsNpcTab === 'fusion' || _rsNpcTab === 'corrupt') _rsNpcTab = 'refine';
   const isForge = (_rsNpcTab === 'refine');
   const isShards = (_rsNpcTab === 'dismantle' || _rsNpcTab === 'exchange');
-  const navTabBtn = (targetTab, active, title, sub) => `<button onclick="window._rsSwitchArtisanTab('${targetTab}')" class="rs-nav-btn ${active ? 'is-active' : ''}">
-    <div class="rs-nav-title">${title}</div>
-    <div class="rs-nav-sub">${sub}</div>
+  const navTabBtn = (targetTab, active, title) => `<button type="button" role="tab" onclick="window._rsSwitchArtisanTab('${targetTab}')" aria-selected="${active ? 'true' : 'false'}" class="rs-nav-btn ${active ? 'is-active' : ''}">
+    <span class="rs-nav-title">${title}</span>
   </button>`;
 
   let bannerHtml = '';
@@ -4207,15 +4273,18 @@ function renderRelicArtisanUI(targetContainer) {
     </div>`;
   }
 
-  let guideHtml = `<details class="rs-guide-box" ${_rsArtGuideOpen ? 'open' : ''} ontoggle="window._rsToggleGuide(this.open)">
-    <summary>❓ 30 秒看懂遺物製作順序（點擊展開／收合操作流程；步驟編號對應上方分頁 ①～④）</summary>
-    <div class="rs-guide-steps">
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">① 備齊碎片（分頁 ①）</b><br>多餘低 % 石頭或材料先至「♻️ ① 碎片與分解」換成遺物碎片。</div>
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('refine')"><b class="text-purple-300">② 效能洗練衝滿（分頁 ②）</b><br>至「⚒️ ② 遺物石洗練」重骰衝 <b>50% 完美</b>（滿 50% 可赴亞丁城突破覺醒至 70%）。</div>
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">③ 鑲嵌至裝備（分頁 ③）</b><br>至「💎 ③ 裝備鑲嵌」挑孔位鑲嵌遺物石，可隨時預覽數值與安全拆石。</div>
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('presets')"><b class="text-emerald-300">④ 存成配置方案（分頁 ④）</b><br>至「📋 ④ 配置方案」存成「掛機／打王／坦裝」3 組，免費一鍵切換。</div>
+  let guideHtml = _rsArtGuideOpen ? `<div class="rs-guide-box">
+    <div class="flex items-center justify-between mb-1">
+      <b class="text-amber-300 text-xs">📖 遺物製作流程（點步驟直接切換）</b>
+      <button type="button" onclick="window._rsToggleGuide(false)" class="text-slate-400 hover:text-white text-xs px-1">✕</button>
     </div>
-  </details>`;
+    <div class="rs-guide-steps">
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">鑲嵌</b><br>選裝備孔位裝上石頭，隨時可預覽與安全拆石。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('refine')"><b class="text-purple-300">洗練</b><br>重骰衝 50% 滿值（滿後可赴亞丁突破至 70%）。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">分解</b><br>將多餘石頭或材料轉成遺物碎片。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('presets')"><b class="text-emerald-300">方案</b><br>儲存掛機／打王／坦裝 3 組配置一鍵快切。</div>
+    </div>
+  </div>` : '';
 
   let bodyHtml = '';
   if (_rsNpcTab === 'socket') bodyHtml = _rsRenderArtisanSocketWorkspace(qLower, shards);
@@ -4223,23 +4292,24 @@ function renderRelicArtisanUI(targetContainer) {
   else if (isShards) bodyHtml = _rsRenderArtisanShardsWorkspace(qLower, autoTh);
   else bodyHtml = _rsRenderArtisanPresetsWorkspace();
 
-  container.innerHTML = `<div class="p-3 rs-artisan-root">
+  container.innerHTML = `<div class="p-2 rs-artisan-root">
     <div class="rs-header-bar">
-      <div>
-        <div class="text-lg font-bold text-cyan-300">💎 奇岩遺物工匠 · 歐林</div>
-        <div class="text-xs text-slate-400">效能洗練、裝備鑲嵌、碎片精煉與方案切換（全身唯一）</div>
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-sm font-bold text-amber-200 truncate">💎 歐林</span>
+        <button type="button" onclick="window._rsToggleGuide(${!_rsArtGuideOpen})" class="rs-info-btn ${_rsArtGuideOpen ? 'is-on' : ''}" title="顯示／隱藏流程說明">ⓘ</button>
       </div>
       <div class="rs-res-pill">
-        <span>💎 遺物碎片：<b class="text-cyan-300 text-sm">${shards.toLocaleString()}</b></span>
-        <span>｜ 💰 金幣：<b class="text-amber-300">${(player.gold || 0).toLocaleString()}</b></span>
-        ${!isShards ? `<button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-2 py-0.5 text-[11px] bg-cyan-800 hover:bg-cyan-700 text-white font-bold">➕ 賺碎片</button>` : ''}
+        <span>💎 <b class="text-cyan-300">${shards.toLocaleString()}</b></span>
+        <span class="text-slate-600">|</span>
+        <span>💰 <b class="text-amber-300">${(player.gold || 0) >= 1e8 ? ((player.gold || 0) / 1e8).toFixed(1) + '億' : ((player.gold || 0) >= 1e4 ? Math.floor((player.gold || 0) / 1e4).toLocaleString() + '萬' : (player.gold || 0).toLocaleString())}</b></span>
+        ${!isShards ? `<button type="button" onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-1.5 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 border-slate-500 text-cyan-200 font-bold" title="去分解或兌換碎片">＋</button>` : ''}
       </div>
     </div>
-    <div class="rs-nav-tabs">
-      ${navTabBtn('dismantle', isShards,               '♻️ ① 碎片與分解', '分解石頭・自動設定・換碎片')}
-      ${navTabBtn('refine',    isForge,                '⚒️ ② 遺物石洗練', '賭運重骰・保底衝 50% 滿值')}
-      ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 ③ 裝備鑲嵌',   '挑孔鑲嵌・安全拆石・屬性預覽')}
-      ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 ④ 配置方案',           '3 組免費無損配置一鍵快切')}
+    <div class="rs-nav-tabs" role="tablist">
+      ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 鑲嵌')}
+      ${navTabBtn('refine',    isForge,                '⚒️ 洗練')}
+      ${navTabBtn('dismantle', isShards,               '♻️ 分解')}
+      ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 方案')}
     </div>
     ${guideHtml}
     ${bannerHtml}
@@ -4260,7 +4330,7 @@ function renderRelicArtisanUI(targetContainer) {
 
 // UI 事件轉發
 window._rsSwitchArtisanTab = t => { _rsNpcTab = t || 'socket'; _rsPendingConfirm = null; renderRelicArtisanUI(); };
-window._rsToggleGuide = open => { _rsArtGuideOpen = !!open; };
+window._rsToggleGuide = open => { _rsArtGuideOpen = !!open; renderRelicArtisanUI(); };
 window._rsClearArtBanner = () => { _rsArtBanner = null; renderRelicArtisanUI(); };
 window._rsSetArtSearch = v => {
   _rsArtSearch = v || '';

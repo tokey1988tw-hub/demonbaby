@@ -4728,37 +4728,97 @@ button.classic-skill-cell { cursor:pointer; }
 /* =========================================================================
    💎 奇岩遺物工匠・歐林 v7.8 重設計專用樣式 (.rs-*)
    ========================================================================= */
-.rs-artisan-root { color: #f1f5f9; display: flex; flex-direction: column; gap: 10px; }
+.rs-artisan-root { color: #f1f5f9; display: flex; flex-direction: column; gap: 7px; }
 .rs-header-bar {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-  padding-bottom: 10px; border-bottom: 1px solid rgba(51, 65, 85, 0.9);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px;
+  padding: 2px 2px 6px; border-bottom: 1px solid rgba(51, 65, 85, 0.75);
 }
+.rs-info-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.45); background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1; font-size: 13px; line-height: 1; padding: 0;
+}
+.rs-info-btn.is-on { border-color: #ffd36a; color: #ffd36a; background: rgba(120, 53, 15, 0.4); }
 .rs-res-pill {
-  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  padding: 5px 10px; border-radius: 8px; font-size: 12px;
-  background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(34, 211, 238, 0.55);
+  display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 6px;
+  padding: 3px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap;
+  background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(71, 85, 105, 0.7);
 }
 .rs-nav-tabs {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
-}
-@media (max-width: 760px) {
-  .rs-nav-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.85);
 }
 .rs-nav-btn {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left;
-  border: 1px solid rgba(71, 85, 105, 0.75); background: rgba(15, 23, 42, 0.85); color: #cbd5e1;
-  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 38px; padding: 6px 4px; cursor: pointer; text-align: center;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
+  background: transparent; color: #94a3b8;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
-.rs-nav-btn:hover { border-color: rgba(56, 189, 248, 0.7); background: rgba(30, 41, 59, 0.9); }
+.rs-nav-btn:hover { color: #e2e8f0; background: rgba(30, 41, 59, 0.55); }
 .rs-nav-btn.is-active {
-  border-color: #22d3ee; color: #f8fafc;
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.52), rgba(15, 23, 42, 0.95));
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.25);
+  color: #ffd36a; border-bottom-color: #ffd36a;
+  background: rgba(251, 191, 36, 0.08);
 }
-.rs-nav-title { font-size: 13px; font-weight: 800; line-height: 1.25; }
-.rs-nav-sub { font-size: 10.5px; color: #94a3b8; line-height: 1.2; }
-.rs-nav-btn.is-active .rs-nav-sub { color: #bae6fd; }
+.rs-nav-title { font-size: 13px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.rs-filter-bar {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 6px 8px; border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(51, 65, 85, 0.85);
+}
+.rs-filter-collapse {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  padding-top: 6px; border-top: 1px solid rgba(51, 65, 85, 0.6);
+}
+
+/* 裝備鑲嵌：4 欄固定位置矩陣（無捲軸、單行省略、一目了然） */
+.rs-eq-matrix {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+}
+@media (max-width: 900px) {
+  .rs-eq-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.rs-eq-group {
+  background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(51, 65, 85, 0.78);
+  border-radius: 8px; padding: 5px; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+}
+.rs-eq-group-title {
+  font-size: 10.5px; font-weight: 800; color: #94a3b8; padding: 0 3px 2px;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.55); white-space: nowrap;
+}
+.rs-eq-group-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rs-eq-cell {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
+  min-height: 31px; padding: 5px 7px; border-radius: 6px; text-align: left; font-size: 12px; line-height: 1.25;
+  border: 1px solid rgba(71, 85, 105, 0.6); background: rgba(30, 41, 59, 0.75); color: #e2e8f0;
+  cursor: pointer; touch-action: manipulation; transition: border-color 0.12s, background 0.12s;
+}
+.rs-eq-cell:hover:not(.is-empty) { border-color: rgba(251, 191, 36, 0.7); background: rgba(51, 65, 85, 0.88); }
+.rs-eq-cell.is-active {
+  border-color: #ffd36a; background: rgba(146, 64, 14, 0.58); color: #fef3c7;
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.35);
+}
+.rs-eq-cell.is-empty {
+  background: rgba(2, 6, 23, 0.38); border-color: rgba(30, 41, 59, 0.65); color: #475569; cursor: default;
+}
+.rs-eq-tag {
+  flex: 0 0 auto; min-width: 24px; text-align: center; font-size: 10.5px; font-weight: 800;
+  padding: 1px 4px; border-radius: 4px; background: rgba(15, 23, 42, 0.9); color: #94a3b8;
+}
+.rs-eq-cell.is-active .rs-eq-tag { background: rgba(251, 191, 36, 0.22); color: #ffd36a; }
+.rs-eq-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-eq-dots { flex: 0 0 auto; font-size: 10.5px; letter-spacing: 0.5px; white-space: nowrap; }
+@media (max-width: 900px) {
+  .rs-eq-matrix { gap: 7px; }
+  .rs-eq-group { padding: 6px; gap: 4px; }
+  .rs-eq-group-list { gap: 5px; }
+  .rs-eq-cell { min-height: 40px; padding: 7px 8px; font-size: 12.5px; border-radius: 7px; }
+  .rs-eq-tag { min-width: 26px; font-size: 11px; padding: 2px 4px; }
+  .rs-eq-dots { font-size: 11px; }
+  .rs-info-btn { width: 32px; height: 32px; font-size: 15px; }
+  #rs-art-search { font-size: 16px; }
+}
 
 .rs-guide-box {
   border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px;
