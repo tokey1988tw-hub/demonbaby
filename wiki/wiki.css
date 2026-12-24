@@ -442,6 +442,9 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
   .wiki-mob-btn.active {
     background: var(--accent-soft); border-color: rgba(59,130,246,0.45); color: #93c5fd;
   }
+  .wiki-mob-btn.highlight {
+    color: #fde68a; border-color: rgba(245,158,11,0.38); background: rgba(245,158,11,0.12);
+  }
   .wiki-mob-btn .m-ico { font-size: 16px; line-height: 1; }
 }
 @media (max-width: 480px) {

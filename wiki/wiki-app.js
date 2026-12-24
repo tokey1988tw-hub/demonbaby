@@ -755,23 +755,31 @@
     const mobCnt = IDX.playableMobIds.size;
     const morphCnt = typeof lrGetAllSelectableMorphs === 'function' ? lrGetAllSelectableMorphs().length : 0;
     const petCnt = typeof PET_BOOK !== 'undefined' ? Object.keys(PET_BOOK).length : 0;
+    const storyCnt = typeof STORY_CHAPTERS !== 'undefined' && Array.isArray(STORY_CHAPTERS) ? STORY_CHAPTERS.length : 0;
+    const townCnt = Object.keys(db.towns || {}).length;
+    const siegeCnt = (typeof window !== 'undefined' && window.SIEGE_GUARD_DATA && window.SIEGE_GUARD_DATA.units) ? Object.keys(window.SIEGE_GUARD_DATA.units).length : 0;
+    const verTxt = typeof GAME_VERSION !== 'undefined' ? GAME_VERSION : 'v4.59g';
     const quick = [
+      ['drops',   '🔍', '掉落雙向查詢', '怪 ↔ 道具模糊查', true],
+      ['story',   '📖', '主線《亞丁編年史》', `${storyCnt} 章劇情與稱號獎勵`],
+      ['towns',   '🏘️', '城鎮 NPC 與商店', `${townCnt} 座城鎮・含 8 折價`],
+      ['siege',   '🏰', '攻城戰＆七大城堡', `${siegeCnt} 種守城兵種配置`],
       ['classes', '🛡️', '職業與任務', '9 大職業・試煉主線'],
       ['skills',  '📘', '魔法與技能', `${skCnt} 種全職業技能`],
       ['items',   '⚔️', '道具裝備', `${itemCnt} 件・進階篩選`],
       ['mobs',    '👹', '怪物地圖', `${IDX.maps.length} 張地圖・BOSS`],
       ['craft',   '⚒️', '製作菜單', `${IDX.craftGroups.length} 位工坊 NPC`],
       ['collections', '📚', '收藏圖鑑', '4 大收集冊加成'],
-      ['pets',    '🐾', '寵物圖鑑', `${petCnt} 種・誘捕育成`],
+      ['pets',    '🐾', '寵物＆召喚', `${petCnt} 種寵物・32 召喚獸`],
       ['morphs',  '🦋', '變身＆鍛造', `${morphCnt} 種變身・升階重鑄`],
-      ['guides',  '📜', '系統公式', '速度/負重/隱藏王'],
-      ['drops',   '🔍', '掉落雙向查詢', '怪 ↔ 道具模糊查', true]
+      ['guides',  '📜', '系統公式', '速度/負重/隱藏王']
     ];
     return `
       <section class="w-hero">
         <div class="w-hero-ico">📖</div>
         <h1>放置天堂：神話開端 百科全書</h1>
-        <p>本百科直接讀取遊戲本體核心資料庫即時生成，涵蓋 <b>9 大職業（含劍士）</b>、<b>158+ 高階技能</b>、<b>神話鍛造與強化系統</b>、<b>變身圖鑑</b>、<b>隱藏 BOSS 觸發條件</b>與<b>雙向掉落查詢</b>（掉落機率採「高／中／低／極低」分級顯示）。</p>
+        <p style="margin-bottom:6px;"><span class="w-badge w-b-high">版本：${esc(verTxt)}</span></p>
+        <p>本百科直接讀取遊戲本體核心資料庫即時生成，涵蓋 <b>9 大職業（含劍士）</b>、<b>${skCnt} 種全職業技能</b>（含 158 種頭目技能書）、<b>主線《亞丁編年史》</b>、<b>城鎮商店</b>、<b>寵物與召喚</b>、<b>攻城七大城堡</b>、<b>神話鍛造與變身圖鑑</b>，以及<b>雙向掉落查詢</b>。</p>
         <div class="w-quick-grid">
           ${quick.map(([id, ico, lbl, sub, gold]) => `
             <button type="button" class="w-quick-card${gold ? ' gold' : ''}" onclick="WikiApp.go('${id}')">
@@ -1978,8 +1986,10 @@
         const getNpcShop = n => Array.isArray(n.items) ? n.items : (Array.isArray(shopLists[n.id]) ? shopLists[n.id] : (n.type === 'shop' ? (shopLists.default || []) : []));
         const npcs = (t.npcs || []).filter(n => {
           if (!kw) return true;
+          const role = n.title || n.role || '';
+          const desc = n.d || n.desc || '';
           const shopNames = getNpcShop(n).map(id => (db.items[id] && db.items[id].n) || id).join(' ');
-          return `${t.n} ${n.n} ${n.role || ''} ${n.desc || ''} ${shopNames}`.toLowerCase().includes(kw);
+          return `${t.n} ${n.n} ${role} ${desc} ${shopNames}`.toLowerCase().includes(kw);
         });
         if (!npcs.length) return '';
         return `
@@ -1988,10 +1998,12 @@
             <div class="w-grid-3">
               ${npcs.map(n => {
                 const shopIds = getNpcShop(n);
+                const role = n.title || n.role || '';
+                const desc = n.d || n.desc || '';
                 return `
                   <div class="w-card" style="background:rgba(15,23,42,.7);">
-                    <div class="w-item-title">${esc(n.n || n.id)} ${n.role ? `<span class="w-badge">${esc(n.role)}</span>` : ''}</div>
-                    ${n.desc ? `<div class="w-desc">${esc(n.desc)}</div>` : ''}
+                    <div class="w-item-title">${esc(n.n || n.id)} ${role ? `<span class="w-badge">${esc(role)}</span>` : ''}</div>
+                    ${desc ? `<div class="w-desc">${esc(desc)}</div>` : ''}
                     ${shopIds.length ? `
                       <details style="margin-top:6px;">
                         <summary style="cursor:pointer;color:#7dd3fc;font-size:12px;font-weight:700;">🛒 販售商品（${shopIds.length} 項・含城主 8 折價）</summary>
