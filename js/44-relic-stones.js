@@ -1417,12 +1417,14 @@ function rsApplyAllSocketedStats(ent, d) {
     if (obj.dr) d.dr += obj.dr;
     if (obj.mr) d.mr += obj.mr;
     if (obj.er) d.er += obj.er;
-    if (obj.str) d.str += obj.str;
-    if (obj.dex) d.dex += obj.dex;
-    if (obj.con) d.con += obj.con;
-    if (obj.int) d.int += obj.int;
-    if (obj.wis) d.wis += obj.wis;
-    if (obj.cha) d.cha += obj.cha;
+    if (!d._rsEarlySixStatsApplied) {
+      if (obj.str) d.str += obj.str;
+      if (obj.dex) d.dex += obj.dex;
+      if (obj.con) d.con += obj.con;
+      if (obj.int) d.int += obj.int;
+      if (obj.wis) d.wis += obj.wis;
+      if (obj.cha) d.cha += obj.cha;
+    }
     if (obj.mhp) { d.mhp = (d.mhp || 0) + obj.mhp; ent.mhp = (ent.mhp || 0) + obj.mhp; }
     if (obj.mmp) { d.mmp = (d.mmp || 0) + obj.mmp; ent.mmp = (ent.mmp || 0) + obj.mmp; }
     if (obj.hpR) d.hpR = (d.hpR || 0) + obj.hpR;
@@ -1518,8 +1520,8 @@ function rsApplyAllSocketedStats(ent, d) {
         case 'atkspd':    d.atkSpdPct = (d.atkSpdPct || 0) + sv; break;
         case 'hit_all':   d.meleeHit += sv; d.rangedHit += sv; d.magicHit = (d.magicHit || 0) + sv; break;
         case 'dmg_all':   d.meleeDmg += sv; d.rangedDmg += sv; d.magicDmg = (d.magicDmg || 0) + sv; break;
-        case 'crit_all':  d.meleeCrit = (d.meleeCrit || 0) + sv; d.rangedCrit = (d.rangedCrit || 0) + sv; break;
-        case 'all_stats': d.str += sv; d.dex += sv; d.con += sv; d.int += sv; d.wis += sv; d.cha += sv; break;
+        case 'crit_all':  d.meleeCrit = (d.meleeCrit || 0) + sv; d.rangedCrit = (d.rangedCrit || 0) + sv; d.magicCrit = (d.magicCrit || 0) + sv; break;
+        case 'all_stats': if (!d._rsEarlySixStatsApplied) { d.str += sv; d.dex += sv; d.con += sv; d.int += sv; d.wis += sv; d.cha += sv; } break;
       }
     }
     if (sc.raceDmg) {
@@ -4539,8 +4541,8 @@ function rsGetCrushConfig(ent) {
   };
 }
 
-// Recompute 早段：注入所有鑲嵌的王魂傳奇（30 Boss 遺物）與 2/4/6 共鳴計數
-function rsSyncRecomputeEarly(p) {
+// Recompute 早段：注入所有鑲嵌的王魂傳奇（30 Boss 遺物）與 2/4/6 共鳴計數，並於 Phase 1 提前加總遺物石六圍（本體＋昇華＋T1/T2 全能覺醒）以連動 Phase 2 能力查表與 101~500 超越紅利
+function rsSyncRecomputeEarly(p, d) {
   if (!p) return;
   let entries = _rsCollectEquippedStones(p);
   if (!p._bossPowerMap) p._bossPowerMap = {};
@@ -4559,6 +4561,34 @@ function rsSyncRecomputeEarly(p) {
     p._bossRelicSetCount = totalCnt;
     p._bossRelicSetTier = totalCnt >= 6 ? 3 : (totalCnt >= 4 ? 2 : (totalCnt >= 2 ? 1 : 0));
   }
+  if (d) {
+    entries.sort((a, b) => rsEffectivePowerPct(b.stone) - rsEffectivePowerPct(a.stone));
+    let usedIds = new Set();
+    let _addSix = (obj) => {
+      if (!obj) return;
+      if (obj.str) d.str += obj.str;
+      if (obj.dex) d.dex += obj.dex;
+      if (obj.con) d.con += obj.con;
+      if (obj.int) d.int += obj.int;
+      if (obj.wis) d.wis += obj.wis;
+      if (obj.cha) d.cha += obj.cha;
+    };
+    for (const item of entries) {
+      if (!item || !item.stone || !RELIC_STONE_META[item.stone.id]) continue;
+      if (usedIds.has(item.stone.id)) continue;
+      usedIds.add(item.stone.id);
+      let sc = rsComputeScaledStone(item.stone, item.mult);
+      if (sc && sc.stats) _addSix(sc.stats);
+      let sub = rsComputeSubAffixBonus(item.stone, item.mult);
+      if (sub && sub.key === 'all_stats' && sub.val > 0) {
+        let sv = sub.val;
+        d.str += sv; d.dex += sv; d.con += sv; d.int += sv; d.wis += sv; d.cha += sv;
+      }
+      let asc = rsComputeExclusiveAscension(item.host, item.stone, item.mult);
+      if (asc && asc.stats) _addSix(asc.stats);
+    }
+    d._rsEarlySixStatsApplied = true;
+  }
 }
 
 // Recompute 晚段（在 rsApplyAllSocketedStats 之後）：mrPerWis / drPerEr / grantSkills / lvDmgDiv / swordStr / flameDkMorph / haste / pet / summon
@@ -4567,7 +4597,7 @@ function rsSyncRecomputeLate(p, d) {
   let rc = p._rsCombat;
   let n = rc.nums;
   if (n.mrPerWisScale > 0) {
-    d.mr += Math.floor((d.wis || 0) * n.mrPerWisScale);
+    d.mr += Math.floor(Math.min(100, d.wis || 0) * n.mrPerWisScale);
   }
   if (n.drPerEr > 0 && n.drPerErScale > 0 && typeof relicDrPerErBonus === 'function') {
     d.dr += Math.floor(relicDrPerErBonus(d.er, n.drPerEr) * n.drPerErScale);
