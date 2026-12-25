@@ -489,13 +489,78 @@ function _rolePruneSessions(reg, now){
     for(let id in reg) if(!reg[id] || now - (Number(reg[id].ts) || 0) > ROLE_SESSION_TTL_MS) delete reg[id];
     return reg;
 }
+const SLOT_OWNER_PREFIX = 'myth_slot_owner_';
+let _slotStolenNotified = false;
+function _slotOwnerKey(slot){ return SLOT_OWNER_PREFIX + String(slot || currentSlot || 1); }
+function claimSlotOwner(slot){
+    _slotStolenNotified = false;
+    try { const b = document.getElementById('slot-owner-stolen-banner'); if (b) b.remove(); } catch(e) {}
+    try {
+        const stg = document.getElementById('app-stage');
+        if (stg && 'inert' in HTMLElement.prototype) stg.inert = false;
+    } catch(e) {}
+    try { localStorage.setItem(_slotOwnerKey(slot), _roleSessionId); } catch(e) {}
+}
+function ownsSlot(slot){
+    try {
+        const o = localStorage.getItem(_slotOwnerKey(slot));
+        return !o || o === _roleSessionId;
+    } catch(e) { return true; }
+}
+function _handleSlotStolen(){
+    if (typeof state !== 'undefined' && state) state.running = false;
+    if (typeof stopGameTimers === 'function') { try { stopGameTimers(); } catch(e) {} }
+    if (!_slotStolenNotified && typeof logSys === 'function') {
+        _slotStolenNotified = true;
+        try { logSys('<span class="text-amber-300 font-bold">⚠️ 此角色存檔槽已在另一個分頁開啟：</span>本分頁已停止掛機與存檔寫入，請切換至最新分頁或重新整理。'); } catch(e) {}
+    }
+    if (typeof document !== 'undefined' && document.body && !document.getElementById('slot-owner-stolen-banner')) {
+        // 全螢幕阻擋層 + #app-stage.inert 徹底封鎖操作，防止舊分頁存取共用倉庫造成物品複製或遺失
+        const bar = document.createElement('div');
+        bar.id = 'slot-owner-stolen-banner';
+        bar.setAttribute('role', 'alertdialog');
+        bar.setAttribute('aria-modal', 'true');
+        bar.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:rgba(6,10,18,0.88);backdrop-filter:blur(4px);color:#fef3c7;text-align:center;';
+        const card = document.createElement('div');
+        card.style.cssText = 'max-width:360px;width:100%;padding:20px 18px;border-radius:12px;background:rgba(120,53,15,0.96);border:1px solid #f59e0b;box-shadow:0 16px 40px rgba(0,0,0,0.75);';
+        card.innerHTML = '<div style="font-size:16px;font-weight:800;margin-bottom:8px;">⚠️ 此存檔槽已在另一個分頁開啟</div><div style="font-size:13px;line-height:1.6;color:#fde68a;">為避免舊分頁覆蓋最新進度或造成倉庫物品異常，本分頁已停止掛機並鎖定所有操作。</div>';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '🔄 重新載入此分頁';
+        btn.style.cssText = 'margin-top:14px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid #fbbf24;background:#d97706;color:#fff;font-weight:700;font-size:14px;cursor:pointer;';
+        btn.onclick = function () { location.reload(); };
+        card.appendChild(btn);
+        bar.appendChild(card);
+        document.body.appendChild(bar);
+        try {
+            const stg = document.getElementById('app-stage');
+            if (stg && 'inert' in HTMLElement.prototype) stg.inert = true;
+            btn.focus();
+        } catch(e) {}
+    }
+}
+if (typeof window !== 'undefined') {
+    window.claimSlotOwner = claimSlotOwner;
+    window.ownsSlot = ownsSlot;
+    window._handleSlotStolen = _handleSlotStolen;
+    window.addEventListener('storage', function (ev) {
+        if (!ev || !ev.key || !ev.newValue) return;
+        const gs = document.getElementById('game-screen');
+        const inGame = !!(gs && !gs.classList.contains('hidden') && typeof player !== 'undefined' && player && player.cls);
+        if (!inGame) return;
+        if (ev.key === _slotOwnerKey(currentSlot) && ev.newValue !== _roleSessionId) {
+            _handleSlotStolen();
+        }
+    });
+}
 function _roleSessionForget(){
+    // 注意：刻意不刪除 myth_slot_owner_<slot>，保留最後接手者 ID，避免舊分頁在接手者關閉後重新取得寫入權而覆蓋較新存檔
     let reg = _rolePruneSessions(_roleReadObject(ROLE_SESSION_REGISTRY_KEY));
     if(reg[_roleSessionId]) { delete reg[_roleSessionId]; _roleWriteObject(ROLE_SESSION_REGISTRY_KEY, reg); }
 }
 function _roleSessionHeartbeat(){
     let gs = document.getElementById('game-screen');
-    let active = !!(typeof state !== 'undefined' && state.running && player && player.cls && gs && !gs.classList.contains('hidden'));
+    let active = !!(typeof state !== 'undefined' && state.running && player && player.cls && gs && !gs.classList.contains('hidden') && ownsSlot(currentSlot));
     let reg = _rolePruneSessions(_roleReadObject(ROLE_SESSION_REGISTRY_KEY));
     if(active) reg[_roleSessionId] = { ts:Date.now(), slot:currentSlot, fp:_roleFingerprint(player), name:player.name || '未命名' };
     else delete reg[_roleSessionId];
@@ -2148,6 +2213,7 @@ function startGame() {
     document.getElementById('creation-screen').classList.add('hidden');
     document.getElementById('game-screen').classList.remove('hidden');
     document.body.classList.add('game-bg-dim');   // 正式遊戲後：背景淡化
+    claimSlotOwner(currentSlot);
     if (typeof mercLedgerPurgeSlot === 'function') { try { mercLedgerPurgeSlot(currentSlot); } catch (e) {} }   // 🩹 v3.0.108 新角色覆蓋此存檔位→清除前一個角色的待領傭兵經驗（新角色不繼承）
     if (typeof petReleaseSlotAssignments === 'function') { try { petReleaseSlotAssignments(currentSlot); } catch (e) { console.warn('pet slot ownership cleanup', e); } }   // 🐾 覆蓋角色時，舊角色出戰寵物回保管，避免卡在不存在的角色名下
     
@@ -2521,6 +2587,10 @@ function saveGame() {
         }
         return false;
     }
+    if (!ownsSlot(currentSlot)) {
+        _handleSlotStolen();
+        return false;
+    }
     try {
     if (typeof sanitizeState === 'function') sanitizeState();   // 🛡️ 寫檔前合理性夾擠：把 runtime(Console)改出的不可能數值夾回合法範圍，連同簽章一起固化、不讓作弊值被存檔/匯出
     // 收集目前的自動化設定 UI 狀態（🛡️ 僅在 UI 已同步時重建；否則沿用記憶體中既有 config）
@@ -2681,6 +2751,7 @@ function loadGame() {
         document.getElementById('creation-screen').classList.add('hidden');
         document.getElementById('game-screen').classList.remove('hidden');
         document.body.classList.add('game-bg-dim');   // 正式遊戲後：背景淡化
+        claimSlotOwner(currentSlot);
         
         player.inv.forEach(i => { if(i.lock === undefined) i.lock = false; });
         player.inv.forEach(i => { if(i.junk === undefined) i.junk = false; });

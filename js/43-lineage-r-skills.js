@@ -4450,12 +4450,22 @@ function openLineageRSkillBox(item, keepFilter) {
   if (!modal && typeof document !== 'undefined' && document.body) {
     modal = document.createElement('div');
     modal.id = 'lr-skillbox-modal';
-    modal.className = 'fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center';
+    modal.className = 'm-overlay fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center';
     modal.onclick = function (ev) { if (ev.target === modal) closeLineageRSkillBox(); };
     document.body.appendChild(modal);
   }
   if (!modal) return false;
-  modal.style.cssText = 'z-index:10250; padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px)); overscroll-behavior: contain;';
+  const _useMobV2 = !!(typeof window !== 'undefined' && window.MobileV2 && typeof window.MobileV2.isEnabled === 'function' && window.MobileV2.isEnabled());
+  modal.classList.toggle('m-overlay', _useMobV2);
+  if (_useMobV2) {
+    // 啟用 MobileV2 時由 .m-overlay CSS 控制四邊安全區／鍵盤避讓與橫向矮螢幕規則，不以 inline padding 覆蓋
+    modal.style.cssText = '';
+    if (typeof window.MobileV2.lockOverlayTouch === 'function') {
+      window.MobileV2.lockOverlayTouch(modal, '#lr-skillbox-list, .m-scroll');
+    }
+  } else {
+    modal.style.cssText = 'z-index:10250; padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px)); overscroll-behavior: contain;';
+  }
 
   let gm = LINEAGE_R_GRADE_META[grade] || LINEAGE_R_GRADE_META['英雄'];
   let curClsLabel = LINEAGE_R_CLS_LABELS[player.cls] || player.cls || '當前職業';
@@ -4495,23 +4505,32 @@ function openLineageRSkillBox(item, keepFilter) {
     `;
   }).join('');
 
+  const cardStyle = _useMobV2
+    ? `border-color:${gm.border};`
+    : `border-color:${gm.border}; display:flex; flex-direction:column; max-height:86vh; max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow:hidden;`;
+  const listStyle = _useMobV2
+    ? ''
+    : 'flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;';
   modal.innerHTML = `
-    <div id="lr-skillbox-card" class="w-full max-w-2xl bg-slate-950/95 rounded-2xl border-2 shadow-2xl" style="border-color:${gm.border}; display:flex; flex-direction:column; max-height:86vh; max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow:hidden;">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0" style="background:${gm.bg};">
+    <div id="lr-skillbox-card" class="${_useMobV2 ? 'm-card ' : ''}w-full max-w-2xl bg-slate-950/95 rounded-2xl border-2 shadow-2xl" style="${cardStyle}">
+      <div class="${_useMobV2 ? 'm-head ' : ''}flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0" style="background:${gm.bg};">
         <div class="min-w-0 pr-2">
           <div class="text-base sm:text-lg font-bold truncate" style="color:${gm.color};">📦 ${boxDef.n}</div>
           <div class="text-xs text-slate-200 mt-0.5">剩餘持有：${item.cnt || 1} 個 — 請點選欲領取的${grade === '神話' ? '神話／唯一' : grade}階技能書（每次消耗 1 箱）</div>
         </div>
-        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-2 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold shrink-0" style="min-height:40px;">✕ 關閉</button>
+        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-2 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold shrink-0" style="min-height:${_useMobV2 ? '44px' : '40px'};">✕ 關閉</button>
       </div>
-      <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/90 shrink-0">
-        <button type="button" onclick="setLineageRSkillBoxFilter('all')" class="btn px-3 py-1.5 text-xs font-bold ${_lrSkillBoxFilter === 'all' ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" style="min-height:36px;">全部職業 (${fullPool.length})</button>
-        <button type="button" onclick="setLineageRSkillBoxFilter('cur')" ${curClsCount === 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs font-bold ${curClsCount === 0 ? 'opacity-50 cursor-not-allowed bg-slate-800 border-slate-700 text-slate-500' : (_lrSkillBoxFilter === 'cur' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300')}" style="min-height:36px;">🎯 只看${curClsLabel} (${curClsCount})</button>
+      <div class="${_useMobV2 ? 'm-head ' : ''}flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/90 shrink-0">
+        <button type="button" onclick="setLineageRSkillBoxFilter('all')" class="btn px-3 py-1.5 text-xs font-bold ${_lrSkillBoxFilter === 'all' ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" style="min-height:${_useMobV2 ? '40px' : '36px'};">全部職業 (${fullPool.length})</button>
+        <button type="button" onclick="setLineageRSkillBoxFilter('cur')" ${curClsCount === 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs font-bold ${curClsCount === 0 ? 'opacity-50 cursor-not-allowed bg-slate-800 border-slate-700 text-slate-500' : (_lrSkillBoxFilter === 'cur' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300')}" style="min-height:${_useMobV2 ? '40px' : '36px'};">🎯 只看${curClsLabel} (${curClsCount})</button>
       </div>
-      <div id="lr-skillbox-list" class="p-3 sm:p-4 flex flex-col gap-2" style="flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y;">${rowsHtml}</div>
+      <div id="lr-skillbox-list" class="${_useMobV2 ? 'm-scroll ' : ''}p-3 sm:p-4 flex flex-col gap-2" style="${listStyle}">${rowsHtml}</div>
     </div>
   `;
   modal.classList.remove('hidden');
+  if (_useMobV2 && typeof window.MobileV2.pushModal === 'function') {
+    window.MobileV2.pushModal(modal);
+  }
   return true;
 }
 
@@ -4519,7 +4538,12 @@ function closeLineageRSkillBox() {
   _lrSkillBoxActiveUid = null;
   if (typeof document === 'undefined') return;
   let modal = document.getElementById('lr-skillbox-modal');
-  if (modal) modal.classList.add('hidden');
+  if (modal) {
+    modal.classList.add('hidden');
+    if (typeof window !== 'undefined' && window.MobileV2 && typeof window.MobileV2.popModal === 'function') {
+      window.MobileV2.popModal(modal);
+    }
+  }
 }
 
 function claimLineageRSkillBox(boxUid, bookId) {

@@ -3098,3 +3098,94 @@ body.ui-mobile #mob-stage-map-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* =========================================================================
+   🛡️ Phase 2 手機版 UI 共用基座（v4.61.11-p2）
+   ・所有全域增強規則皆受 html:not(.mobile-v2-off) 保護，網址加 ?mobile_v2=0 可即時退回舊行為
+   ・僅於手機雙 UI 主版生效，純電腦版完全不載入此檔案
+   ========================================================================= */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --nav-h: calc(56px + var(--safe-b));
+  --kb: 0px;
+}
+
+/* --- 共用三層彈窗捲動模板（供階段 3 與新彈窗採用，零 inline !important 衝突；嚴格避開 .hidden 避免蓋過關閉狀態） --- */
+html:not(.mobile-v2-off) .m-overlay.hidden {
+  display: none;
+}
+html:not(.mobile-v2-off) .m-overlay:not(.hidden) {
+  position: fixed;
+  inset: 0;
+  z-index: 10250;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, var(--safe-t)) max(10px, var(--safe-r))
+           max(12px, var(--safe-b), var(--kb)) max(10px, var(--safe-l));
+}
+html:not(.mobile-v2-off) .m-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 100%;
+  max-width: 672px;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+html:not(.mobile-v2-off) .m-head {
+  flex: 0 0 auto;
+}
+html:not(.mobile-v2-off) .m-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+}
+html:not(.mobile-v2-off) .m-tap {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+html:not(.mobile-v2-off) .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* --- 橫向矮螢幕安全區保護 --- */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.mobile-v2-off) .m-overlay:not(.hidden) {
+    padding-top: max(6px, var(--safe-t));
+    padding-bottom: max(6px, var(--safe-b), var(--kb));
+  }
+  html:not(.mobile-v2-off) body.ui-mobile #mobile-top-hud,
+  html:not(.mobile-v2-off) body.ui-mobile #mobile-bottom-nav {
+    padding-left: max(8px, var(--safe-l));
+    padding-right: max(8px, var(--safe-r));
+  }
+}
+
+/* --- iOS 防自動放大（未指定大字級的表單欄位至少 16px，避免縮小 text-lg/xl 以上欄位）與防雙擊縮放 --- */
+html:not(.mobile-v2-off) body.ui-mobile :is(input, select, textarea):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl) {
+  font-size: 16px;
+}
+html:not(.mobile-v2-off) body.ui-mobile :is(button, [role="button"], .tappable) {
+  touch-action: manipulation;
+}
+
+/* --- 無障礙：系統開啟「減少動態效果」時降載過場與重複動畫 --- */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.mobile-v2-off) body.ui-mobile *,
+  html:not(.mobile-v2-off) body.ui-mobile *::before,
+  html:not(.mobile-v2-off) body.ui-mobile *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

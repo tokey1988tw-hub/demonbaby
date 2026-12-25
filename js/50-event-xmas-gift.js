@@ -330,28 +330,75 @@
       .replace(/>/g, '&gt;');
   }
 
+  let _bannerRaf = 0;
+  let _storyTarget = null;
+  const _storyRO = (typeof ResizeObserver === 'function')
+    ? new ResizeObserver(function () { _scheduleRenderBanner(); })
+    : null;
+
+  function _watchStoryBar() {
+    if (!_storyRO) return;
+    const el = document.getElementById('story-tracker-bar');
+    if (el === _storyTarget) return;
+    _storyRO.disconnect();
+    _storyTarget = el;
+    if (el) _storyRO.observe(el);
+  }
+
+  function _scheduleRenderBanner() {
+    if (_bannerRaf) return;
+    const raf = (typeof requestAnimationFrame === 'function')
+      ? requestAnimationFrame
+      : function (fn) { return setTimeout(fn, 16); };
+    _bannerRaf = raf(function () {
+      _bannerRaf = 0;
+      renderBanner();
+    });
+  }
+
+  function _isElVisible(el) {
+    if (!el || typeof el.getClientRects !== 'function') return false;
+    if (el.getClientRects().length === 0) return false;
+    const cs = global.getComputedStyle ? global.getComputedStyle(el) : null;
+    return !cs || (cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0);
+  }
+
   function _computeBannerTopPx() {
     let topPx = 6;
     try {
       const isMob = !!(document.body && document.body.classList.contains('ui-mobile'));
       if (isMob) {
         const topHud = document.getElementById('mobile-top-hud') || document.getElementById('mobile-vitals');
-        if (topHud) {
+        if (_isElVisible(topHud)) {
           const r = topHud.getBoundingClientRect();
           if (r.height > 0 && r.bottom > 0) {
             topPx = Math.max(topPx, Math.ceil(r.bottom) + 8);
           }
         }
+        // 避開手機版子分頁列（#mobile-battle-subbar / #mobile-sub-bar）
+        ['mobile-battle-subbar', 'mobile-sub-bar'].forEach(function (id) {
+          const bar = document.getElementById(id);
+          if (_isElVisible(bar)) {
+            const sr = bar.getBoundingClientRect();
+            if (sr.height > 0 && sr.bottom > 0 && sr.top < 260) {
+              topPx = Math.max(topPx, Math.ceil(sr.bottom) + 8);
+            }
+          }
+        });
+      }
+      // 雙端（手機與純電腦版）皆避開主線劇情追蹤條（#story-tracker-bar），避免壓到章節標題與「晉見特羅斯／典籍」按鈕
+      const storyBar = document.getElementById('story-tracker-bar');
+      if (_isElVisible(storyBar)) {
+        const sr = storyBar.getBoundingClientRect();
+        if (sr.height > 0 && sr.bottom > 0 && sr.top < 260) {
+          topPx = Math.max(topPx, Math.ceil(sr.bottom) + 8);
+        }
       }
       const panBanner = document.getElementById('pandora-banner');
-      if (panBanner) {
-        const cs = global.getComputedStyle ? global.getComputedStyle(panBanner) : null;
-        const visible = cs ? (cs.display !== 'none' && cs.visibility !== 'hidden') : (panBanner.style.display !== 'none');
-        if (visible) {
-          const pr = panBanner.getBoundingClientRect();
-          if (pr.height > 0 && pr.bottom > 0) {
-            topPx = Math.max(topPx, Math.ceil(pr.bottom) + 8);
-          }
+      if (_isElVisible(panBanner)) {
+        const pr = panBanner.getBoundingClientRect();
+        if (pr.height > 0 && pr.bottom > 0) {
+          topPx = Math.max(topPx, Math.ceil(pr.bottom) + 8);
         }
       }
     } catch (e) {}
@@ -360,6 +407,7 @@
 
   function renderBanner() {
     try {
+      _watchStoryBar();
       const el = document.getElementById('xmas-gift-banner');
       if (!shouldShowOffer() || !isInGame()) {
         if (el) el.remove();
@@ -608,17 +656,23 @@
       }
     });
 
-    // 監聽 #game-screen 顯示切換（進遊戲顯示、回選角隱藏）
+    // 監聽 #game-screen 與 body 手機導覽狀態切換（進遊戲／切頁／展開劇情列即時重算高度，以 rAF 合併避免重複重繪）
     const bindObserver = function () {
       const gs = document.getElementById('game-screen');
       if (gs && typeof MutationObserver === 'function') {
         const obs = new MutationObserver(function () {
-          renderBanner();
-          setTimeout(renderBanner, 250);
+          _scheduleRenderBanner();
+          setTimeout(_scheduleRenderBanner, 250);
         });
         obs.observe(gs, { attributes: true, attributeFilter: ['class'] });
       }
-      renderBanner();
+      if (document.body && typeof MutationObserver === 'function') {
+        const bObs = new MutationObserver(function () {
+          _scheduleRenderBanner();
+        });
+        bObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-mob-nav'] });
+      }
+      _scheduleRenderBanner();
     };
 
     if (document.readyState === 'loading') {

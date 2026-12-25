@@ -236,6 +236,10 @@ function loadWarehouse(){
     }
 }
 function saveWarehouse(w){
+    if (typeof ownsSlot === 'function' && typeof currentSlot !== 'undefined' && currentSlot && !ownsSlot(currentSlot)) {
+        if (typeof _handleSlotStolen === 'function') _handleSlotStolen();
+        return false;
+    }
     let key = whKey();
     // 潘朵拉失敗回滾使用獨立深複本，並在回寫前重讀倉庫；此時沿用剛讀出的快照。
     let snapshot = (w && _whSnapshots.get(w)) || _whLastSnapshot;

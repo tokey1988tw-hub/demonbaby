@@ -9,6 +9,204 @@
   const MODE_KEY = 'lineage_idle_ui_mode_v1';       // 'auto' | 'mobile' | 'desktop'
   const POWERSAVE_KEY = 'lineage_idle_mob_ps_v1';   // '1' | '0'
   const BAGVIEW_KEY = 'lineage_idle_mob_baglist_v1'; // '1' (清單) | '0' (格線)
+  const MOBILE_V2_KEY = 'myth_mobile_v2';            // '0' = 緊急退回舊版手機 CSS 基座
+
+  // 🛡️ Phase 2+3 執行期緊急回退開關與共用行動端核心工具（網址加 ?mobile_v2=0 可即時停用，?mobile_v2=1 恢復）
+  (function initMobileV2Core() {
+    let qsVal = null;
+    let storedVal = null;
+    try { qsVal = new URLSearchParams(location.search || '').get('mobile_v2'); } catch (e) {}
+    try { storedVal = localStorage.getItem(MOBILE_V2_KEY); } catch (e) {}
+    if (qsVal === '0' || qsVal === '1') {
+      storedVal = qsVal; // 即使 localStorage 配額已滿（QuotaExceededError），當次仍優先以網址參數生效
+      try { localStorage.setItem(MOBILE_V2_KEY, qsVal); } catch (e) {}
+    }
+    try {
+      document.documentElement.classList.toggle('mobile-v2-off', storedVal === '0');
+    } catch (e) {}
+
+    const modalStack = [];
+    let modalObs = null;
+
+    function isEnabled() {
+      return typeof document !== 'undefined' && !document.documentElement.classList.contains('mobile-v2-off');
+    }
+
+    function isShown(el) {
+      if (!el || typeof el.getClientRects !== 'function') return false;
+      if (el.getClientRects().length === 0) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
+    }
+
+    function syncKeyboard() {
+      if (typeof document === 'undefined') return;
+      if (!isEnabled()) {
+        document.documentElement.style.setProperty('--kb', '0px');
+        return;
+      }
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const kb = vv.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--kb', kb + 'px');
+    }
+
+    function _refreshModalObserver() {
+      if (typeof MutationObserver !== 'function') return;
+      if (modalObs) { modalObs.disconnect(); modalObs = null; }
+      if (modalStack.length === 0) return;
+      // 同時監看 class 與 style（syncModals 僅於 zIndex 實質變更時寫入，避免自我觸發循環）
+      modalObs = new MutationObserver(() => { syncModals(); });
+      modalStack.forEach((el) => {
+        if (el && el.isConnected) modalObs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+      });
+      if (document.body) modalObs.observe(document.body, { childList: true });
+    }
+
+    function syncModals() {
+      const enabled = isEnabled();
+      const supportsInert = typeof HTMLElement !== 'undefined' && ('inert' in HTMLElement.prototype);
+      let pruned = false;
+      for (let i = modalStack.length - 1; i >= 0; i--) {
+        const el = modalStack[i];
+        const hiddenByDisplay = !!(el && el.isConnected && getComputedStyle(el).display === 'none');
+        if (!el || !el.isConnected || el.classList.contains('hidden') || hiddenByDisplay) {
+          if (el && supportsInert) el.inert = false;
+          modalStack.splice(i, 1);
+          pruned = true;
+        }
+      }
+      modalStack.forEach((el, i) => {
+        const z = String(10250 + i * 10);
+        if (enabled && el.style.zIndex !== z) el.style.zIndex = z;
+        if (supportsInert) el.inert = enabled && (i !== modalStack.length - 1);
+      });
+      const stage = document.getElementById('app-stage');
+      if (stage && supportsInert) stage.inert = enabled && (modalStack.length > 0);
+      if (pruned || modalStack.length === 0) _refreshModalObserver();
+    }
+
+    function pushModal(el) {
+      if (!el) return;
+      if (isEnabled() && document.body && el.parentElement !== document.body) {
+        document.body.appendChild(el);
+      }
+      const idx = modalStack.indexOf(el);
+      if (idx >= 0) modalStack.splice(idx, 1);
+      modalStack.push(el);
+      syncModals();
+      _refreshModalObserver();
+    }
+
+    function popModal(el) {
+      if (!el) return;
+      const idx = modalStack.indexOf(el);
+      if (idx >= 0) modalStack.splice(idx, 1);
+      if (typeof HTMLElement !== 'undefined' && ('inert' in HTMLElement.prototype)) {
+        el.inert = false;
+      }
+      syncModals();
+      _refreshModalObserver();
+    }
+
+    function lockOverlayTouch(overlay, scrollSelector) {
+      if (!overlay || overlay.dataset.mTouchLocked === '1') return;
+      overlay.dataset.mTouchLocked = '1';
+      const sel = scrollSelector || '.m-scroll';
+      overlay.addEventListener('touchmove', function (e) {
+        if (!isEnabled() || !e.cancelable) return;
+        if (window.visualViewport && window.visualViewport.scale > 1.01) return; // 雙指放大後允許單指平移
+        if (e.touches && e.touches.length > 1) return; // 保留雙指縮放
+        const sc = e.target && typeof e.target.closest === 'function' ? e.target.closest(sel) : null;
+        if (!sc || sc.scrollHeight <= sc.clientHeight) e.preventDefault();
+      }, { passive: false });
+    }
+
+    function bindSearch(input, onSearch, opts) {
+      if (!input || typeof onSearch !== 'function') return function () {};
+      const cfg = opts || {};
+      const delay = typeof cfg.delay === 'number' ? cfg.delay : 200;
+      const maxChars = typeof cfg.maxChars === 'number' ? cfg.maxChars : 30;
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const evOpt = ac ? { signal: ac.signal } : undefined;
+      let composing = false;
+      let timer = 0;
+      let last = String(input.value || '').trim();
+
+      const run = () => {
+        clearTimeout(timer);
+        if (composing) return;
+        const q = String(input.value || '').trim();
+        if (q !== last) { last = q; onSearch(q); }
+      };
+      const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(run, delay);
+      };
+      const clamp = () => {
+        if (maxChars <= 0) return;
+        const chars = Array.from(String(input.value || ''));
+        if (chars.length > maxChars) input.value = chars.slice(0, maxChars).join('');
+      };
+
+      const onCompStart = () => { composing = true; clearTimeout(timer); };
+      const onCompEnd = () => { composing = false; clamp(); schedule(); };
+      const onInput = (e) => {
+        if (composing || (e && e.isComposing)) return;
+        clamp();
+        schedule();
+      };
+      const onKeyDown = (e) => {
+        if (!e || e.key !== 'Enter' || composing || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        run();
+      };
+
+      input.addEventListener('compositionstart', onCompStart, evOpt);
+      input.addEventListener('compositionend', onCompEnd, evOpt);
+      input.addEventListener('input', onInput, evOpt);
+      input.addEventListener('keydown', onKeyDown, evOpt);
+
+      return function unbind() {
+        clearTimeout(timer);
+        if (ac) ac.abort();
+        else {
+          input.removeEventListener('compositionstart', onCompStart);
+          input.removeEventListener('compositionend', onCompEnd);
+          input.removeEventListener('input', onInput);
+          input.removeEventListener('keydown', onKeyDown);
+        }
+      };
+    }
+
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncKeyboard);
+      window.visualViewport.addEventListener('scroll', syncKeyboard);
+      syncKeyboard();
+    }
+
+    window.MobileV2 = {
+      isEnabled,
+      isShown,
+      syncKeyboard,
+      pushModal,
+      popModal,
+      lockOverlayTouch,
+      bindSearch
+    };
+
+    window.setMobileV2Enabled = function (enabled) {
+      const off = !enabled;
+      if (off && typeof window.closeLineageRSkillBox === 'function') {
+        try { window.closeLineageRSkillBox(); } catch (e) {}
+      }
+      try { localStorage.setItem(MOBILE_V2_KEY, off ? '0' : '1'); } catch (e) {}
+      document.documentElement.classList.toggle('mobile-v2-off', off);
+      syncKeyboard();
+      syncModals();
+      return !off;
+    };
+  })();
 
   const _mState = {
     overrideMode: null,    // 使用者手動點擊切換時優先於網址 ?ui= 參數
@@ -686,6 +884,7 @@
     _mobCloseFloatingOverlays(nav === 'battle');
     _mState.nav = nav;
     _applyMobileNavState();
+    try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
   }
 
   function mobSetBattleSub(sub) {
@@ -1867,6 +2066,23 @@
       };
       window.renderMobs._mobWrapped = true;
     }
+    ['startGame', 'loadGame'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._mobWrapped) {
+        const orig = window[fnName];
+        window[fnName] = function () {
+          const res = orig.apply(this, arguments);
+          try {
+            mobApplyUiMode();
+            if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') {
+              window.XmasGiftEvent.renderBanner();
+              setTimeout(() => { try { window.XmasGiftEvent.renderBanner(); } catch (e) {} }, 250);
+            }
+          } catch (e) {}
+          return res;
+        };
+        window[fnName]._mobWrapped = true;
+      }
+    });
   }
 
   // 匯出全域 API

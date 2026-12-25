@@ -121,10 +121,22 @@
     btnNow.textContent = '立即更新';
     btnNow.style.cssText = 'min-height:36px;padding:0 10px;border-radius:6px;border:1px solid #34d399;background:#065f46;color:#ecfdf5;font-weight:700;font-size:12px;cursor:pointer;';
     btnNow.onclick = function () {
-      // 🔒 僅在角色已載入時才存檔；若存檔失敗則中止更新，避免遺失進度
-      if (typeof player !== 'undefined' && player && player.cls && typeof saveGame === 'function') {
+      // 🔒 若在交易／分解中先阻止重載；有 PwaManager.applyPendingUpdate 優先走輕量安全存檔切換
+      if (typeof _itemTransaction !== 'undefined' && _itemTransaction) {
+        alert('目前正在進行交易或分解結算，請稍候完成後再套用更新。');
+        return;
+      }
+      if (window.PwaManager && typeof window.PwaManager.isUpdateReady === 'function' && window.PwaManager.isUpdateReady() && typeof window.PwaManager.applyPendingUpdate === 'function') {
+        try { window.PwaManager.applyPendingUpdate(true); return; } catch (e) {}
+      }
+      // 僅在角色已載入且存活時才存檔（死亡期間 saveGame 刻意略過寫入，不視為失敗）；若存檔失敗則中止更新，避免遺失進度
+      if (typeof player !== 'undefined' && player && player.cls && !player.dead && typeof saveGame === 'function') {
         try {
-          saveGame();
+          var sr = saveGame();
+          if (sr === false) {
+            alert('更新前自動存檔失敗，已取消立即更新。請先手動存檔或匯出備份後再重整。');
+            return;
+          }
         } catch (e) {
           alert('更新前自動存檔失敗，已取消立即更新。請先手動存檔或匯出備份後再重整。');
           return;
