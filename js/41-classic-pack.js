@@ -600,7 +600,7 @@ function cpBossSpawnChance(mapKey) {
       setDropsById(id, [
         ['mat_sandworm_orb', 14],
         ['item_sandworm_bag', 3.5],
-        ['item_sandworm_scroll', 1.8],
+        ['item_sandworm_scroll', 3.0],
         ['panacea_white', 2.0],
         ['scroll_weapon_b', 1.5],
         ['scroll_armor_b', 1.5]
@@ -748,10 +748,14 @@ function cpBossSpawnChance(mapKey) {
       ['wpn_mythic_theia', 0.02]
     ]);
 
-    // ⭐ 關鍵規則：將【沙蟲棲息地傳送卷軸】注入風木地區頭目；將【傑羅斯巢穴傳送卷軸】注入龍之谷地區頭目！
-    injectDrop('巨蟻女皇', 'item_sandworm_scroll', 45);
-    injectDrop('巴列斯',   'item_sandworm_scroll', 35);
+    // ⭐ 關鍵規則：將【沙蟲棲息地傳送卷軸】注入風木地區頭目與沙漠怪物；將【傑羅斯巢穴傳送卷軸】注入龍之谷地區頭目！
+    injectDrop('巨蟻女皇', 'item_sandworm_scroll', 30);
+    injectDrop('巴列斯',   'item_sandworm_scroll', 28);
     injectDrop('食人妖精王', 'item_sandworm_scroll', 12);
+    injectDrop('巨大兵蟻', 'item_sandworm_scroll', 3);
+    injectDrop('巨蟻',     'item_sandworm_scroll', 2.5);
+    injectDrop('毒蠍',     'item_sandworm_scroll', 3);
+    injectDrop('邪惡蜥蜴', 'item_sandworm_scroll', 3);
 
     injectDrop('飛龍',             'item_zeros_scroll', 18);
     injectDrop('黑長者',           'item_zeros_scroll', 28);
