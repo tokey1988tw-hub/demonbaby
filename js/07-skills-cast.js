@@ -462,7 +462,7 @@ function castSkillInner(skId) {
         let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
         let dice = wpn ? (_t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
         let base = getPhysicalDmg(dice, _t, wpn, null, true, false, false, true);    // forceHeavy＋forceCrit：必中必重必爆（🛡️ v2.6.69 審計#6：爆擊改由 getPhysicalDmg 內部套用一次；原外層再乘(1+爆傷%)＝自然爆擊時重複乘算變 ×4）
-        let raw = (base.dmg || 1) + mobHardSkin(_t);                     // 無視硬皮：加回硬皮扣減量
+        let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(_t), 1.0) : mobHardSkin(_t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
         let dmg = Math.max(1, Math.floor(raw * mult));   // MP 佔比倍率（必定爆擊已含於 base.dmg）
         if (_t.race === '血盟') dmg *= 2;                                 // 對血盟敵人 x2
         if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(_t, dmg, player, true, getWpnEle(player.eq.wpn, wpn));

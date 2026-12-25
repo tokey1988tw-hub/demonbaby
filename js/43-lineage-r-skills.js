@@ -3689,7 +3689,7 @@ function lrTryConquerorDodgeCounter(mob, idx) {
 }
 
 // 8c) ⚔️🗡️ 近戰普攻命中觸發鉤子：劍士《肆虐：爆發》、黑妖《影之侵襲》、黑妖神話《暗影之足：追擊者》滿血首擊追斬
-function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp) {
+function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp, hitRes) {
   if (typeof player === 'undefined' || !player || player.dead || !target || target.curHp <= 0 || target._dead || !(baseDmg > 0)) return;
   if (lrHasSkill(player, 'sk_fencer_rage_burst') && player.buffs && (player.buffs.sk_fencer_rage || 0) > 0 && Math.random() < 0.18) {
     let waveDmg = Math.max(1, Math.floor(baseDmg * 1.35));
@@ -3703,7 +3703,10 @@ function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp) {
     }
   }
   if (target.curHp > 0 && lrHasSkill(player, 'sk_dark_shadow_assault') && Math.random() < 0.22) {
-    let hsBypass = Math.floor((typeof mobHardSkin === 'function' ? mobHardSkin(target) : 0) * 0.20);
+    let _saHsFull = (typeof mobHardSkin === 'function' ? mobHardSkin(target) : 0);
+    let hsBypass = (hitRes && typeof consumeHardSkinRefund === 'function')
+      ? consumeHardSkinRefund(hitRes, _saHsFull, 0.20, true)
+      : Math.floor(_saHsFull * 0.20);
     let saDmg = Math.max(1, Math.floor((baseDmg + hsBypass) * 1.35));
     target.curHp -= saDmg;
     target.justHit = 'phys';
@@ -4884,7 +4887,8 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     let res = (typeof getPhysicalDmg === 'function')
       ? getPhysicalDmg(dice, t, wpn, arrowData, false, false, true, false)
       : { dmg: 50, hit: true, heavy: false, crit: false };
-    let hsPen = (typeof mobHardSkin === 'function') ? Math.floor(mobHardSkin(t) * 0.15) : 0;
+    let _elHsFull = (typeof mobHardSkin === 'function') ? mobHardSkin(t) : 0;
+    let hsPen = (typeof consumeHardSkinRefund === 'function') ? consumeHardSkinRefund(res, _elHsFull, 0.15) : Math.floor(_elHsFull * 0.15);
     let totalDmg = Math.max(3, Math.floor((res.dmg + hsPen) * 2.2 * (player._setSwordSaint5 ? 1.15 : 1)));
     if (typeof lrMobVulnerabilityMult === 'function') {
       totalDmg = Math.max(3, Math.floor(totalDmg * lrMobVulnerabilityMult(t, true, !!(wpn && wpn.ranged))));
@@ -5337,7 +5341,8 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
     let res = (typeof getPhysicalDmg === 'function')
       ? getPhysicalDmg(dice, t, wpn, null, false, false, true, false)
       : { dmg: 60 };
-    let hsPen = (typeof mobHardSkin === 'function') ? Math.floor(mobHardSkin(t) * 0.20) : 0;
+    let _wbHsFull = (typeof mobHardSkin === 'function') ? mobHardSkin(t) : 0;
+    let hsPen = (typeof consumeHardSkinRefund === 'function') ? consumeHardSkinRefund(res, _wbHsFull, 0.20) : Math.floor(_wbHsFull * 0.20);
     let totalDmg = Math.max(4, Math.floor((res.dmg + hsPen) * 1.90 * (player._setSwordSaint5 ? 1.15 : 1)));
     if (typeof lrMobVulnerabilityMult === 'function') totalDmg = Math.max(4, Math.floor(totalDmg * lrMobVulnerabilityMult(t, true, false)));
     totalDmg = Math.max(4, Math.floor(totalDmg * lrP10MobVulnMult(t, true) * lrP10OutDmgMult(player)));

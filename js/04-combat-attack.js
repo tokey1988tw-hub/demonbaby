@@ -737,7 +737,7 @@ function playerAttack() {
             let insight = Math.random() * 100 < insightRate;
             let slay = slayRate > 0 && (Math.random() * 100 < slayRate);
             if (insight || slay) {
-                if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.65);   // 發動看破／殺戮時穿透殘餘硬皮
+                if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.65);   // 發動看破／殺戮時只補回尚未穿透的殘餘硬皮（防雙重獲利）
             }
             if (insight && slay) {            // 兩者同時 → 屠殺 ×6
                 result.dmg *= 6;
@@ -754,7 +754,7 @@ function playerAttack() {
         if (player.cls === 'elf' && hasMastery('e_sword') && !result.ranged) {
             let _ir = Math.min(25, 15 + Math.floor(player.lv / 10));
             if (Math.random() * 100 < _ir) {
-                if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.65);
+                if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.65);
                 result.dmg *= 2;
                 killPrefix = '<span class="text-cyan-300 font-bold">【看破】你看穿敵人的破綻！</span> ';
             }
@@ -774,7 +774,7 @@ function playerAttack() {
         }
         // 🗡️ v5.6 天堂R 黑妖【暗殺者】：近戰普攻 20% 觸發雙擊猛斬（×1.5 並穿透 20% 硬皮）
         if (!result.ranged && typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_dark_assassin') && Math.random() < 0.20) {
-            if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.20);
+            if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.20);
             result.dmg = Math.max(1, Math.floor(result.dmg * 1.5));
         }
         if (player.buffs.sk_dragon_flameslash > 0 && !result.ranged) { result.dmg += 7; player.buffs.sk_dragon_flameslash = 0; player._flameSlashFire = true; }   // 🐉 燃燒擊砍：下一次近戰一般攻擊額外傷害+7並轉火屬性（一次性消耗）
@@ -782,7 +782,7 @@ function playerAttack() {
         if (player.cls === 'dragon' && !result.ranged && target.weakExpose > 0) result.dmg = Math.max(1, Math.floor(result.dmg * weakExposeDmgMult(target)));
         if (player.skills.includes('sk_warrior_berserk') && !result.ranged && Math.random() < 0.05) result.dmg *= 2;   // ⚔️ 狂暴：一般攻擊5%機率傷害x2
         if (player.buffs.sk_royal_bravewill > 0 && Math.random() < (player.mastery === 'k_royal_sword' ? 0.55 : 0.35)) {
-            if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.6);
+            if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.6);
             result.dmg = Math.max(1, Math.floor(result.dmg * 1.8));
         }   // 👑 勇猛意志（平衡補強）：35%(🏅劍術精通55%)機率傷害×1.8 並穿透 60% 硬皮
         if (wpn && wpn.hardSkinMult && _mainHardSkin > 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.hardSkinMult));   // 🦀 巨大鱷魚的狩獵牙：目標有硬皮值時一般攻擊傷害 ×1.5（貫穿故傷害未被硬皮扣減）
@@ -885,7 +885,7 @@ function playerAttack() {
                 let _pierceDmg = result.dmg;
                 if (wpn && wpn.pierceSubMult) _pierceDmg = Math.max(1, Math.floor(_dmgBeforeMainMult * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍：波及目標傷害 −10%
                 else if (_rsP && _rsP.subMult < 1) _pierceDmg = Math.max(1, Math.floor(_dmgBeforeMainMult * _rsP.subMult));
-                if (hasMastery('k_pierce') && _mainHardSkin > 0) _pierceDmg += _mainHardSkin;
+                if (hasMastery('k_pierce') && _mainHardSkin > 0) _pierceDmg += consumeHardSkinRefund(result, _mainHardSkin, 1.0, true);
                 if (wpn.bossLegendPower && wpn.bossLegendPower.key === 'bull_charge' && _pTargets.length > 0) _pierceDmg = Math.max(1, Math.floor(_pierceDmg * (1 + 0.25 * _pTargets.length)));   // ✦ 蠻牛衝陣：每波及 1 名敵人使穿透傷害 +25%
                 _pTargets.forEach(exIdx => {
                     let exT = mapState.mobs[exIdx];
@@ -954,7 +954,7 @@ function playerAttack() {
                 let _phRate = hasMastery('f_phantom') ? 0.42 : 0.22;
                 let _phMult = hasMastery('f_phantom') ? 0.90 : 0.65;
                 if (Math.random() < _phRate) {
-                    let _phDrBonus = hasMastery('f_phantom') ? Math.floor((target.dr || 0) * 0.35 + mobHardSkin(target) * 0.50) : 0;
+                    let _phDrBonus = hasMastery('f_phantom') ? Math.floor((target.dr || 0) * 0.35 + consumeHardSkinRefund(result, mobHardSkin(target), 0.50, true)) : 0;
                     let _phDmg = Math.max(1, Math.floor(result.dmg * _phMult) + _phDrBonus);
                     target.curHp -= _phDmg; target.justHit = 'magic'; mobWake(target);
                     if (typeof playSpellFx === 'function') { try { playSpellFx('幻影', target); } catch(e){} }
@@ -973,7 +973,7 @@ function playerAttack() {
                 logCombat(`<span class="font-bold text-orange-400">【焰刃】</span>熾焰劍鋒斬過 <span class="${getMobColor(target.lv)}">${target.n}</span>，追加 ${_fd0} 點火屬性傷害！`, 'player-special');
             }
             if (target.curHp > 0 && typeof lrOnPlayerMeleeHit === 'function') {
-                lrOnPlayerMeleeHit(target, result.dmg, _wasFullHp);   // ⚔️🗡️ v6.0 肆虐：爆發／影之侵襲／暗影之足：追擊者 近戰命中觸發
+                lrOnPlayerMeleeHit(target, result.dmg, _wasFullHp, result);   // ⚔️🗡️ v6.0 肆虐：爆發／影之侵襲／暗影之足：追擊者 近戰命中觸發
             }
             if (hasMastery('f_flame') && target.curHp > 0) {
                 let _fEn = capWpnEn((player.eq.wpn && player.eq.wpn.en) || 0);
@@ -1038,7 +1038,7 @@ function playerAttack() {
         // 🗡️ v4.30 劍士限定單手劍特性【劍氣連斬】：命中(非擦傷) 25%（秘法劍影 50%，並預留 bladeWaveRateBonus 供未來技能提升發動率）機率追加一道 75% 必中無視硬皮斬擊
         let _bladeWaveRate = Math.min(1, (((wpn && wpn.bossLegendPower && wpn.bossLegendPower.key === 'shadow_blade') ? 0.50 : 0.25) + ((player.d && Number(player.d.bladeWaveRateBonus)) || 0)));
         if (target.curHp > 0 && !result.graze && !result.ranged && !player.classicMode && player.cls === 'fencer' && wpn && getWeaponTags(player.eq.wpn.id).includes('單手劍') && Math.random() < _bladeWaveRate) {
-            let _swEcho = Math.max(1, Math.floor((result.dmg + Math.floor(_mainHardSkin * 0.5)) * 0.75));
+            let _swEcho = Math.max(1, Math.floor((result.dmg + consumeHardSkinRefund(result, _mainHardSkin, 0.5, true)) * 0.75));
             target.curHp -= _swEcho;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _swEcho, 'melee');
             if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, _swEcho);
@@ -1056,7 +1056,7 @@ function playerAttack() {
         }
         // 🐉 龍騎士鎖鏈劍／近戰【龍牙連擊】：命中(非擦傷) 30% 追加一次 85% 無視硬皮的龍力斬擊
         if (target.curHp > 0 && !result.graze && !result.ranged && player.cls === 'dragon' && Math.random() < 0.30) {
-            let _dkEcho = Math.max(1, Math.floor((result.dmg + Math.floor(_mainHardSkin * 0.5)) * 0.85));
+            let _dkEcho = Math.max(1, Math.floor((result.dmg + consumeHardSkinRefund(result, _mainHardSkin, 0.5, true)) * 0.85));
             target.curHp -= _dkEcho;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _dkEcho, 'melee');
             if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, _dkEcho);
@@ -2556,7 +2556,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
                 let _bDice = mob.s === 'L' ? _bw.dmgL : _bw.dmgS;
                 let _bRes = getPhysicalDmg(_bDice, mob, _bw, null, false, true);
                 if (_bRes.hit) {
-                    let _bDmg = Math.max(1, _bRes.dmg + Math.floor(mobHardSkin(mob) * 0.6));
+                    let _bDmg = Math.max(1, _bRes.dmg + consumeHardSkinRefund(_bRes, mobHardSkin(mob), 0.6));
                     mob.curHp -= _bDmg; mob.justHit = getWpnEle(player.eq.wpn, _bw); mobWake(mob);
                     logCombat(`<span class="font-bold text-amber-200">【盾擊反打】</span>格擋後趁隙反攻 <span class="${getMobColor(mob.lv)}">${mob.n}</span>，造成 ${_bDmg} 點傷害！`, 'player-special');
                     if (mob.curHp <= 0) { killMob(idx); _relicOnDamageHeal(); if (player.hp <= 0) killPlayer(); return; }
@@ -2568,7 +2568,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
                 for (let _xb = 0; _xb < 3 && mob.curHp > 0; _xb++) {
                     let _xRes = getPhysicalDmg(_xbDice, mob, _bw, _xbArr, false, true);
                     if (_xRes.hit) {
-                        let _xd = Math.max(1, Math.floor(_xRes.dmg * 0.75) + Math.floor(mobHardSkin(mob) * 0.5));
+                        let _xd = Math.max(1, Math.floor(_xRes.dmg * 0.75) + consumeHardSkinRefund(_xRes, mobHardSkin(mob), 0.5));
                         mob.curHp -= _xd; _xbTotal += _xd; _xbHits.push(_xd);
                     }
                 }

@@ -414,7 +414,7 @@ const RELIC_RUNEWORDS = [
   { id: 'rw_thunder_chain', name: '雷鳴連閃', icon: '⚡', hostTypes: ['wpn'], reqTags: ['combo', 'wind'], color: '#4ade80',
     desc: '每累積 3 次命中／連擊／連射，自動釋放連鎖閃電彈射至多 3 名敵人造成風屬性魔傷。' },
   { id: 'rw_blood_pierce', name: '血刃穿心', icon: '🩸', hostTypes: ['wpn'], reqTags: ['pierce', 'blood'], color: '#f43f5e',
-    desc: '破硬皮總和溢出（>100% 部分）轉額外無視防禦真傷（上限 +35%），且吸血效果 ×1.5。' },
+    desc: '攻擊硬皮敵人時，破硬皮總和溢出（>100% 部分）×0.4 轉額外無視防禦真傷（上限 +20%），且吸血效果 ×1.5。' },
   { id: 'rw_frost_storm', name: '極寒碎雷', icon: '❄️', hostTypes: ['wpn'], reqTags: ['ice', 'wind'], color: '#38bdf8',
     desc: '命中 18% 附加 4 秒寒霜緩速，且對緩速／冰凍／潮濕敵人全傷害 +25%。' },
   { id: 'rw_tri_element', name: '三元天災', icon: '☄️', hostTypes: ['wpn'], reqTags: ['magic', 'ice', 'wind'], color: '#c084fc',
@@ -1410,6 +1410,8 @@ function rsApplyAllSocketedStats(ent, d) {
   let activeStonesByHost = new Map();
   let subCapped = { exp: 0, gold: 0, drop: 0, movespd: 0, potion: 0, resist: 0 };
   let isMainOwner = !(ent && ent._allyName);
+  let _ascHardSkinPenSum = 0, _maxSpHardSkinPen = 0, _spHardSkinPens = [];
+  let _ascSpellIgnMrSum = 0, _maxSpSpellIgnMr = 0;
 
   function _addStatObj(obj, isRangedWpn) {
     if (!obj) return;
@@ -1536,8 +1538,8 @@ function rsApplyAllSocketedStats(ent, d) {
     let asc = rsComputeExclusiveAscension(item.host, item.stone, item.mult);
     if (asc) {
       _addStatObj(asc.stats, isRangedHost);
-      if (asc.hardSkinPenPct) { rc.rawHardSkinPenSum += asc.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, rc.hardSkinPenPct + asc.hardSkinPenPct); }
-      if (asc.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, rc.spellIgnoreMrPct + asc.spellIgnoreMrPct);
+      if (asc.hardSkinPenPct) _ascHardSkinPenSum += asc.hardSkinPenPct;
+      if (asc.spellIgnoreMrPct) _ascSpellIgnMrSum += asc.spellIgnoreMrPct;
       if (asc.finalDmgPct) rc.exclFinalDmgPct += asc.finalDmgPct;
       if (asc.dmgReducePct) rc.dmgReducePct = Math.min(35, rc.dmgReducePct + asc.dmgReducePct);
     }
@@ -1553,8 +1555,8 @@ function rsApplyAllSocketedStats(ent, d) {
       let pr = sc.procs;
       let mu = sc.mults;
 
-      if (sp.hardSkinPenPct) { rc.rawHardSkinPenSum += sp.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, Math.max(rc.hardSkinPenPct, sp.hardSkinPenPct)); }
-      if (sp.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, Math.max(rc.spellIgnoreMrPct, sp.spellIgnoreMrPct));
+      if (sp.hardSkinPenPct) { _spHardSkinPens.push(sp.hardSkinPenPct); _maxSpHardSkinPen = Math.max(_maxSpHardSkinPen, sp.hardSkinPenPct); }
+      if (sp.spellIgnoreMrPct) _maxSpSpellIgnMr = Math.max(_maxSpSpellIgnMr, sp.spellIgnoreMrPct);
       if (pr.qiguProc && !rc.qiguProc) rc.qiguProc = pr.qiguProc;
       if (sp.undeadImmune && !rc.undeadImmune) rc.undeadImmune = sp.undeadImmune;
       if (sp.dotCrit && 'dotCrit' in d) d.dotCrit = true;
@@ -1659,6 +1661,18 @@ function rsApplyAllSocketedStats(ent, d) {
       if (Object.keys(mu).length) rc.mults.push(mu);
       if (Object.keys(sp).length) rc.specials.push(sp);
     }
+  }
+
+  // 🛡️ v4.61.18 P0 修遺物石順序相依 Bug：先取所有一般遺物石 max，最後再疊加專屬昇華；重複破甲石溢出改「最高全額＋其餘×25%」
+  rc.hardSkinPenPct = Math.min(85, _maxSpHardSkinPen + _ascHardSkinPenSum);
+  rc.spellIgnoreMrPct = Math.min(75, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
+  if (_spHardSkinPens.length > 0) {
+    _spHardSkinPens.sort((a, b) => b - a);
+    let _restPen = 0;
+    for (let _i = 1; _i < _spHardSkinPens.length; _i++) _restPen += _spHardSkinPens[_i];
+    rc.rawHardSkinPenSum = _spHardSkinPens[0] + Math.round(_restPen * 0.25) + _ascHardSkinPenSum;
+  } else {
+    rc.rawHardSkinPenSum = _ascHardSkinPenSum;
   }
 
   // 🍀 v4.57 套用 T1／T2 啟靈詞綴之有上限項目（防全身疊滿數值失控）
@@ -5099,12 +5113,13 @@ function rsConsumeSwiftNext(ent) {
   return { extraHardSkinPen: 50, forceCrit: true };
 }
 
-function rsGetBloodPierceBonusMult(ent, rawIgnPct) {
+function rsGetBloodPierceBonusMult(ent, rawIgnPct, target) {
   if (!ent || !ent._rsCombat || !ent._rsCombat.runewords || !ent._rsCombat.runewords.rw_blood_pierce) return 1;
+  if (!target || !((target.hardSkinMax || 0) > 0 || (target.hardSkin || 0) > 0)) return 1;
   let totalRaw = (rawIgnPct || 0) + (ent._rsCombat.rawHardSkinPenSum || 0);
   let overflow = Math.max(0, totalRaw - 100);
   if (overflow <= 0) return 1;
-  return 1 + Math.min(35, overflow) / 100;
+  return 1 + Math.min(20, overflow * 0.4) / 100;
 }
 
 function rsGetActiveSkillBonus(ent, sk, targets) {

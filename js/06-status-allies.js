@@ -1082,8 +1082,10 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         let _hsIgnA = (wpn && wpn.ignHardSkin) ? 1 : ((_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.ignHardPct > 0) ? Math.min(1, _wgAPhys.ignHardPct / 100) : 0);
         if (isRanged && ally._setGale5) _hsIgnA = Math.min(1, _hsIgnA + 0.25);
         if (ally._setSwordSaint3) _hsIgnA = Math.min(1, _hsIgnA + 0.15);
-        let _hsSub = Math.floor(_hsT * (1 - _hsIgnA));   // 🗡️ 貫穿（暗黑十字弓）＋⚔️ v5.1 武器階級破甲
-        let dmg = Math.max(1, Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0) - _hsSub);   // 🔧 硬皮：額外物理減傷（貫穿時不扣）
+        let _preHsA = Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg || 0) - (t.dr || 0);
+        let _hsCalcA = Math.floor(_hsT * (1 - _hsIgnA));   // 🗡️ 貫穿（暗黑十字弓）＋⚔️ v5.1 武器階級破甲
+        let dmg = Math.max(1, _preHsA - _hsCalcA);   // 🔧 硬皮：額外物理減傷（貫穿時不扣）
+        let _hsSub = Math.max(0, Math.max(1, _preHsA) - dmg);   // 🛡️ v4.61.18 實際因硬皮減少的傷害（扣至最低 1 時不超額記帳）
         { let _unb = allyUnbonusBonus(ally, t); if (_unb) dmg += _unb; }   // 🔧 對不死/狼人加成 +1D20（與玩家一致；在看破/殺戮倍率前加入）
         if (t._trauma && t._trauma.until > state.ticks) dmg += (t._trauma.dmg || 5) * (t._trauma.s || 1);   // 🏺 v3.7.20 創傷（傭兵物理·鏡像玩家 getPhysicalDmg）：目標受物理傷害 +5×層數
         if (ally._giltasFuryUntil > state.ticks && ally.eq && ally.eq.wpn && ally.eq.wpn.id === 'wpn_giltas_sword') dmg += (typeof pvpEvilBonus === 'function' ? pvpEvilBonus(10) : 0);   // 🗡️ 吉爾塔斯之劍（傭兵）：擊殺後 10 秒內依主玩家邪惡值提高額外傷害（滿邪惡 +10）
@@ -1181,7 +1183,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         logCombat(`${kp}<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
         // 🔧 硬皮消磨：傭兵一般攻擊命中固定再磨 1（basic，與玩家同規則）；單手鈍器鈍擊另由 allyOnHitEffects 觸發
         if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, heavy, false, true, ally.classicMode);
-        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsT });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（hardSkin 供穿透精通無視判定）
+        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsSub });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（hardSkin 改傳實際扣除量 _hsSub，防貫穿武器雙重獲利）
         let _vampPctAlly = (wpn && wpn.vampPct || 0) + ((ally.eq && ally.eq.wpn && ally.eq.wpn.reforgeVampPct) || 0) + (typeof rsGetVampPct === 'function' ? rsGetVampPct(ally) : 0);   // 💰 v3.8.34 奇岩重鑄「嗜血獠牙」＋💎 v7.0 遺物石吸血
         if (_vampPctAlly > 0 && dmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(dmg * _vampPctAlly));   // 🐉 嗜血者鎖鏈劍（傭兵）·v2.6.9 修：回復戰鬥HP(curHp) 非快照 hp
         if (t.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(ally, t, dmg, isRanged);   // 💎 v7.0 遺物石傭兵命中觸發
@@ -2929,7 +2931,7 @@ function allyDarkCrit(ally, t) {
     ally.buffs = ally.buffs || {}; ally.statuses = ally.statuses || {}; ally.eq = ally.eq || {};   // 安全：getPhysicalDmg 會取用 player.buffs/statuses/eq
     let _sv = player; player = ally; let base;
     try { base = getPhysicalDmg(dice, t, wpn, null, true, false); } finally { player = _sv; }   // forceHeavy：必中必重，套用傭兵自身物理公式
-    let raw = (base.dmg || 1) + mobHardSkin(t);                                                  // 無視硬皮：加回硬皮扣減量
+    let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(t), 1.0) : mobHardSkin(t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
     let dmg = Math.max(1, Math.floor(raw * (1 + ((ally.d && ally.d.meleeCritDmg) || 0) / 100) * 10));   // 必定爆擊 ×10
     if (t.race === '血盟') dmg *= 2;                                                              // 對血盟敵人 x2
     // ⚔️ 屬性剋制已由 getPhysicalDmg(line 1389) 套用過、此處不再重複乘（與玩家會心一擊 js/07 一致）

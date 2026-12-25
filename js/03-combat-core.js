@@ -2611,14 +2611,18 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     if (isRanged && player._setGale5) _ignHardPct = Math.min(1, _ignHardPct + 0.25);         // 🔮 疾風 5/5：遠距離攻擊無視目標 25% 硬皮
     if (player._setSwordSaint3) _ignHardPct = Math.min(1, _ignHardPct + 0.15);               // ⚔️ 劍聖 3/5：物理攻擊無視目標 15% 硬皮
     if (player._comboShadowPierce && player._setShadow5) _ignHardPct = Math.min(1, _ignHardPct + 0.25);   // 🌑 暗影 5/5：雙擊無視目標 25% 硬皮
-    let inner = Math.floor(nearFar * critMult) + player.d.extraDmg - ((target.dr || 0) + Math.floor(mobHardSkin(target) * (1 - _ignHardPct)) + ((target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0));   // 堅固防護：怪物傷害減免；🔧 硬皮：額外物理減傷（貫穿時依比例扣減）
-    inner = Math.max(1, inner);
+    let _siegeDr = (target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0;
+    let _preHs = Math.floor(nearFar * critMult) + player.d.extraDmg - (target.dr || 0) - _siegeDr;
+    let _hsFull = mobHardSkin(target);
+    let _hsCalc = Math.floor(_hsFull * (1 - _ignHardPct));
+    let inner = Math.max(1, _preHs - _hsCalc);
+    let _hsDeducted = Math.max(0, Math.max(1, _preHs) - inner);   // 🛡️ v4.61.18 實際因硬皮減少的傷害（扣至最低 1 時不超額記帳）
     if (!isRanged && target && (target._judgementUntil || 0) > state.ticks) inner = Math.max(1, Math.floor(inner * 1.12));   // ⚔️ 劍士審判印記：目標承受近戰傷害 +12%
     if (typeof lrMobVulnerabilityMult === 'function') { let _lrV = lrMobVulnerabilityMult(target, true, isRanged) * ((typeof lrP9MobVulnMult === 'function') ? lrP9MobVulnMult(target, true) : 1) * ((typeof lrP10MobVulnMult === 'function') ? lrP10MobVulnMult(target, true) : 1); if (_lrV !== 1) inner = Math.max(1, Math.floor(inner * _lrV)); }   // ⚔️👑🏹 v5.4~v7.1 天堂R 易傷
     if (typeof lrP10OutDmgMult === 'function') { let _lrO = lrP10OutDmgMult(player); if (_lrO !== 1) inner = Math.max(1, Math.floor(inner * _lrO)); }   // ✨ v7.1 創造魔法武器／變形共鳴／立方化身輸出增益
     if (typeof rsGetTargetDmgMult === 'function') { let _rsM = rsGetTargetDmgMult(player, target); if (_rsM !== 1) inner = Math.max(1, Math.floor(inner * _rsM)); }   // 💎 v7.0 遺物石種族/屬性/專屬增傷
     if (typeof rsGetCorruptNonCritMult === 'function') { let _rsNc = rsGetCorruptNonCritMult(player, isCrit); if (_rsNc !== 1) inner = Math.max(1, Math.floor(inner * _rsNc)); }   // 🎲 v7.6 混沌腐化【孤注一擲】非爆擊 -12%
-    if (typeof rsGetBloodPierceBonusMult === 'function') { let _bpM = rsGetBloodPierceBonusMult(player, _rawIgnHardPct); if (_bpM > 1) inner = Math.max(1, Math.floor(inner * _bpM)); }   // 🩸 v7.5 符文之語【血刃穿心】溢出破硬皮轉真傷
+    if (typeof rsGetBloodPierceBonusMult === 'function') { let _bpM = rsGetBloodPierceBonusMult(player, _rawIgnHardPct, target); if (_bpM > 1) inner = Math.max(1, Math.floor(inner * _bpM)); }   // 🩸 v7.5 符文之語【血刃穿心】溢出破硬皮轉真傷（v4.61.18 僅對硬皮目標生效）
     if (target._trauma && target._trauma.until > state.ticks) inner += (target._trauma.dmg || 5) * (target._trauma.s || 1);   // 🏺 v3.7.20 創傷（戰士的漆黑之劍）：目標受到的所有物理傷害 +5×層數（玩家物理樞紐·傭兵側 allyStrikeRoll 另掛）
 
     // 固定傷害（屬性/特效，於最低1之後加上）
@@ -2651,7 +2655,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     if (player._giltasFuryUntil > state.ticks && _swingId === 'wpn_giltas_sword') fixed += (typeof pvpEvilBonus === 'function' ? pvpEvilBonus(10) : 0);
 
     let _outDmg = inner + fixed;
-    if (graze) _outDmg = Math.max(1, Math.floor(_outDmg * (((_cw && _cw.grazeDmgPct) || (typeof rsGetNum === 'function' && rsGetNum(player, 'grazeDmgPct', 0)) || 50) / 100)));   // 擦傷：最終傷害剩 50%；🏺 v3.7.20 迷宮惡魔的瞥視 grazeDmgPct:30 → 挫傷剩 30%
+    if (graze) { let _grMul = (((_cw && _cw.grazeDmgPct) || (typeof rsGetNum === 'function' && rsGetNum(player, 'grazeDmgPct', 0)) || 50) / 100); _outDmg = Math.max(1, Math.floor(_outDmg * _grMul)); _hsDeducted = Math.floor(_hsDeducted * _grMul); }   // 擦傷：最終傷害剩 50%；🏺 v3.7.20 迷宮惡魔的瞥視 grazeDmgPct:30 → 挫傷剩 30%
     _outDmg = Math.max(1, Math.floor(_outDmg * fragileMult(target)));   // 🔮 脆弱（白鳥5）：受所有來源傷害 +10%
     _outDmg = Math.max(1, Math.floor(_outDmg * wpnEnFinalMult(wpnInst || player.eq.wpn)));   // 🔧 武器強化最終傷害倍率；🛡️ v2.6.69 審計#14：有傳 wpnInst（如迅猛雙斧副手揮擊傳 offwpn）就用「該武器自身」的強化與分級，不再硬吃主手倍率
     if (_wgPhys && !_wgPhys.isMagic && _wgPhys.physDmgPct > 0) _outDmg = Math.max(1, Math.floor(_outDmg * (1 + _wgPhys.physDmgPct / 100)));   // ⚔️ v5.1 武器階級專屬傷害倍率（物理武器）
@@ -2682,12 +2686,24 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     }
     if (target && (target._shadowVulnUntil || 0) > state.ticks) _outDmg = Math.max(1, Math.floor(_outDmg * 1.20));   // ✦ 秘法劍影：暗影易傷 +20% 物理傷害
     if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, false); if (_bm !== 1) _outDmg = Math.max(1, Math.floor(_outDmg * _bm)); }   // ✦ 方案 A+C：王魂共鳴＆防具飾品最終增傷
-    if (player.statuses && player.statuses.broken > 0) _outDmg = Math.max(1, Math.floor(_outDmg * 0.8));   // 🐍 壞物術（特產易碎泥偶自傷）：期間玩家一般攻擊物理傷害 -20%
+    if (player.statuses && player.statuses.broken > 0) { _outDmg = Math.max(1, Math.floor(_outDmg * 0.8)); _hsDeducted = Math.floor(_hsDeducted * 0.8); }   // 🐍 壞物術（特產易碎泥偶自傷）：期間玩家一般攻擊物理傷害 -20%
     let _dualX2 = false;   // ⚔️ 雙刀內建特性：一般攻擊命中(非擦傷) 5% 機率最終傷害×2（🎮 經典模式停用）
     if (_natRoll && !graze && !player.classicMode && getWeaponTags(_swingId).includes('雙刀') && Math.random() < 0.05) { _dualX2 = true; _outDmg = Math.max(1, _outDmg * 2); }
     if (_natRoll && !graze && _cw && _cw.dblStrikeRate && Math.random() * 100 < _cw.dblStrikeRate) { _dualX2 = true; _outDmg = Math.max(1, _outDmg * 2); }   // 🏺 v3.7.20 艾爾摩古戰場巨劍：一般攻擊 3% 機率 2 倍傷害（沿用 dualx2 標記顯示「×2」·非一般限定=經典亦觸發）
     markBossPhysicalHit(target);
-    return { dmg: _outDmg, hit: true, heavy: heavy, crit: isCrit, graze: graze, crush: crush, dualx2: _dualX2, ranged: isRanged };
+    return { dmg: _outDmg, hit: true, heavy: heavy, crit: isCrit, graze: graze, crush: crush, dualx2: _dualX2, ranged: isRanged, hsDeducted: _hsDeducted };
+}
+
+// 🛡️ v4.61.18 P0 防硬皮雙重獲利：各招式事後「穿透 k% 硬皮」只補回主公式實際扣除且尚未補回的殘餘硬皮，絕不超過硬皮為 0 的傷害
+function consumeHardSkinRefund(res, fullHardSkin, pct, readOnly) {
+    if (!res || !(fullHardSkin > 0) || !(pct > 0)) return 0;
+    let deducted = (res.hsDeducted != null) ? res.hsDeducted : fullHardSkin;
+    if (deducted <= 0) return 0;
+    let remaining = Math.max(0, deducted - (res._hsRefunded || 0));
+    if (remaining <= 0) return 0;
+    let add = Math.min(remaining, Math.floor(fullHardSkin * pct));
+    if (!readOnly) res._hsRefunded = (res._hsRefunded || 0) + add;
+    return add;
 }
 
 // 👑 v4.21 BOSS 分階自動回血比例（每 5 秒一次；取消物理壓制差異，對所有職業與自動攻擊一致）
