@@ -2553,7 +2553,8 @@ button.classic-skill-cell { cursor:pointer; }
     background: #1e293b center / cover no-repeat;
 }
 #town-view > #town-npc-container.hidden,
-#town-view > #town-interaction-container.hidden { display: none !important; }
+#town-view > #town-interaction-container.hidden,
+#town-interaction-container.hidden { display: none !important; }
 
 /* ===== Mobile game layout (desktop rules remain unchanged) ===== */
 @media (max-width: 768px), (max-height: 520px) and (pointer: coarse) {

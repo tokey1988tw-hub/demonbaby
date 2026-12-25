@@ -444,7 +444,11 @@
             entryGold:ENTRY_GOLD
         };
         log('<span class="text-red-300 font-bold">肯特城戰開始。</span>五道防線已展開，於 30 分鐘內擊敗肯特城主即可佔領城池。');
+        if (typeof closeNpcInteraction === 'function') closeNpcInteraction();
         enterStage(STAGES[0].id, true);
+        if (typeof mobSetNav === 'function' && typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) {
+            try { mobSetNav('battle'); } catch (e) {}
+        }
     }
 
     function finish(result, reason) {

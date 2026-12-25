@@ -820,8 +820,12 @@ function startSiege(faction, city) {
     player.siege = { active:true, city:city, gateKilled:false, towerKilled:false, endTime: Date.now() + 30*60*1000, kills:0, result:null, cooldownUntil:0, accCdUntil:accCdUntil, npcDefenderClanId:_defender ? _defender.id : null };
     let _defenderMsg = _defender ? `守城方為 NPC 血盟【${typeof clanEsc === 'function' ? clanEsc(_defender.name) : _defender.name}】，敵軍重生速度加倍。` : '';
     logSys(`⚔ <span class="text-red-300 font-bold">攻城戰開始！</span>限時 30 分鐘。${_defenderMsg}攻破【${cfg.gate}】後進攻【${cfg.innerName}】，於時限內擊殺【${cfg.tower}】即可獲勝！`);
+    if (typeof closeNpcInteraction === 'function') closeNpcInteraction();
     setMapSelectors(cfg.outer);
     changeMap(true);
+    if (typeof mobSetNav === 'function' && typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) {
+        try { mobSetNav('battle'); } catch (e) {}
+    }
     updateUI();
 }
 function endSiege(result) {
@@ -1738,6 +1742,13 @@ function changeMap(force) {
     if (typeof giltasKeepOnLeave === 'function' && document.getElementById('map-select').value !== mapState.current) giltasKeepOnLeave();   // 🌑 v3.4.16 離開受詛咒聖地（回村/戰敗復活/切圖統一經此·helper 自帶地圖 gate）→ 吉爾塔斯 HP 保留判定＋提示
     let _prevMapKey = mapState.current;
     mapState.current = document.getElementById('map-select').value;
+    // 🛡️ 換圖／死亡回村／傳送時自動關閉可能仍開啟的 NPC／攻城浮動視窗（包含野外掛於 body 的情況），避免殘留全螢幕暗幕
+    {
+        let _tic = document.getElementById('town-interaction-container');
+        if (_tic && (!_tic.classList.contains('hidden') || _tic.parentElement === document.body)) {
+            if (typeof closeNpcInteraction === 'function') closeNpcInteraction();
+        }
+    }
     if (typeof aqwkOnMapChanged === 'function') aqwkOnMapChanged(_prevMapKey, mapState.current);   // 🐉 v4.3 龍之谷進退圖：重置／重抽連續擊殺飛龍 10～20 隻門檻
         if (!mapState.current.startsWith('town_')) {
             player.lastBattleMap = mapState.current;   // 🔧 記住最後所在的戰鬥地圖，供村莊「出發」按鈕一鍵返回
@@ -2477,8 +2488,14 @@ function interactNPC(npcId, townId) {
 function closeNpcInteraction() {
     // ⚠️ 勿在此關閉浮動倉庫視窗：本函式在城鎮內「切換 NPC 面板」時也會被呼叫，
     //    那樣會變成點任何一個 NPC 都把倉庫關掉。倉庫的關閉點在 changeMap 的「離開安全區」分支。
-    document.getElementById('town-interaction-container').classList.add('hidden');
-    document.getElementById('town-interaction-container').classList.remove('flex');
+    let tic = document.getElementById('town-interaction-container');
+    if (tic) {
+        tic.classList.add('hidden');
+        tic.classList.remove('flex');
+        // 🛡️ 若野外開啟時曾暫時掛至 body，關閉時立即還原回 #town-view 原始位置（末尾子節點）
+        let tv = document.getElementById('town-view');
+        if (tv && tic.parentElement !== tv) tv.appendChild(tic);
+    }
     { let _m = document.getElementById('town-npc-map'); if (_m) _m.classList.remove('hidden'); }   // 🏘️ v3.2.83 關閉功能視窗→重新顯示地圖
     // NPC 底列容器：v3.2.89 起恆為空（傲慢之塔/時空裂痕入口改地圖告示 NPC＋浮動視窗），維持收合即可
     { let _c = document.getElementById('town-npc-container'); if (_c) _c.classList.add('hidden'); }   // 🗑️ v3.5.87 原 children.length 判斷恆 0·簡化
@@ -3085,6 +3102,12 @@ function openTownFloatWindow(name, title, renderFn) {
     let c = document.getElementById('town-npc-container'); if (c) c.classList.add('hidden');
     let tic = document.getElementById('town-interaction-container');
     if (!tic) return;
+    // 🛡️ 修正野外點擊「血盟→攻城」無反應：僅於 #town-view 隱藏（野外）時暫時掛至 body，關閉／換圖時自動還原回 #town-view
+    let tv = document.getElementById('town-view');
+    if (tv && document.body) {
+        let host = tv.classList.contains('hidden') ? document.body : tv;
+        if (tic.parentElement !== host) host.appendChild(tic);
+    }
     tic.classList.remove('hidden'); tic.classList.add('flex');
     document.getElementById('interaction-npc-name').innerText = name || '';
     document.getElementById('interaction-npc-title').innerText = title ? ('[' + title + ']') : '';
