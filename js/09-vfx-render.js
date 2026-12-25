@@ -436,10 +436,16 @@ function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.
 window.isAfkDimmed = isAfkDimmed;
 window.isRenderSuppressed = isRenderSuppressed;
 function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed())) || (typeof state !== 'undefined' && state.ff)); }
-// ⚡ v4.59d 滿團特效節流與 DOM 併發上限（PC 220→80、手機 70→60；非投射物大法同目標跨隊員合併防疊播＋短冷卻）
+// ⚡ v4.59d / v4.61.09 滿團特效節流與 DOM 併發上限（PC 80、一般手機 60、iOS 30 防 WebKit Jetsam OOM）
 const _spellFxCooldownAt = Object.create(null);
 let _spellFxCooldownSize = 0;
-function _getVfxDomCap() { return _isMobPerfMode() ? 60 : 80; }
+function _isIosDevice() {
+    if (typeof navigator === 'undefined') return false;
+    let ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+}
+function _getVfxDomCap() { return _isIosDevice() ? 30 : (_isMobPerfMode() ? 60 : 80); }
 function _vfxMarkCooldown(key) {
     if (!key) return;
     let now = Date.now();
@@ -474,7 +480,7 @@ function playSpellFx(skn, mob, caster) {
         let box = slot.querySelector('.mob-img-inner') || slot.querySelector('.mob-img-wrap') || slot;
         let r = box.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return;
         let layer = _vfxLayer();
-        let _fxCap = _getVfxDomCap() + (_isAllyCaster ? 0 : 12);   // ⚡ 主玩家保留額外 12 層緩衝，避免滿團隊友特效擠掉玩家招式
+        let _fxCap = _getVfxDomCap() + (_isAllyCaster ? 0 : (_isIosDevice() ? 6 : 12));   // ⚡ 主玩家保留額外緩衝（iOS 收斂至 +6 防 OOM），避免滿團隊友特效擠掉玩家招式
         if (layer.childElementCount > _fxCap) return;   // 洗版保護（避免滿團多層 DOM 合成拖慢 CPU/GPU）
         let nodes = [], timer = null, frame = null;
         cleanup = _vfxTrackCleanup(() => {
@@ -2732,6 +2738,11 @@ function _enqueueFrameImg(url, priority, onLoad, onError) {
 //    載入後將所需單格切回標準 Image（blob: PNG，每幀 2~4KB，DOM/CSS/blend-mode 100% 零改動）；
 //    未命中或載入失敗時自動無縫退回原逐幀 PNG。回滾開關：window.__atlasOff = true。
 const _ATLAS_SHEET_LRU_MAX = 48;
+function _getAtlasSheetLruMax() {
+    if (_isIosDevice()) return 8;          // 🍎 iOS Safari Jetsam 記憶體上限嚴格：8 張 2048×2048 ≈ 128 MiB
+    if (typeof _isMobPerfMode === 'function' && _isMobPerfMode()) return 16;   // Android 手機：16 張 ≈ 256 MiB
+    return _ATLAS_SHEET_LRU_MAX;           // PC 桌機維持 48 張
+}
 const _atlasSheetCache = new Map();     // atlasUrl -> Image
 const _atlasSheetInflight = new Map();  // atlasUrl -> [{ onLoad, onError }]
 const _atlasStats = {
@@ -2789,9 +2800,16 @@ function _loadAtlasSheet(atlasUrl, prio, onLoad, onError) {
         prio,
         (im) => {
             _atlasSheetInflight.delete(atlasUrl);
-            if (_atlasSheetCache.size >= _ATLAS_SHEET_LRU_MAX) {
+            let _lruMax = _getAtlasSheetLruMax();
+            while (_atlasSheetCache.size >= _lruMax) {
                 let oldest = _atlasSheetCache.keys().next().value;
-                if (oldest !== undefined) _atlasSheetCache.delete(oldest);
+                if (oldest === undefined) break;
+                let oldImg = _atlasSheetCache.get(oldest);
+                _atlasSheetCache.delete(oldest);
+                // 🍎 立即解除引用並清空 src，加速 iOS WebKit 回收解碼後的 16 MiB 點陣圖記憶體
+                if (oldImg && oldImg !== im) {
+                    try { oldImg.onload = null; oldImg.onerror = null; oldImg.src = ''; } catch (e) {}
+                }
             }
             _atlasSheetCache.set(atlasUrl, im);
             for (let i = 0; i < waiters.length; i++) {

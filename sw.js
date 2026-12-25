@@ -8,7 +8,7 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.61.08';
+const SW_VERSION = 'v4.61.09';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
@@ -27,6 +27,8 @@ const CORE_SHELL_URLS = [
   './index.html',
   './manifest.json',
   './pwa-manager.js',
+  './safe-repair.html',
+  './js/boot-loader.js',
   './wiki/index.html',
   './wiki/wiki.css',
   './wiki/wiki-boot.js',
@@ -271,6 +273,11 @@ self.addEventListener('fetch', (event) => {
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/sw.js') || url.pathname === '/sw.js') return;
+  if (url.pathname.endsWith('/version.json')) return;   // 🔎 版本檔永不進 SW 快取，永遠直連取得最新資訊
+  if (url.pathname.endsWith('/safe-repair.html')) {
+    event.respondWith(handleNetworkFirst(req, url.pathname));
+    return;
+  }
 
   if (isAssetPath(url.pathname)) {
     event.respondWith(handleAssetCacheFirst(req, event));

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>放置天堂：神話開端 — 安全修復中心</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #172033 0%, #070b14 70%);
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 14px;
+      padding: 24px 22px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      color: #fcd34d;
+    }
+    p {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #cbd5e1;
+    }
+    .safe-note {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      min-height: 44px;
+      margin-bottom: 10px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #f8fafc;
+      text-align: center;
+      text-decoration: none;
+    }
+    .btn-primary { background: #1d4ed8; border-color: #60a5fa; }
+    .btn-primary:hover { background: #2563eb; }
+    .btn-warn { background: #92400e; border-color: #f59e0b; }
+    .btn-warn:hover { background: #b45309; }
+    .btn-back { background: #334155; border-color: #64748b; }
+    .btn-back:hover { background: #475569; }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    #log {
+      margin-top: 14px;
+      padding: 10px 12px;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #94a3b8;
+      white-space: pre-wrap;
+      min-height: 48px;
+    }
+    #reason-box {
+      display: none;
+      margin-bottom: 14px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: #fecaca;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>🛠️ 安全修復中心</h1>
+    <p>若遊戲卡在載入畫面、出現舊版與新版混雜，或 Service Worker 無法更新，可在這裡安全清除程式快取。</p>
+    <div id="reason-box"></div>
+    <div class="safe-note">✅ 這裡的操作<strong>絕不會刪除</strong>你的角色存檔（localStorage 與 IndexedDB 皆完全保留）。</div>
+
+    <button id="btn-fix-code" class="btn btn-primary" type="button">🔄 解除 Service Worker 並清除程式快取</button>
+    <button id="btn-fix-assets" class="btn btn-warn" type="button">🖼️ 僅清除圖片快取（解決破圖／空間不足）</button>
+    <a class="btn btn-back" href="./index.html">⚔️ 返回遊戲</a>
+
+    <div id="log">待命中。若確定存檔異常，返回遊戲後可使用右下角復原工具或匯出／匯入備份。</div>
+  </main>
+
+  <script>
+    (function () {
+      var logEl = document.getElementById('log');
+      var reasonEl = document.getElementById('reason-box');
+      var btnCode = document.getElementById('btn-fix-code');
+      var btnAssets = document.getElementById('btn-fix-assets');
+
+      try {
+        var qs = new URLSearchParams(location.search);
+        var reason = qs.get('reason');
+        if (reason) {
+          reasonEl.textContent = '觸發原因：' + reason;
+          reasonEl.style.display = 'block';
+        }
+      } catch (e) {}
+
+      function addLog(msg) {
+        logEl.textContent = (logEl.textContent === '待命中。若確定存檔異常，返回遊戲後可使用右下角復原工具或匯出／匯入備份。' ? '' : logEl.textContent + '\n') + msg;
+      }
+
+      btnCode.addEventListener('click', async function () {
+        btnCode.disabled = true;
+        btnAssets.disabled = true;
+        try {
+          addLog('• 正在確認網路連線與伺服器狀態…');
+          var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+          var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 3500);
+          var onlineOk = false;
+          try {
+            var probe = await fetch('./version.json?t=' + Date.now(), {
+              cache: 'no-store',
+              signal: ctrl ? ctrl.signal : undefined
+            });
+            if (probe && probe.ok) {
+              var info = await probe.json();
+              onlineOk = !!(info && info.version);
+            }
+          } catch (pe) {
+            onlineOk = false;
+          } finally {
+            clearTimeout(t);
+          }
+          if (!onlineOk) {
+            addLog('⚠️ 目前無法連線到遊戲伺服器。為避免清除後離線打不開，已取消清除；請恢復網路後再試（存檔完全保留）。');
+            btnCode.disabled = false;
+            btnAssets.disabled = false;
+            return;
+          }
+
+          var expectedScope = new URL('./', location.href).href;
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            var unregCnt = 0;
+            for (var i = 0; i < regs.length; i++) {
+              if (regs[i] && regs[i].scope === expectedScope) {
+                await regs[i].unregister();
+                unregCnt++;
+              }
+            }
+            addLog('• 已解除 ' + unregCnt + ' 個本遊戲 Service Worker 註冊（不影響同網域其他頁面）。');
+          } else {
+            addLog('• 此瀏覽器不支援 Service Worker。');
+          }
+
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            var removed = 0;
+            for (var j = 0; j < keys.length; j++) {
+              if (keys[j].indexOf('myth-lineage-shell-') === 0 || keys[j].indexOf('myth-lineage-code-') === 0) {
+                await caches.delete(keys[j]);
+                removed++;
+              }
+            }
+            addLog('• 已清除 ' + removed + ' 個程式／殼層快取（保留角色存檔與圖片快取）。');
+          }
+          addLog('✅ 修復完成！正在重新進入遊戲...');
+          setTimeout(function () { location.replace('./index.html?repaired=' + Date.now()); }, 1100);
+        } catch (err) {
+          addLog('❌ 修復過程發生錯誤：' + (err && err.message ? err.message : String(err)));
+          btnCode.disabled = false;
+          btnAssets.disabled = false;
+        }
+      });
+
+      btnAssets.addEventListener('click', async function () {
+        btnCode.disabled = true;
+        btnAssets.disabled = true;
+        try {
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            var removed = 0;
+            for (var i = 0; i < keys.length; i++) {
+              if (keys[i].indexOf('myth-lineage-assets-') === 0) {
+                await caches.delete(keys[i]);
+                removed++;
+              }
+            }
+            addLog('• 已清除 ' + removed + ' 個圖片快取（角色存檔未受影響）。');
+          } else {
+            addLog('• 此瀏覽器不支援 Cache Storage。');
+          }
+          addLog('✅ 完成！返回遊戲後圖片將自動按需重新快取。');
+        } catch (err) {
+          addLog('❌ 清除圖片快取失敗：' + (err && err.message ? err.message : String(err)));
+        } finally {
+          btnCode.disabled = false;
+          btnAssets.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
