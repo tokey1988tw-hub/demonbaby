@@ -667,13 +667,27 @@
         });
     }
 
+    function _isLegendOrAbove(d) {
+        if (!d) return false;
+        if (d.mythic || d.legend || d.relic) return true;
+        if (d.type === 'wpn' && typeof getWeaponGrade === 'function') {
+            let wg = getWeaponGrade(d);
+            if (wg === 'legend' || wg === 'mythic') return true;
+        }
+        if (d.type === 'skillbk' && typeof getSkillBookGrade === 'function') {
+            let sg = getSkillBookGrade(d);
+            if (sg === '傳說' || sg === '神話' || sg === '唯一') return true;
+        }
+        return false;
+    }
+
     function _wandererItemPool(currency) {
         if (typeof DB === 'undefined' || !DB.items) return [];
         let maxWeight = currency === 'gold' ? 80 : 10;
         return Object.keys(DB.items).filter(id => {
             let d = DB.items[id];
             let w = Math.floor(Number(d && d.gachaWeight) || 0);
-            return !!(d && d.n && !d.relic && w >= 1 && w <= maxWeight);
+            return !!(d && d.n && !_isLegendOrAbove(d) && w >= 1 && w <= maxWeight);
         });
     }
 
@@ -934,7 +948,7 @@
         let beforeSig = _activeSignature(before.wanderers);
         let result = _withStateLock(st => {
             let changed = false;
-            let active = st.wanderers.filter(w => w && Number(w.expiresAt) > now);
+            let active = st.wanderers.filter(w => w && Number(w.expiresAt) > now && !_isLegendOrAbove(DB.items[w.itemId]));
             if (active.length !== st.wanderers.length) {
                 st.wanderers = active;
                 changed = true;
@@ -1504,8 +1518,8 @@
     function performWanderingBuyerTrade(wandererId) {
         let before = _readState();
         let w = wandererId ? _findWanderer(before, wandererId) : _currentTownWanderer(before);
-        if (!_wandererPresent(w)) {
-            _wanderingMessage('這名玩家已經離開。', true);
+        if (!_wandererPresent(w) || _isLegendOrAbove(DB.items[w.itemId])) {
+            _wanderingMessage('這名玩家已經離開或該收購品項已下架。', true);
             return;
         }
         let match = _findMatches([{ id: w.itemId, en: w.en }], before);
@@ -1515,8 +1529,8 @@
         }
         let result = _withStateLock(st => {
             let liveWanderer = _findWanderer(st, w.id);
-            if (!_wandererPresent(liveWanderer)) {
-                return { commit: false, error: '這筆收購已經結束。' };
+            if (!_wandererPresent(liveWanderer) || _isLegendOrAbove(DB.items[liveWanderer.itemId])) {
+                return { commit: false, error: '這筆收購已經結束或該品項已下架。' };
             }
             let liveMatch = _findMatches([{ id: liveWanderer.itemId, en: liveWanderer.en }], st);
             if (!liveMatch.ok) {
@@ -1629,7 +1643,7 @@
         let base = Object.keys(DB.items).filter(id => {
             let d = DB.items[id];
             let w = Math.floor(Number(d && d.gachaWeight) || 0);
-            return !!(d && d.n && !d.relic && d.eff !== 'card' && id !== relicId && ((w >= 1 && w <= 50) || craftable.has(id)));
+            return !!(d && d.n && !_isLegendOrAbove(d) && d.eff !== 'card' && id !== relicId && ((w >= 1 && w <= 50) || craftable.has(id)));
         });
         let p1 = base.filter(id => Math.floor(Number(DB.items[id].gachaWeight) || 0) === 1);
         let p2 = base.filter(id => {
