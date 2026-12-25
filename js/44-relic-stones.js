@@ -770,6 +770,8 @@ function isRelicStoneItem(it) {
 
 // 💎 v4.57 各階遺物石效能保底（上限維持 50% 不變，不影響 36-relic-breakthrough.js 的 >= 50 覺醒門檻）
 const RELIC_TIER_MIN_POWER_PCT = { 1: 10, 2: 18, 3: 26, 4: 35 };
+// 🛡️ v4.61.19 各階遺物石破硬皮分階倍率（T1:3~15%/5★21% · T2:9~25%/5★35% · T3:21~40%/5★56% · T4:35~50%/5★70%）
+const RELIC_HARDSKIN_TIER_MULT = { 1: 0.30, 2: 0.50, 3: 0.80, 4: 1.00 };
 
 function rsMinPowerPctForTier(tier) {
   let t = Math.max(1, Math.min(4, Math.floor(Number(tier) || 1)));
@@ -1162,7 +1164,10 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
 
   // D. 布林／質變型／王魂傳奇／被動特技（依效能 % 轉化或門檻解鎖）
   const specials = {};
-  if (op.ignHardSkin)   specials.hardSkinPenPct   = Math.round(p * 100); // 10%~50% (突破最高70%)
+  if (op.ignHardSkin) {
+    let _hsTierMult = RELIC_HARDSKIN_TIER_MULT[Number(meta.tier) || 1] || 1;
+    specials.hardSkinPenPct = Math.max(1, Math.round(p * 100 * _hsTierMult)); // T1:3~21% / T2:9~35% / T3:21~56% / T4:35~70%
+  }
   if (op.spellIgnoreMr) specials.spellIgnoreMrPct = Math.round(p * 100);
   if (typeof op.spellIgnoreMrPct === 'number' && op.spellIgnoreMrPct > 0) {
     specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, _sInt(op.spellIgnoreMrPct, 1));
