@@ -1419,6 +1419,53 @@ function consume(item) {
     renderTabs();
 }
 
+// 💰 v4.61.22 商店扣款輔助：優先扣角色身上金幣，不足時自動由共同倉庫補扣；支援失敗回滾
+function _shopPayGold(cost) {
+    cost = Math.max(0, Math.floor(Number(cost) || 0));
+    let onHand = Math.max(0, Number(player.gold) || 0);
+    if (onHand >= cost) {
+        player.gold = onHand - cost;
+        return { ok: true, fromHand: cost, fromWh: 0 };
+    }
+    if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
+        return { ok: false, reason: '金幣不足。' };
+    }
+    let w = loadWarehouse();
+    if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+        return { ok: false, reason: '<span class="text-red-400">共同倉庫讀取失敗，請先確認倉庫資料再購買。</span>' };
+    }
+    let whGold = Math.max(0, Number(w.gold) || 0);
+    if (onHand + whGold < cost) {
+        return { ok: false, reason: '金幣不足（身上與共同倉庫合計仍不足）。' };
+    }
+    let fromWh = cost - onHand;
+    w.gold = whGold - fromWh;
+    if (!saveWarehouse(w)) {
+        return { ok: false, reason: '<span class="text-red-400">共同倉庫扣款失敗，購買已取消。</span>' };
+    }
+    player.gold = 0;
+    return { ok: true, fromHand: onHand, fromWh: fromWh };
+}
+function _shopRefundGold(pay) {
+    if (!pay || !pay.ok) return;
+    if (pay.fromHand > 0) player.gold = (Number(player.gold) || 0) + pay.fromHand;
+    if (pay.fromWh > 0 && typeof loadWarehouse === 'function' && typeof saveWarehouse === 'function') {
+        try {
+            let w = loadWarehouse();
+            if (typeof _whLoadOk === 'undefined' || _whLoadOk) {
+                w.gold = (Number(w.gold) || 0) + pay.fromWh;
+                saveWarehouse(w);
+            }
+        } catch (e) {}
+    }
+}
+function _shopRefreshWarehouseIfOpen() {
+    if (typeof renderWarehouseNPC !== 'function') return;
+    if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen()) {
+        renderWarehouseNPC(document.getElementById('warehouse-window-content'));
+    }
+}
+
 function buyItem(id, qty) {
     if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) { logSys('<span class="text-red-400">找不到此商品資料，無法購買。</span>'); return; }
     qty = Math.max(1, Math.floor(Number(qty) || 1));   // 數量正規化，至少 1
@@ -1429,38 +1476,44 @@ function buyItem(id, qty) {
                : null;
     if (bundle) {
         let cost = shopPrice(bundle.unit) * qty;
-        if (player.gold < cost) { logSys(`金幣不足。`); return; }
-        player.gold -= cost;
+        let pay = _shopPayGold(cost);
+        if (!pay.ok) { logSys(pay.reason); return; }
         let _gi = gainItem(id, bundle.amount * qty, true, true);
         if (!_gi) {
-            player.gold += cost;
+            _shopRefundGold(pay);
             logSys(`<span class="text-red-400">購買 ${bundle.n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
             updateUI();
+            if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
             return;
         }
-        logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})。`);
+        let whNote = pay.fromWh > 0 ? `（自共同倉庫補扣 ${pay.fromWh.toLocaleString()} 金幣）` : '';
+        logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})${whNote}。`);
         if (typeof renderTabs === 'function') renderTabs(true);
         updateUI();
         if (typeof saveGame === 'function') saveGame();
+        if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
         return;
     }
 
     // 一般物品：單價 p × 數量
     let p = shopPrice(DB.items[id].p || 0);
     let cost = p * qty;
-    if (player.gold < cost) { logSys(`金幣不足。`); return; }
-    player.gold -= cost;
+    let pay = _shopPayGold(cost);
+    if (!pay.ok) { logSys(pay.reason); return; }
     let _gi = gainItem(id, qty, true, true);
     if (!_gi) {
-        player.gold += cost;
+        _shopRefundGold(pay);
         logSys(`<span class="text-red-400">購買 ${DB.items[id].n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
         updateUI();
+        if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
         return;
     }
-    logSys(`購買了 ${DB.items[id].n}${qty > 1 ? ` ×${qty}` : ''}。`);
+    let whNote = pay.fromWh > 0 ? `（自共同倉庫補扣 ${pay.fromWh.toLocaleString()} 金幣）` : '';
+    logSys(`購買了 ${DB.items[id].n}${qty > 1 ? ` ×${qty}` : ''}${whNote}。`);
     if (typeof renderTabs === 'function') renderTabs(true);
     updateUI();
     if (typeof saveGame === 'function') saveGame();
+    if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
 }
 
 let activeScroll = null;

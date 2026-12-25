@@ -1268,9 +1268,35 @@ function _whReadCached() {
     return w;
 }
 function whCountId(id, minEn) {
-    if (id === 'gold') return 0;   // 倉庫金幣不列入材料計算
+    if (id === 'gold') {
+        try { return Math.max(0, Number(_whReadCached().gold) || 0); } catch (e) { return 0; }   // 💰 v4.61.22 共同倉庫金幣一併列入計算
+    }
     let _me = Number(minEn) || 0;
     try { let w = _whReadCached(); return w.items.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)).reduce((s, i) => s + i.cnt, 0); } catch (e) { return 0; }   // 🔒 鎖定件不算可用材料（支援 minEn 最低強化門檻）
+}
+function whConsumeGold(n) {   // 💰 v4.61.22 自共同倉庫扣除最多 n 金幣，回傳實際扣除額
+    n = Math.floor(Number(n) || 0);
+    if (n <= 0) return 0;
+    try {
+        let w = loadWarehouse();
+        if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫資料無法安全讀取，操作已取消。');
+            return 0;
+        }
+        let avail = Math.max(0, Number(w.gold) || 0);
+        if (_itemTransaction && avail < n) _itemTransactionAbort('倉庫金幣不足，操作已取消。');
+        let take = Math.min(avail, n);
+        if (take <= 0) return 0;
+        w.gold = avail - take;
+        if (!saveWarehouse(w)) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫儲存失敗，操作已取消。');
+            return 0;
+        }
+        return take;
+    } catch (e) {
+        if (_itemTransaction) _itemTransactionAbort(e && e.message || '倉庫扣除金幣失敗，操作已取消。');
+        return 0;
+    }
 }
 function whConsumeId(id, n, minEn) {   // 自倉庫扣除最多 n 個（白板/低強化優先；若指定 minEn 則僅扣強化值 >= minEn），回傳實際扣除數
     if (n <= 0) return 0;
@@ -1373,7 +1399,7 @@ function questConsumeId(id, n) {
 }
 
 function invCountId(id, minEn) {
-    if (id === 'gold') return player.gold;
+    if (id === 'gold') return (Number(player.gold) || 0) + whCountId('gold');   // 💰 v4.61.22 含共同倉庫金幣
     let _me = Number(minEn) || 0;
     return player.inv.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)).reduce((s, i) => s + i.cnt, 0) + whCountId(id, _me);   // 🔧 含倉庫存量・🔒 鎖定件不列入・支援 minEn 強化門檻
 }
@@ -1422,7 +1448,7 @@ function consumeAnyOf(ids, n, minEn) {
     if (_itemTransaction && need > 0) _itemTransactionAbort('製作材料扣除不足，操作已取消。');
 }
 function buildPool() {
-    let pool = { gold: player.gold };
+    let pool = { gold: (Number(player.gold) || 0) + whCountId('gold') };   // 💰 v4.61.22 倉庫金幣一併列入製作模擬池
     for (let it of player.inv) if (!it.lock) pool[it.id] = (pool[it.id] || 0) + it.cnt;   // 🔒 與實際扣除口徑一致
     try { for (let it of _whReadCached().items) if (!it.lock) pool[it.id] = (pool[it.id] || 0) + it.cnt; } catch (e) {}   // 🔧 倉庫材料一併列入模擬池（⚡ 唯讀·pool 是每次新建的複本，不會動到快照）
     return pool;
@@ -1493,7 +1519,18 @@ function materialObtainable(id, cnt, minEn) {
 function consumeMaterialById(id, n, minEn) {
     let _me = Number(minEn) || 0;
     if (_itemTransaction && !(invCountId(id, _me) >= n)) _itemTransactionAbort('製作材料或金幣不足，操作已取消。');
-    if (id === 'gold') { player.gold -= n; return; }
+    if (id === 'gold') {
+        let onHand = Math.max(0, Number(player.gold) || 0);
+        let takeHand = Math.min(onHand, n);
+        player.gold = onHand - takeHand;
+        let remain = n - takeHand;
+        if (remain > 0) {
+            let takenWh = whConsumeGold(remain);
+            remain -= takenWh;
+        }
+        if (_itemTransaction && remain > 0) _itemTransactionAbort('金幣扣除不足，操作已取消。');
+        return;
+    }
     let need = n, stacks = player.inv.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)), _gone = new Set();   // 🔒 鎖定件不得當材料銷毀；minEn 門檻僅扣達標者
     // ⚠️ 排序鍵須與 whConsumeId(倉庫) 完全一致，含 seteff（席琳套裝詞綴）權重 50，否則同一件裝備
     //    放背包會被和白板同權重誤吃、放倉庫卻被正確排到最後。
