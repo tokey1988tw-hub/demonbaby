@@ -474,7 +474,7 @@ function playSpellFx(skn, mob, caster) {
         let box = slot.querySelector('.mob-img-inner') || slot.querySelector('.mob-img-wrap') || slot;
         let r = box.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return;
         let layer = _vfxLayer();
-        let _fxCap = _getVfxDomCap();
+        let _fxCap = _getVfxDomCap() + (_isAllyCaster ? 0 : 12);   // ⚡ 主玩家保留額外 12 層緩衝，避免滿團隊友特效擠掉玩家招式
         if (layer.childElementCount > _fxCap) return;   // 洗版保護（避免滿團多層 DOM 合成拖慢 CPU/GPU）
         let nodes = [], timer = null, frame = null;
         cleanup = _vfxTrackCleanup(() => {
@@ -603,10 +603,10 @@ function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
         let layer = _vfxLayer();
         let _fxCap = _getVfxDomCap();
         if (layer.childElementCount > _fxCap) return;
-        if (fxKey) {
-            let _lastB = _spellFxCooldownAt[fxKey] || 0;
+        let _burstKey = fxKey ? ('burst|' + fxKey) : '';
+        if (_burstKey) {
+            let _lastB = _spellFxCooldownAt[_burstKey] || 0;
             if (_lastB > 0 && (Date.now() - _lastB) < 300) return;
-            _vfxMarkCooldown(fxKey);
         }
         let frames = _preloadFxFrames(cfg.dir, cfg.prefix, cfg.n || 12);
         let shadowFrames = cfg.shadowPrefix ? _preloadFxFrames(cfg.dir, cfg.shadowPrefix, cfg.n || 12) : null;
@@ -641,6 +641,7 @@ function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
         };
         let sEl = shadowFrames ? mk(shadowFrames[0].src, 'vfx-spell-shadow', null, null) : null;
         let el = mk(first.src, null, cfg.blend, cfg.filter);
+        if (_burstKey) _vfxMarkCooldown(_burstKey);   // ✅ 節點成功建立後才記錄冷卻，且使用 burst| 前綴避免與主法術撞 key
         let i = 0;
         timer = setInterval(() => {
             if (!_vfxCleanups.has(cleanup)) return;

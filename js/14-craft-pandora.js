@@ -570,9 +570,36 @@ function getDismantleCandidates() {
     return out;
 }
 
+function _keluyaRerenderPreserveScroll() {
+    let div = document.getElementById('interaction-content');
+    if (!div) return;
+    let oldList = document.getElementById('keluya-dismantle-list');
+    let prevTop = oldList ? oldList.scrollTop : 0;
+    renderUniversalCraft(div, 'npc_keluya');
+    let newList = document.getElementById('keluya-dismantle-list');
+    if (newList && prevTop > 0) newList.scrollTop = prevTop;
+}
+
 function dismantleWeaponByUid(targetUid, qty = 1) {
     if (!targetUid) return false;
-    if (!_itemTransaction) return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid, qty));
+    if (!_itemTransaction) {
+        // 🔒 高價值武器全拆二次確認（必須放在進入交易之前，避免交易內跳阻塞視窗）
+        if (qty === 'all' && typeof confirm === 'function') {
+            let preIt = (player.inv || []).find(i => i && i.uid === targetUid);
+            if (preIt && !preIt.lock) {
+                let preD = DB.items[preIt.id];
+                let preMeta = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(preIt.id) : null;
+                let preStack = Math.max(1, Math.floor(Number(preIt.cnt) || 1));
+                if (preD && preMeta && preMeta.dismantle && (preMeta.rank >= 4 || (preIt.en || 0) >= 7)) {
+                    let preName = (typeof getItemFullName === 'function') ? getItemFullName(preIt) : preD.n;
+                    let preUnit = preMeta.dismantle.cnt + ((preIt.en || 0) >= 9 ? 1 : 0);
+                    let preRName = (DB.items[preMeta.dismantle.id] && DB.items[preMeta.dismantle.id].n) || preMeta.dismantle.id;
+                    if (!confirm(`確定要全拆「${preMeta.badge} ${preName} ×${preStack}」嗎？\n預計獲得：${preRName} ×${preUnit * preStack}`)) return false;
+                }
+            }
+        }
+        return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid, qty));
+    }
     let idx = (player.inv || []).findIndex(i => i && i.uid === targetUid);
     if (idx === -1) return false;
     let it = player.inv[idx];
@@ -595,8 +622,7 @@ function dismantleWeaponByUid(targetUid, qty = 1) {
     let qtyLabel = takeCnt > 1 ? ` ×${takeCnt}` : '';
     logSys(`<span class="text-amber-300 font-bold">♻️【武器分解】</span>分解 ${meta.badge} ${fullName}${qtyLabel} → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
     updateUI(); renderTabs(true); saveGame();
-    let div = document.getElementById('interaction-content');
-    if (div) renderUniversalCraft(div, 'npc_keluya');
+    _keluyaRerenderPreserveScroll();
     return true;
 }
 
@@ -681,7 +707,7 @@ function buildWeaponDismantleHTML() {
     `;
 
     if (cands.length) {
-        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${totalWpnCnt} 件）：</div><div class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
+        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${totalWpnCnt} 件）：</div><div id="keluya-dismantle-list" class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
         cands.forEach(c => {
             let it = c.item, d = c.def, gm = c.meta;
             let rw = gm.dismantle;

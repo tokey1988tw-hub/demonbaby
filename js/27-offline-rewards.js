@@ -449,7 +449,7 @@
 
     function _offlineValidHuntMap(map) {
         if (!map || String(map).indexOf('town_') === 0) return false;
-        if (/^antharas_(?:nest_[123]|lair)$/.test(String(map))) return false;   // 🐉 v3.7.61 安塔瑞斯副本禁止離線掛機
+        if (/^(?:antharas|fafurion|lindvior|valakas|halpas|aurakia)_(?:nest_[123]|lair(?:_raid)?)$/.test(String(map))) return false;   // 🐉 六大龍每日副本禁止離線掛機（原僅擋安塔瑞斯，補齊其餘 5 龍）
         // 🏰 v3.7.91 城戰 V2 戰場禁止離線掛機（用戶指示：攻城區一律不可離線）。
         //   ⚠️ 這兩行不是多餘的：`siege_v2_*` 目前沒註冊進 DB.maps，先前是「靠下面那道 DB.maps 檢查
         //   間接擋住」——哪天有人把戰場登記進 DB.maps（例如補出怪池），這道閘就會無聲打開。
@@ -1361,9 +1361,11 @@
     function _offlineRollTable(mob, kills, table, mult, loot, relicMult) {
         let entries = table && table[mob.n];
         if (!Array.isArray(entries)) return;
+        let organPool = (typeof FOUR_DRAGON_ORGAN_POOLS !== 'undefined' && FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? new Set(FOUR_DRAGON_ORGAN_POOLS[mob.n]) : null;
         entries.forEach(entry => {
             let id = entry && entry[0], d = id && DB.items[id];
             if (!d || _offlineTrialItem(id)) return;
+            if (organPool && organPool.has(id)) return;   // 🐉 四大龍器官改走通關必抽池，離線表不得以 28.6% 顯示值獨立結算
             let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad)) : 1;
             let _rx2 = relicMult ? _offlineRelicDropMult(id) : 1;
             let chance = (typeof calcHardcoreGradedDropRate === 'function')

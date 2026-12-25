@@ -1434,14 +1434,9 @@ function killMob(idx) {
     }
 
     // === 怪物專屬掉落（依「怪物掉落資料.md」）：每樣物品各自獨立判定一次 ===
-    // 🐉 v4.59d 四大龍（安塔瑞斯／法利昂／林德拜爾／巴拉卡斯）7 種器官改走「通關必抽器官池（不重複隨機給 1～3 個）」，取消原 3.5% 各自獨立骰（心臟維持獨立稀有掉落）
-    const _FOUR_DRAGON_ORGAN_POOLS = {
-        '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
-        '被侵蝕的瘋狂法利昂':   ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
-        '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
-        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale',  'mat_valakas_claw',  'mat_valakas_eye',  'mat_valakas_blood',  'mat_valakas_flesh',  'mat_valakas_bone',  'mat_valakas_fang']
-    };
-    let _organPool = (!_kbNoReward && _FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? _FOUR_DRAGON_ORGAN_POOLS[mob.n] : null;
+    // 🐉 v4.59d 四大龍（安塔瑞斯／法利昂／林德拜爾／巴拉卡斯）7 種器官改走「通關必抽器官池（不重複隨機給：一般 1～3／席琳 2～4／瘋狂 3～5）」，取消原 3.5% 各自獨立骰（心臟維持獨立稀有掉落；不吃 _grace 倍率）
+    let _organPools = (typeof FOUR_DRAGON_ORGAN_POOLS !== 'undefined') ? FOUR_DRAGON_ORGAN_POOLS : null;
+    let _organPool = (!_kbNoReward && _organPools && _organPools[mob.n]) ? _organPools[mob.n] : null;
     let _organPoolSet = _organPool ? new Set(_organPool) : null;
     let dropList = _kbNoReward ? [] : (MOB_DROPS[mob.n] || []);   // 🔧 魔獸軍王之室：除頭目外不掉落物品
     let _dropBase = (mob._grace ? 5 : (mob._sherine ? (mob._sherineMad ? 5 : 3) : 1));   // 🔮 席琳的世界 ×3（瘋狂×5）／恩賜怪 ×5（無組隊疊乘）

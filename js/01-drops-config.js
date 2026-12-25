@@ -2204,6 +2204,13 @@ Object.assign(ITEM_WEIGHTS, {
     "飛龍王的烈焰皮手套":20,"飛龍王的熾炎之翼":20,
     "女皇的黃金甲殼":2,"女皇的王室密蠟":1,"飛龍王的逆鱗":2
 });   // 🐉 六大龍副本裝備、魔眼、圖騰、臂章、七階娃娃與武器重量（含 v4.0～v4.3 神話與遺物重量補齊）
+// 🐉 v4.61.08 共用常數：四大龍通關必抽器官池（供 killMob 與離線掉落表一致略過獨立擲骰，避免 28.6% 顯示值被重複結算）
+const FOUR_DRAGON_ORGAN_POOLS = {
+    '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
+    '被侵蝕的瘋狂法利昂':   ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
+    '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
+    '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale',  'mat_valakas_claw',  'mat_valakas_eye',  'mat_valakas_blood',  'mat_valakas_flesh',  'mat_valakas_bone',  'mat_valakas_fang']
+};
 // 🐉 v3.7.57 / v3.9.5 六大龍副本掉落（考量席琳世界×3／瘋狂席琳×5／隊伍倍率下調材料＆傳說直掉率；中間兩階變身不死不掉落·只有最終階結算）
 Object.assign(MOB_DROPS, {
     '喀瑪南':   [['new_item_191', 0.001]],
