@@ -244,8 +244,7 @@ function _auditMapTitle(mk) {
     if (String(mk).indexOf('siege_v2_') === 0) return '肯特攻城戰（城戰階段）';
     return mk;
 }
-// 銀礦石固定掉落怪物名單（與 killMob 同步）
-const _AUDIT_SILVERORE_MOBS = new Set(['石頭高崙', '鋼鐵高崙', '侏儒', '侏儒戰士', '黑騎士', '哈柏哥布林', '蜥蜴人']);
+// 銀礦石（mat_silverore）已於 v4.61.16 正式移入 MOB_DROPS，由標準掉落與離線流程統一計算（實戰＝離線＝圖鑑＝百科一致）
 // 彙整某怪物的掉落物 ID（合併全部 7 張掉落表＋引擎內建固定／條件掉落，去重；不顯示機率）
 function _auditMobDrops(mobName, mobObj) {
     let ids = [];
@@ -263,8 +262,7 @@ function _auditMobDrops(mobName, mobObj) {
         addId('item_dragon_egg');
         addId('item_dragon_egg2');
     }
-    // ⛏️ 銀礦石固定掉落（killMob 內建）
-    if (_AUDIT_SILVERORE_MOBS.has(mobName)) addId('mat_silverore');
+    // ⛏️ 銀礦石已移入 MOB_DROPS（由上方 push(MOB_DROPS) 自動納入）
     // 🗼 支配之塔頭目＆覺醒頭目保底掉落（domOnMobKilled）
     if (mobObj && mobObj.domBoss) {
         addId('mat_faded_awaken_remnant');
@@ -525,7 +523,7 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
         add('item_dragon_egg', 10);
         add('item_dragon_egg2', 10);
     }
-    if (_AUDIT_SILVERORE_MOBS.has(mobName)) add('mat_silverore', 20, '固定');
+    // ⛏️ 銀礦石已移入 MOB_DROPS（不再寫死 20% 固定）
     if (mobObj && mobObj.domBoss) {
         add('mat_faded_awaken_remnant', 100, '必得');
         if (mobObj.domAwakened) add('item_dom_rift_box', 100, '必得');
@@ -635,11 +633,12 @@ function _auditEnsureDropIndex() {
     if (typeof AREA_BONUS_MAPS !== 'undefined' && typeof AREA_BONUS_ITEMS !== 'undefined') {
         let bonusMaps = AREA_BONUS_MAPS.map(mk => ({ key: mk, title: _auditMapTitle(mk) }));
         AREA_BONUS_ITEMS.forEach(id => {
-            if (DB.items && DB.items[id]) pushItemMob(id, { mobName: '區域共通額外掉落（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: bonusMaps });
+            let _baseR = (id === 'new_item_195') ? 4 : 2;
+            if (DB.items && DB.items[id]) pushItemMob(id, { mobName: '區域共通額外掉落（全怪）', mobLv: 0, boss: false, rate: _baseR, specialLbl: '共通', maps: bonusMaps });
         });
     }
-    if (DB.items && DB.items['mat_blackstone2']) pushItemMob('mat_blackstone2', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
-    if (DB.items && DB.items['mat_blackstone3']) pushItemMob('mat_blackstone3', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['mat_blackstone2']) pushItemMob('mat_blackstone2', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 20, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['mat_blackstone3']) pushItemMob('mat_blackstone3', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 10, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
     if (DB.items && DB.items['item_ken_raid_box']) pushItemMob('item_ken_raid_box', { mobName: '反王的逆襲・通關必得', mobLv: 99, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aden_ken_stage_4', title: _auditMapTitle('aden_ken_stage_4') }] });
     if (DB.items && DB.items['item_antqueen_box']) pushItemMob('item_antqueen_box', { mobName: '覺醒蟻后副本・通關必得', mobLv: 95, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aq_raid_lair', title: _auditMapTitle('aq_raid_lair') }] });
 
@@ -1510,12 +1509,7 @@ function killMob(idx) {
             if (Math.random() < partyDropRate(0.001 * _cdm)) gainItem('mat_blackstone4', 1);
         }
     }
-    // === 🔧 銀礦石掉落（黑暗妖精製作材料）===
-    {
-        let _oreRates = { '石頭高崙':100, '鋼鐵高崙':100, '侏儒':50, '侏儒戰士':50, '黑騎士':50, '哈柏哥布林':50, '蜥蜴人':50 };
-        let _or = _oreRates[mob.n];
-        if (!_kbNoReward && _or && Math.random() < partyDropRate(_or / 100 * classicDropMult())) gainItem('mat_silverore', 1);   // 🗝️ 軍王之室小怪零產出
-    }
+    // === 🔧 銀礦石（mat_silverore）已於 v4.61.16 移入 MOB_DROPS（石頭/鋼鐵高崙 15%、侏儒/侏儒戰士/黑騎士/哈柏哥布林/蜥蜴人 8%），由標準掉落流程統一結算 ===
     // === 🏛️ 聖地遺物掉落：持有死亡騎士之印記、於拉斯塔巴德區域擊敗任何怪物，0.1% 機率獲得（製作長老之室武器秘笈用） ===
     if (!_kbNoReward && player.inv.some(i => i.id === 'item_dk_insignia') && typeof mapRegionOf === 'function' && mapRegionOf(mapState.current) === 'rastabad') {   // 🗝️ 軍王之室屬 rastabad 地區→小怪必須排除，否則成為無限刷聖地遺物點
         if (Math.random() < partyDropRate(0.001 * classicDropMult())) gainItem('mat_holy_relic', 1);
@@ -1551,11 +1545,11 @@ function killMob(idx) {
     if (!_kbNoReward && typeof rollCardDrops === 'function') rollCardDrops(mob);   // 🗝️ 軍王之室小怪零產出（小怪固定 5 秒無限重生＝卡片無限刷）
 
     // === 區域額外掉落：眠龍洞穴1~3樓(zone_15/16/17) / 妖精森林周邊(zone_01) 所有怪物 ===
-    // 粗糙的米索莉塊 / 元素石各 2%，學會「世界樹的呼喚」則各 3%；精靈玉維持 20% / 30%
+    // 粗糙的米索莉塊 / 元素石各 2%，學會「世界樹的呼喚」則各 3%；精靈玉 4% / 6%
     if (!_kbNoReward && AREA_BONUS_MAPS.includes(mapState.current)) {   // 🗝️ 軍王之室小怪零產出
         let hasWorldTree = player.skills.includes('sk_elf_worldtree');
         AREA_BONUS_ITEMS.forEach(itemId => {
-            let baseRate = (itemId === 'new_item_195') ? (hasWorldTree ? 0.30 : 0.20) : (hasWorldTree ? 0.03 : 0.02);
+            let baseRate = (itemId === 'new_item_195') ? (hasWorldTree ? 0.06 : 0.04) : (hasWorldTree ? 0.03 : 0.02);
             let bonusRate = baseRate * _dropMult;   // 🔮 席琳的世界×3
             if(DB.items[itemId] && Math.random() < Math.min(1, bonusRate)) gainItem(itemId, 1);
         });
