@@ -24,8 +24,10 @@
   var _bootErrors = [];
   var _lastWriteTs = {};
   var _lastWriteLv = {};
+  var _writeQueues = {};
   var _dbPromise = null;
   var _emergencyBtnShown = false;
+  var _userDismissed = false;
 
   function _fnv1a(str) {
     var h = 0x811c9dc5;
@@ -51,7 +53,15 @@
             db.createObjectStore(IDB_STORE, { keyPath: 'id' });
           }
         };
-        req.onsuccess = function () { resolve(req.result); };
+        req.onsuccess = function () {
+          var db = req.result;
+          db.onclose = function () { _dbPromise = null; };
+          db.onversionchange = function () {
+            try { db.close(); } catch (e) {}
+            _dbPromise = null;
+          };
+          resolve(db);
+        };
         req.onerror = function () { _dbPromise = null; reject(req.error || new Error('IDB 開啟失敗')); };
       } catch (e) {
         _dbPromise = null;
@@ -102,12 +112,26 @@
     });
   }
 
-  // 從 IDB 讀取既有雙槽，挑選「空、校驗無效或時間較舊」的一槽（跨重整不失準）
-  function _pickTargetRing(prefix) {
+  function _enqueueWrite(prefix, jobFn) {
+    var prev = _writeQueues[prefix] || Promise.resolve();
+    var next = prev.catch(function () {}).then(jobFn);
+    _writeQueues[prefix] = next;
+    return next;
+  }
+
+  // 從 IDB 讀取既有雙槽：若最新有效槽與 raw 完全相同回傳 -1（跳過避免 A/B 同值），否則挑「空、校驗無效或時間較舊」的一槽
+  function _pickTargetRing(prefix, raw) {
     return Promise.all([_idbGet(prefix + '_r0'), _idbGet(prefix + '_r1')]).then(function (pair) {
       var r0 = pair[0], r1 = pair[1];
       var v0 = !!(r0 && typeof r0.raw === 'string' && _fnv1a(r0.raw) === r0.checksum);
       var v1 = !!(r1 && typeof r1.raw === 'string' && _fnv1a(r1.raw) === r1.checksum);
+      if (typeof raw === 'string') {
+        var latest = null;
+        if (v0 && v1) latest = (r0.savedAt || 0) >= (r1.savedAt || 0) ? r0 : r1;
+        else if (v0) latest = r0;
+        else if (v1) latest = r1;
+        if (latest && latest.raw === raw) return -1;
+      }
       if (!v0) return 0;
       if (!v1) return 1;
       return (r0.savedAt || 0) <= (r1.savedAt || 0) ? 0 : 1;
@@ -119,17 +143,20 @@
       var wRaw = localStorage.getItem(wk);
       if (!wRaw || wRaw.length <= 8) return Promise.resolve(false);
       var prefix = 'wh_' + wk;
-      return _pickTargetRing(prefix).then(function (ring) {
-        return _idbPutVerified({
-          id: prefix + '_r' + ring,
-          kind: 'warehouse',
-          lsKey: wk,
-          ring: ring,
-          savedAt: now,
-          checksum: _fnv1a(wRaw),
-          bytes: wRaw.length * 2,
-          name: wk.indexOf('classic') !== -1 ? '經典模式共用倉庫' : '一般模式共用倉庫',
-          raw: wRaw
+      return _enqueueWrite(prefix, function () {
+        return _pickTargetRing(prefix, wRaw).then(function (ring) {
+          if (ring < 0) return false;
+          return _idbPutVerified({
+            id: prefix + '_r' + ring,
+            kind: 'warehouse',
+            lsKey: wk,
+            ring: ring,
+            savedAt: now,
+            checksum: _fnv1a(wRaw),
+            bytes: wRaw.length * 2,
+            name: wk.indexOf('classic') !== -1 ? '經典模式共用倉庫' : '一般模式共用倉庫',
+            raw: wRaw
+          });
         });
       });
     } catch (e) {
@@ -153,30 +180,40 @@
       }
 
       var prefix = 'slot_' + n;
-      return _pickTargetRing(prefix).then(function (ring) {
-        var rec = {
-          id: prefix + '_r' + ring,
-          kind: 'slot',
-          slot: n,
-          ring: ring,
-          lsKey: lsKey,
-          savedAt: now,
-          checksum: _fnv1a(raw),
-          bytes: raw.length * 2,
-          name: (meta && meta.name) ? String(meta.name).slice(0, 24) : '',
-          cls: (meta && meta.cls) ? String(meta.cls).slice(0, 24) : '',
-          lv: lv,
-          gold: (meta && Number(meta.gold)) || 0,
-          raw: raw
-        };
-        return _idbPutVerified(rec).then(function () {
-          // 寫入成功並讀回驗證後才更新節流時間
-          _lastWriteTs[n] = now;
-          if (lv > 0) _lastWriteLv[n] = lv;
-          return Promise.all([
-            _recordWarehouse('lineage_idle_warehouse', now).catch(function () { return false; }),
-            _recordWarehouse('lineage_idle_warehouse_classic', now).catch(function () { return false; })
-          ]).then(function () { return true; });
+      return _enqueueWrite(prefix, function () {
+        return _pickTargetRing(prefix, raw).then(function (ring) {
+          if (ring < 0) {
+            _lastWriteTs[n] = now;
+            if (lv > 0) _lastWriteLv[n] = lv;
+            return Promise.all([
+              _recordWarehouse('lineage_idle_warehouse', now).catch(function () { return false; }),
+              _recordWarehouse('lineage_idle_warehouse_classic', now).catch(function () { return false; })
+            ]).then(function () { return false; });
+          }
+          var rec = {
+            id: prefix + '_r' + ring,
+            kind: 'slot',
+            slot: n,
+            ring: ring,
+            lsKey: lsKey,
+            savedAt: now,
+            checksum: _fnv1a(raw),
+            bytes: raw.length * 2,
+            name: (meta && meta.name) ? String(meta.name).slice(0, 24) : '',
+            cls: (meta && meta.cls) ? String(meta.cls).slice(0, 24) : '',
+            lv: lv,
+            gold: (meta && Number(meta.gold)) || 0,
+            raw: raw
+          };
+          return _idbPutVerified(rec).then(function () {
+            // 寫入成功並讀回驗證後才更新節流時間
+            _lastWriteTs[n] = now;
+            if (lv > 0) _lastWriteLv[n] = lv;
+            return Promise.all([
+              _recordWarehouse('lineage_idle_warehouse', now).catch(function () { return false; }),
+              _recordWarehouse('lineage_idle_warehouse_classic', now).catch(function () { return false; })
+            ]).then(function () { return true; });
+          });
         });
       }).catch(function () { return false; });
     } catch (e) {
@@ -236,19 +273,26 @@
         });
       }
       return preBackupJob.then(function () {
-        // 凍結主程式 saveGame，防止重整瞬間的 beforeunload/pagehide 把記憶體舊資料蓋回
+        // 凍結主程式 saveGame，防止重整瞬間的 beforeunload/pagehide 把記憶體舊資料蓋回；若寫入失敗須還原
+        var origSaveGame = typeof window.saveGame === 'function' ? window.saveGame : null;
         try {
           window.__rbRestoring = true;
-          if (typeof window.saveGame === 'function') {
+          if (origSaveGame) {
             window.saveGame = function () { return false; };
           }
-        } catch (e) {}
-        localStorage.setItem(rec.lsKey, rec.raw);
-        var verify = localStorage.getItem(rec.lsKey);
-        if (verify !== rec.raw) {
-          throw new Error('寫入 localStorage 驗證失敗，可能儲存空間不足');
+          localStorage.setItem(rec.lsKey, rec.raw);
+          var verify = localStorage.getItem(rec.lsKey);
+          if (verify !== rec.raw) {
+            throw new Error('寫入 localStorage 驗證失敗，可能儲存空間不足');
+          }
+          return { ok: true, lsKey: rec.lsKey, slot: rec.slot, savedAt: rec.savedAt };
+        } catch (err) {
+          try {
+            window.__rbRestoring = false;
+            if (origSaveGame) window.saveGame = origSaveGame;
+          } catch (e2) {}
+          throw err;
         }
-        return { ok: true, lsKey: rec.lsKey, slot: rec.slot, savedAt: rec.savedAt };
       });
     });
   }
@@ -323,9 +367,9 @@
 
     var wrap = document.createElement('div');
     wrap.id = 'rb-recovery-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483640;background:rgba(2,6,23,0.92);display:flex;align-items:center;justify-content:center;padding:14px;font-family:"Microsoft JhengHei",system-ui,sans-serif;color:#e2e8f0;';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483640;background:rgba(2,6,23,0.92);display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));font-family:"Microsoft JhengHei",system-ui,sans-serif;color:#e2e8f0;';
     wrap.innerHTML =
-      '<div style="width:100%;max-width:680px;max-height:90vh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #f59e0b;border-radius:14px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,0.85);">'
+      '<div style="width:100%;max-width:680px;max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #f59e0b;border-radius:14px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,0.85);">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:linear-gradient(90deg,#1e293b,#3b2208);border-bottom:1px solid #334155;">'
       + '<div style="font-size:16px;font-weight:800;color:#fde68a;">🛡️ 啟動修復與影子存檔控制台</div>'
       + '<button id="rb-close-btn" type="button" style="background:#334155;color:#f8fafc;border:1px solid #64748b;border-radius:7px;padding:7px 14px;min-height:38px;font-weight:700;cursor:pointer;">✕ 關閉</button>'
@@ -391,36 +435,87 @@
     });
   }
 
+  var _bootHealthy = false;
+
+  function _isCoreBooted() {
+    try {
+      if (window.__mythBootComplete === true) return true;
+      var hasDb = typeof DB !== 'undefined' && !!DB && typeof DB.items === 'object' && !!DB.items;
+      var hasSave = typeof saveGame === 'function';
+      var hasTail = !!window.FullBackup;
+      return hasDb && hasSave && hasTail;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function _hideEmergencyButton(byUser) {
+    if (byUser) _userDismissed = true;
+    var el = document.getElementById('rb-emergency-fab');
+    if (el) el.remove();
+    _emergencyBtnShown = false;
+  }
+
+  function _markBootHealthyIfReady() {
+    if (_isCoreBooted()) {
+      _bootHealthy = true;
+      _hideEmergencyButton(false);
+    }
+  }
+
   function _showEmergencyButton() {
-    if (_emergencyBtnShown || !document.body) return;
+    if (_userDismissed || _emergencyBtnShown || !document.body || _bootHealthy || _isCoreBooted()) return;
     _emergencyBtnShown = true;
+    var wrap = document.createElement('div');
+    wrap.id = 'rb-emergency-fab';
+    wrap.style.cssText = 'position:fixed;right:10px;bottom:78px;bottom:calc(78px + env(safe-area-inset-bottom, 0px));z-index:2147483630;display:inline-flex;align-items:center;gap:6px;max-width:calc(100vw - 20px);background:#991b1b;color:#fef2f2;border:2px solid #f59e0b;border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 4px 18px rgba(0,0,0,0.6);font-family:"Microsoft JhengHei",system-ui,sans-serif;';
+
     var btn = document.createElement('button');
-    btn.id = 'rb-emergency-fab';
     btn.type = 'button';
     btn.textContent = '🛡️ 緊急存檔救援';
-    btn.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483630;background:#991b1b;color:#fef2f2;border:2px solid #f59e0b;border-radius:999px;padding:10px 16px;min-height:44px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,0.6);';
+    btn.style.cssText = 'background:transparent;color:#fef2f2;border:none;padding:6px 4px;min-height:36px;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;';
     btn.onclick = openRecoveryConsole;
-    document.body.appendChild(btn);
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.title = '隱藏此提示';
+    closeBtn.setAttribute('aria-label', '關閉緊急存檔救援按鈕');
+    closeBtn.textContent = '✕';
+    closeBtn.style.cssText = 'background:rgba(15,23,42,0.55);color:#fde68a;border:1px solid rgba(251,191,36,0.55);border-radius:999px;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0;';
+    closeBtn.onclick = function () { _hideEmergencyButton(true); };
+
+    wrap.appendChild(btn);
+    wrap.appendChild(closeBtn);
+    document.body.appendChild(wrap);
   }
 
   function _recordBootError(msg) {
-    _bootErrors.push(String(msg || 'Unknown boot error'));
-    if (typeof window.DB === 'undefined') {
-      if (document.body) _showEmergencyButton();
-      else document.addEventListener('DOMContentLoaded', _showEmergencyButton, { once: true });
+    if (_bootErrors.length < 30) _bootErrors.push(String(msg || 'Unknown boot error'));
+    if (_bootHealthy || _isCoreBooted()) {
+      _bootHealthy = true;
+      return;
     }
+    if (document.body) _showEmergencyButton();
+    else document.addEventListener('DOMContentLoaded', _showEmergencyButton, { once: true });
   }
 
-  // Capture 模式可同時攔截腳本 404 與執行期錯誤
+  document.addEventListener('DOMContentLoaded', _markBootHealthyIfReady, { once: true });
+  window.addEventListener('load', _markBootHealthyIfReady, { once: true });
+
+  // Capture 模式僅攔截 <script> 載入失敗與真正的未捕獲 JS 執行期錯誤，忽略圖片/音效等一般資源錯誤
   window.addEventListener('error', function (ev) {
-    if (ev && ev.target && ev.target.tagName === 'SCRIPT') {
-      _recordBootError('Script load failed: ' + (ev.target.src || 'unknown'));
-    } else {
-      _recordBootError((ev && ev.message) || 'Unknown script error');
+    if (!ev) return;
+    if (ev.target && ev.target !== window) {
+      if (ev.target.tagName === 'SCRIPT') {
+        _recordBootError('Script load failed: ' + (ev.target.src || 'unknown'));
+      }
+      return;
     }
+    _recordBootError(ev.message || 'Unknown script error');
   }, true);
 
   window.addEventListener('unhandledrejection', function (ev) {
+    if (_bootHealthy || _isCoreBooted()) return;
     var reason = ev && ev.reason;
     _recordBootError('Promise rejection: ' + (reason && reason.message ? reason.message : String(reason)));
   });
@@ -440,6 +535,7 @@
     exportRawEmergencyJson: exportRawEmergencyJson,
     safeClearCachesOnly: safeClearCachesOnly,
     openRecoveryConsole: openRecoveryConsole,
+    markBootComplete: function () { window.__mythBootComplete = true; _markBootHealthyIfReady(); },
     getBootErrors: function () { return _bootErrors.slice(); }
   };
   window.openRecoveryConsole = openRecoveryConsole;
