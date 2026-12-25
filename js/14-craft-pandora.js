@@ -1832,7 +1832,7 @@ function pandoraIsPlayerWearableEquip(id, d) {
 
 function pandoraBuyOrderAllowed(id) {
     let d = DB.items[id];
-    if (!d || !d.n || d.relic || d.relicStone || d.remains || d.doll) return false;
+    if (!d || !d.n || d.noBuyOrder || d.relic || d.relicStone || d.remains || d.doll) return false;
     if (pandoraIsEarring(id, d)) return false;
     if (/^item_pride_dom_/.test(String(id || '')) || String(d.n || '').includes('支配符')) return false;
     if (d.eff === 'card' && d.cardMob && d.cardTier >= 1 && d.cardTier <= 3) return true;

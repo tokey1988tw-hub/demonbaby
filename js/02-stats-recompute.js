@@ -1905,11 +1905,20 @@ function hasPolyRing() {
         || [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4].some(e => e && e.id === 'acc_117')
         || (player.inv && player.inv.some(i => i && i.id === 'acc_117' && (i.cnt || 0) > 0));
 }
-// 是否持有傳送控制戒指 (acc_116)
+// 是否持有傳送控制戒指 (acc_116) 或其升級版瞬間移動支配戒指 (ring_dom_teleport)
 // 🔧 改為「背包攜帶即可觸發」：裝備中或背包內任一處有戒指都算持有，不需佔用戒指欄位
 function hasTeleportRing() {
-    return [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4].some(e => e && e.id === 'acc_116')
-        || (player.inv && player.inv.some(i => i && i.id === 'acc_116' && (i.cnt || 0) > 0));
+    if (!player) return false;
+    const rings = player.eq ? [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4] : [];
+    return rings.some(e => e && (e.id === 'acc_116' || e.id === 'ring_dom_teleport'))
+        || (Array.isArray(player.inv) && player.inv.some(i => i && (i.id === 'acc_116' || i.id === 'ring_dom_teleport') && (i.cnt == null || i.cnt > 0)));
+}
+// 💍 v4.61.06 是否持有瞬間移動支配戒指 (ring_dom_teleport)：背包攜帶或穿戴皆可發動，多顆不疊加
+function hasDomTeleportRing() {
+    if (!player) return false;
+    const rings = player.eq ? [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4] : [];
+    return rings.some(e => e && e.id === 'ring_dom_teleport')
+        || (Array.isArray(player.inv) && player.inv.some(i => i && i.id === 'ring_dom_teleport' && (i.cnt == null || i.cnt > 0)));
 }
 // 傳送：清空當前怪物並重置生怪排程；forceBoss=true 時讓下一次生怪必定為 BOSS
 function doTeleport(forceBoss) {

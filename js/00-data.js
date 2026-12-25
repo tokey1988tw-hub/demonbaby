@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.61.05-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.61.06-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -1475,6 +1475,7 @@ const DB = {
         "blt_reaper_mythic": { n: "死神腰帶", legend: true, mythic: true, type: "acc", slot: "belt", ac: 5, str: 2, dex: 2, con: 2, int: 2, wis: 2, cha: 2, mhp: 350, dr: 4, weightCap: 600, bossDmgPct: 10, req: "all", safe: 0, p: 2800000, gachaWeight: 0, d: "【神話】凝聚鐮刀死神支配權能的黑曜深淵腰帶。AC-5、全六維+2、HP+350、傷害減免+4、負重上限+600、對頭目傷害+10%。死神支配套裝（2件：HP+500、MP+250、最終全傷害+8%、全異常抗性+10%；3件：最終全傷害+15%、對頭目傷害+15%、攻擊或施法 10% 召喚【死神之鐮】造成 220% 無視防禦暗黑斬擊）。" },
         "ring_reaper_mythic": { n: "死神戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 4, extraDmg: 6, mdmg: 6, extraHit: 6, magicHit: 6, hardSkinIgnorePct: 6, spellIgnoreMrPct: 8, reaperRingEff: true, req: "all", safe: 0, p: 3200000, gachaWeight: 0, d: "【神話】鑲嵌鐮刀死神猩紅魂晶的終極神話戒指。AC-4、近/遠/魔傷害+6、全命中+6、無視硬皮減傷 6%、無視魔抗 8%；【死神收割】攻擊或施法 12% 機率追加暗黑真傷並吸取 3% 最大 HP（CD 4 秒）。死神支配套裝部件之一。" },
         "ring_dom_morph": { n: "變身支配戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 3, atkSpdPct: 12, abnormalResist: 15, domAllDmgPct: 8, req: "all", safe: 0, p: 2600000, gachaWeight: 0, d: "【神話】蘊含支配之塔空間魔力的頂級神話戒指。AC-3、攻擊速度+12%、全異常抗性+15%、最終全傷害+8%。死神支配套裝部件之一。" },
+        "ring_dom_teleport": { n: "瞬間移動支配戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 2, mhp: 120, mr: 10, extraHit: 3, magicHit: 3, req: "all", safe: 0, p: 3000000, gachaWeight: 0, noSell: true, noJunk: true, noBuyOrder: true, unique: true, img: "assets/icons/items/瞬間移動支配戒指.png", d: "【神話】以傳送控制戒指融合支配之塔終局聖材昇華的空間神戒。攜帶在背包即可生效（無需裝備，多顆不疊加）：完整繼承手動瞬移／傳送術必出 BOSS 效果，並使在線與離線掛機的被動遇 BOSS 機率提升至 ×2.0（野地上限 8%，不影響長老之室／攻城區／唯一王）；穿戴於戒指欄再享 AC-2、HP+120、MR+10、全命中+3。" },
         "armguard_ugnus": { n: "烏格奴斯的臂甲", legend: true, mythic: true, type: "arm", slot: "shield", ac: 7, extraHit: 6, mcrit: 6, rcrit: 6, magicCrit: 6, mcritDmg: 18, rcritDmg: 18, magicCritDmg: 18, armguard: { stat: "dr", base: 4, th: [2, 4, 6], hpPerEn: 15 }, ugnusArmEff: true, req: "all", safe: 4, p: 3000000, gachaWeight: 0, d: "【神話】傲慢的烏格奴斯熔鋼鍛成的副手神話臂甲（全職可與雙手武器並用；每強化+1 HP+15，達+5/+7/+9再提升減傷）。AC-7、全命中+6、全爆擊率+6%、全爆擊傷害+18%；【傲慢破甲】攻擊或施法 15% 機率粉碎目標防禦 5 秒（對其造成的所有傷害+14%，CD 6 秒）。死神支配套裝部件之一。" },
         "mat_faded_awaken_remnant": { n: "褪色覺醒的殘渣", type: "etc", p: 5000, noUse: true, noJunk: true, c: "text-purple-300", gachaWeight: 0, d: "支配之塔魔物與頭目掉落的覺醒碎片。可在傲慢之塔 1 樓交給 NPC「羅安」以 20 個與 100 萬金幣提煉為 1 個「覺醒的殘渣」。" },
         "mat_awaken_remnant": { n: "覺醒的殘渣", type: "etc", p: 50000, noUse: true, noJunk: true, c: "text-fuchsia-300", gachaWeight: 0, d: "由覺醒頭目掉落或以褪色覺醒的殘渣合成的純粹結晶。可在傲慢之塔 1 樓「羅安」處鍛造支配神話飾品／臂甲、夢幻傳送符與七階魔法娃娃。" },

@@ -1019,6 +1019,12 @@
         else if (typeof utBossSpawnChance === 'function' && utBossSpawnChance(map) != null) chance = Math.max(chance, utBossSpawnChance(map));
         else if (typeof cpBossSpawnChance === 'function' && cpBossSpawnChance(map) != null) chance = Math.max(chance, cpBossSpawnChance(map));
         else if (typeof aqwkBossSpawnChance === 'function' && aqwkBossSpawnChance(map) != null) chance = Math.max(chance, aqwkBossSpawnChance(map));
+        // 💍 v4.61.06 瞬間移動支配戒指：背包攜帶即於離線掛機同步享被動遇王率 ×2.0（不影響長老之室；上限保護不壓低既有高機率地圖）
+        let domTeleportActive = (map !== 'elder_room' && typeof hasDomTeleportRing === 'function' && hasDomTeleportRing());
+        if (domTeleportActive) {
+            chance = Math.min(Math.max(chance, 0.08), chance * 2.0);
+        }
+        result.domTeleportActive = domTeleportActive;
         let encounters = _offlineBinomial(normalKills, chance);
         if (!encounters) return result;
         let split = _offlineSplitUniform(pool, encounters);
@@ -1564,6 +1570,7 @@
                     '<span>獲得金幣</span><b style="color:#fde047;">' + result.gold.toLocaleString() + '</b>' +
                     '<span>擊殺怪物</span><b style="color:#c4b5fd;">' + result.kills.toLocaleString() + '</b>' +
                     (result.bossKills > 0 ? '<span>擊殺頭目</span><b style="color:#fca5a5;">' + result.bossKills.toLocaleString() + '</b>' : '') +
+                    ((typeof hasDomTeleportRing === 'function' && hasDomTeleportRing()) ? '<span>💍 支配戒指</span><b style="color:#38bdf8;">被動遇王率 ×2.0 生效中</b>' : '') +
                     '<span>掉落物品</span><b style="color:#fef08a;">' + result.itemCount.toLocaleString() + '</b>' +
                     '<span>怪物卡片</span><b style="color:#93c5fd;">' + result.cardCount.toLocaleString() + '</b>' +
                     (result.potionUsed > 0 ? '<span>消耗藥水</span><b style="color:#fda4af;">' + _offlineEsc(potionName) + ' × ' + result.potionUsed.toLocaleString() + '</b>' : '') +

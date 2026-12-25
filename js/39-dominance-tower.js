@@ -301,6 +301,19 @@ const ROAN_RECIPES = [
     desc: '攻速 +12%、全異常抗性 +15%、常駐最終全傷害 +8%（死神支配套裝核心部件）。'
   },
   {
+    tab: 'gear', id: 'ring_dom_teleport', cnt: 1, tag: '神話戒指', gold: 350000000,
+    req: [
+      { id: 'acc_116', cnt: 1 },
+      { id: 'mat_awaken_remnant', cnt: 220 },
+      { id: 'mat_reaper_breath', cnt: 55 },
+      { id: 'sherine_crystal_relic', cnt: 100 },
+      { id: 'aden_holy_emblem', cnt: 25 },
+      { id: 'mat_aurakia_essence', cnt: 15 },
+      { id: 'mat_ken_soul_crystal', cnt: 20 }
+    ],
+    desc: '【困難升級】由傳送控制戒指昇華！背包攜帶即繼承手動瞬移必出 BOSS，並使在線與離線掛機遇王率 ×2.0；穿戴再享 AC-2、HP+120、MR+10、全命中+3。'
+  },
+  {
     tab: 'gear', id: 'blt_reaper_mythic', cnt: 1, tag: '神話腰帶', gold: 350000000,
     req: [
       { id: 'mat_awaken_remnant', cnt: 220 },
@@ -837,7 +850,16 @@ function roanCanCraft(recipe) {
   if (!recipe || !DB.items[recipe.id]) return { ok: false, reason: '配方無效' };
   if ((player.gold || 0) < (recipe.gold || 0)) return { ok: false, reason: '金幣不足' };
   for (let r of _roanReq(recipe)) {
-    if (!domHasItem(r.id, r.cnt, player)) return { ok: false, reason: `缺少 ${DB.items[r.id] ? DB.items[r.id].n : r.id}` };
+    let unlockedHave = (player.inv || []).reduce((sum, it) => sum + (it && it.id === r.id && !it.lock ? (it.cnt || 1) : 0), 0);
+    if (unlockedHave < r.cnt) {
+      let itemName = DB.items[r.id] ? DB.items[r.id].n : r.id;
+      let anyInInvOrEq = (player.inv || []).some(it => it && it.id === r.id)
+        || (player.eq && Object.values(player.eq).some(e => e && e.id === r.id));
+      if (anyInInvOrEq) {
+        return { ok: false, reason: `請先將【${itemName}】卸下並解除鎖定後放於背包中再製作` };
+      }
+      return { ok: false, reason: `缺少 ${itemName}` };
+    }
   }
   return { ok: true };
 }
@@ -846,7 +868,7 @@ function roanConsumeItem(itemId, qty) {
   let left = qty;
   for (let i = player.inv.length - 1; i >= 0 && left > 0; i--) {
     let it = player.inv[i];
-    if (!it || it.id !== itemId) continue;
+    if (!it || it.id !== itemId || it.lock) continue;
     let take = Math.min(left, it.cnt || 1);
     if ((it.cnt || 1) > take) it.cnt -= take;
     else player.inv.splice(i, 1);

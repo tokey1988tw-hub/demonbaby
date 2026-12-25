@@ -2203,6 +2203,11 @@ function spawnMob(idx) {
         let _aqBc = aqwkBossSpawnChance(mapState.current);
         if (_aqBc != null) _normalBossChance = Math.max(_normalBossChance, _aqBc);
     }
+    // 💍 v4.61.06 瞬間移動支配戒指：背包攜帶即發動被動遇 BOSS 機率 ×2.0（野地上限 8%，不壓低既有高機率地圖）
+    if (typeof hasDomTeleportRing === 'function' && hasDomTeleportRing()) {
+        let _cap = Math.max(_normalBossChance, 0.08);
+        _normalBossChance = Math.min(_cap, _normalBossChance * 2.0);
+    }
     // 🔥 v4.1 炎魔要塞・煉獄玉座：場上若已有任意階段炎魔（1/2/3階）存活，不再重複出新炎魔
     let _balrogAlive = (mapState.current === 'balrog_throne') && mapState.mobs.some(m => m && m.balrogPhase > 0 && !m._dead);
     // 🌑 v4.2 吉爾塔斯王座：場上若已有任意階段吉爾塔斯（1/2階）存活，不再重複出新吉爾塔斯
