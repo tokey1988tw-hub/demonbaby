@@ -1776,8 +1776,8 @@ function procFreeMagicSkill(t, skId, en, areaHit, sourceItem, illusionRecoverMp)
     }
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
     let _fmWpn = (sourceItem && sourceItem.type === 'wpn') ? sourceItem : (player.eq && player.eq.wpn ? DB.items[player.eq.wpn.id] : null);
-    let _fmIgnMr = ((_fmWpn && _fmWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_fmIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _fmIgnMr) / 100));
+    let _fmIgnMr = ((_fmWpn && _fmWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_fmIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _fmIgnMr) : Math.floor(effMr * (1 - Math.min(50, _fmIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let isCrit = Math.random() * 100 < player.d.magicCrit;
     let spCoef = (sourceItem && sourceItem.type === 'wpn')
@@ -1965,8 +1965,8 @@ function _procWeaponSpellHit(t, sp, en, illusionRecoverMp) {
     let _procWpn = player.eq.wpn && DB.items[player.eq.wpn.id];
     let core = magicBaseDamage(roll(sp.dice[0], sp.dice[1]), player.d, sp.flat || 0, true) * weaponMagicDamageCoef(player.d, _procWpn, t, sp.ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-    let _procIgnMr = ((_procWpn && _procWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_procIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _procIgnMr) / 100));
+    let _procIgnMr = ((_procWpn && _procWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_procIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _procIgnMr) : Math.floor(effMr * (1 - Math.min(50, _procIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let _cm = elementCounterMult(sp.ele, t.e);   // ⚔️ 屬性剋制倍率 ×1.4(剋)/×0.6(被剋)/×1
     let d = Math.floor(core * mrFactor);
@@ -2022,8 +2022,8 @@ function laiaWandHitProc(t) {
     let sp = w.meleeHitSpell; let en = capWpnEn(inst.en);
     let core = magicBaseDamage(roll(sp.dice[0], sp.dice[1]), player.d, sp.flat || 0, true) * weaponMagicDamageCoef(player.d, w, t, sp.ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-    let _laiaIgnMr = ((w && w.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_laiaIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _laiaIgnMr) / 100));
+    let _laiaIgnMr = ((w && w.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_laiaIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _laiaIgnMr) : Math.floor(effMr * (1 - Math.min(50, _laiaIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let wasFrozen = !!(t.st && t.st.freeze > 0);
     let d = Math.floor(core * mrFactor);

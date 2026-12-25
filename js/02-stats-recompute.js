@@ -1443,6 +1443,12 @@ function bossRelicIgnoreHardSkinPct(p) {
     if (p && p._polyHardSkinIgnorePct > 0) pct = Math.min(1, pct + p._polyHardSkinIgnorePct / 100);   // 🦋 v7.9.15 天堂R 變身無視硬皮減傷
     return pct;
 }
+const SPELL_IGNMR_CAP = 50;   // 🔮 v4.61.20 全遊戲法系無視魔抗統一上限（單一真相）
+function applySpellIgnoreMr(effMr, totalPct) {
+    let base = Math.max(0, effMr || 0);
+    if (!(base > 0) || !(totalPct > 0)) return base;
+    return Math.max(0, Math.floor(base * (1 - Math.min(SPELL_IGNMR_CAP, totalPct) / 100)));
+}
 function bossRelicIgnoreMrPct(p) {
     let pct = 0;
     let rc = bossResonanceCfg(p);
@@ -1461,7 +1467,7 @@ function bossRelicIgnoreMrPct(p) {
     if (p && p.d && p.d.reforgeIgnoreMrPct > 0) pct += p.d.reforgeIgnoreMrPct;   // 💰 v4.4 黑市重鑄「虛空破魔」無視魔抗
     if (p && p.d && p.d.ancIgnoreMrPct > 0) pct += p.d.ancIgnoreMrPct;           // ✨ v4.19 遠古系「太初」無視魔抗
     if (p && p._polySpellIgnoreMrPct > 0) pct += p._polySpellIgnoreMrPct;   // 🦋 v7.9.15 天堂R 變身無視魔抗
-    return Math.min(75, pct);
+    return Math.min(SPELL_IGNMR_CAP, pct);
 }
 function bossRelicDmgTakenMult(p) {
     let m = 1.0;

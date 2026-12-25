@@ -772,6 +772,8 @@ function isRelicStoneItem(it) {
 const RELIC_TIER_MIN_POWER_PCT = { 1: 10, 2: 18, 3: 26, 4: 35 };
 // 🛡️ v4.61.19 各階遺物石破硬皮分階倍率（T1:3~15%/5★21% · T2:9~25%/5★35% · T3:21~40%/5★56% · T4:35~50%/5★70%）
 const RELIC_HARDSKIN_TIER_MULT = { 1: 0.30, 2: 0.50, 3: 0.80, 4: 1.00 };
+// 🔮 v4.61.20 各階遺物石破魔抗分階倍率（對齊主動法術 50% 上限：T2 血祭短刀 5/15/21%、T4 長老法核 14/20/28%）
+const RELIC_SPELL_MR_TIER_MULT = { 1: 0.20, 2: 0.30, 3: 0.45, 4: 0.60 };
 
 function rsMinPowerPctForTier(tier) {
   let t = Math.max(1, Math.min(4, Math.floor(Number(tier) || 1)));
@@ -1168,9 +1170,13 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
     let _hsTierMult = RELIC_HARDSKIN_TIER_MULT[Number(meta.tier) || 1] || 1;
     specials.hardSkinPenPct = Math.max(1, Math.round(p * 100 * _hsTierMult)); // T1:3~21% / T2:9~35% / T3:21~56% / T4:35~70%
   }
-  if (op.spellIgnoreMr) specials.spellIgnoreMrPct = Math.round(p * 100);
+  if (op.spellIgnoreMr) {
+    let _mrTierMult = RELIC_SPELL_MR_TIER_MULT[Number(meta.tier) || 1] || 0.30;
+    specials.spellIgnoreMrPct = Math.max(1, Math.round(p * 100 * _mrTierMult)); // T2 血祭短刀: 5% / 15% / 5★ 21%
+  }
   if (typeof op.spellIgnoreMrPct === 'number' && op.spellIgnoreMrPct > 0) {
-    specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, _sInt(op.spellIgnoreMrPct, 1));
+    let _mrPctScale = (Number(meta.tier) || 1) >= 4 ? 1.6 : 1; // T4 長老法核(25)補償二次折半 → 14% / 20% / 5★ 28%
+    specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, Math.max(1, Math.round(op.spellIgnoreMrPct * p * _mrPctScale)));
   }
   if (op.immPoison)     specials.poisonResist     = Math.round(p * 100);
   if (op.immFreeze)     specials.freezeResist     = Math.round(p * 100);
@@ -1668,9 +1674,9 @@ function rsApplyAllSocketedStats(ent, d) {
     }
   }
 
-  // 🛡️ v4.61.18 P0 修遺物石順序相依 Bug：先取所有一般遺物石 max，最後再疊加專屬昇華；重複破甲石溢出改「最高全額＋其餘×25%」
+  // 🛡️ v4.61.18 P0 修遺物石順序相依 Bug：先取所有一般遺物石 max，最後再疊加專屬昇華；重複破甲石溢出改「最高全額＋其餘×25%」；v4.61.20 破魔抗彙總上限對齊主動魔法 50%
   rc.hardSkinPenPct = Math.min(85, _maxSpHardSkinPen + _ascHardSkinPenSum);
-  rc.spellIgnoreMrPct = Math.min(75, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
+  rc.spellIgnoreMrPct = Math.min(typeof SPELL_IGNMR_CAP === 'number' ? SPELL_IGNMR_CAP : 50, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
   if (_spHardSkinPens.length > 0) {
     _spHardSkinPens.sort((a, b) => b - a);
     let _restPen = 0;

@@ -3477,8 +3477,8 @@ function qiguPlayerAttack(target, wpn) {
     let effMr = (target.st && target.st.mrhalf > 0) ? (target.mr / 2) : target.mr;
     if (target.st && (target.st.confuse > 0 || target.st.panic > 0)) effMr = Math.max(0, effMr - 10);   // 🔮 混亂/恐慌：MR-10（下限0，與其他魔法路徑 mrMult(Math.max(0,...)) 一致）
     let _wgQigu = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus((player.eq && player.eq.wpn) || wpn, player.classicMode) : null;
-    { let _qmr = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_impact') ? 15 : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_soul_destroy') ? 15 : 0);
-      if (_qmr > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _qmr) / 100)); }
+    { let _qmr = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_impact') ? 15 : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_soul_destroy') ? 15 : 0);
+      if (_qmr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _qmr) : Math.floor(effMr * (1 - Math.min(50, _qmr) / 100)); }
     let ignoreMr = (player.mastery === 'i_qigu' && wpn.qigu);   // 🔮 奇古獸精通：裝備奇古獸時無視魔抗
     let dmg = Math.max(1, Math.floor(raw * (ignoreMr ? 1 : mrMult(effMr))));
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(ele, target.e)));   // ⚔️ 屬性剋制 ×1.4(剋)/×0.6(被剋)（取代舊 +6）
@@ -3554,8 +3554,8 @@ function qiguPlayerAttack(target, wpn) {
             let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
             let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
             if (qt.st && (qt.st.confuse > 0 || qt.st.panic > 0)) qEffMr = Math.max(0, qEffMr - 10);
-            { let _qmr2 = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0);
-              if (_qmr2 > 0) qEffMr = Math.floor(qEffMr * (1 - Math.min(75, _qmr2) / 100)); }
+            { let _qmr2 = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+              if (_qmr2 > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _qmr2) : Math.floor(qEffMr * (1 - Math.min(50, _qmr2) / 100)); }
             let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
             qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
             qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(player.eq.wpn)));

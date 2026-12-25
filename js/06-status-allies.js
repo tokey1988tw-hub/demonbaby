@@ -921,7 +921,7 @@ function allyQiguAttack(ally, t, wpn) {
     let raw = magicBaseDamage(roll(1, dice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, t, ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
     let _wgAQ = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus((ally.eq && ally.eq.wpn) || wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-    if (_wgAQ && _wgAQ.ignMrPct > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _wgAQ.ignMrPct) / 100));
+    if (_wgAQ && _wgAQ.ignMrPct > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _wgAQ.ignMrPct) : Math.floor(effMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
     let ignoreMr = (ally.mastery === 'i_qigu' && wpn.qigu);
     let dmg = Math.max(1, Math.floor(raw * (ignoreMr ? 1 : mrMult(effMr))));
     dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq.wpn)));
@@ -966,7 +966,7 @@ function allyQiguAttack(ally, t, wpn) {
             let qDice = (qt.s === 'L') ? wpn.dmgL : wpn.dmgS;
             let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
             let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
-            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = Math.floor(qEffMr * (1 - Math.min(75, _wgAQ.ignMrPct) / 100));
+            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _wgAQ.ignMrPct) : Math.floor(qEffMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
             let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
             qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(ally.eq.wpn)));
             if (_wgAQ && _wgAQ.magicDmgPct > 0) qDmg = Math.max(1, Math.floor(qDmg * (1 + _wgAQ.magicDmgPct / 100)));
@@ -1396,7 +1396,7 @@ function allyCastMagic(ally, sk) {
     let _wgAMag = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(ally.eq && ally.eq.wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
     targets.forEach(t => {
         let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-        if (_wgAMag && _wgAMag.isMagic && _wgAMag.ignMrPct > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _wgAMag.ignMrPct) / 100));
+        if (_wgAMag && _wgAMag.isMagic && _wgAMag.ignMrPct > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _wgAMag.ignMrPct) : Math.floor(effMr * (1 - Math.min(50, _wgAMag.ignMrPct) / 100));
         let mrFactor = mrMult(effMr);
         let isCrit = Math.random()*100 < (d.magicCrit||0);
         let critMult = isCrit ? (1 + (d.magicCritDmg||0)/100) : 1;

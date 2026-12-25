@@ -1055,7 +1055,7 @@ function castSkillInner(skId) {
                 let _wgCast = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(player.eq.wpn, player.classicMode) : null;
                 let _lrMag = (typeof lrMagicBonusParams === 'function') ? lrMagicBonusParams(player, skId, sk) : null;
                 let _ignMrTotal = ((_castWpn && _castWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgCast && _wgCast.isMagic && _wgCast.ignMrPct) || 0) + ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0) + ((t._lrGreatRevealUntil || 0) > state.ticks ? 10 : 0) + ((t._lrInvisBreakUntil || 0) > state.ticks ? 12 : 0);
-                if (_ignMrTotal > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _ignMrTotal) / 100));   // 🎯 v4.59 法系無視 MR 上限由 75% 調降為 50%
+                if (_ignMrTotal > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _ignMrTotal) : Math.floor(effMr * (1 - Math.min(50, _ignMrTotal) / 100));   // 🎯 v4.61.20 統一呼叫 applySpellIgnoreMr（50% 上限）
                 let mrFactor = (_castWpn && _castWpn.spellIgnoreMr) ? 1 : mrMult(effMr);   // 🏺 v3.6.44 血祭儀式短刀：施放的傷害魔法無視目標魔法抗性
 
                 let dmgArray = sk.multiDmg || (sk.dmgDice ? [[sk.dmgDice[0], sk.dmgDice[1]]] : []);

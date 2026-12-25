@@ -4047,7 +4047,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     }
     let hasRed = !isOsiris && lrHasSkill(player, 'sk_illu_ensnare_red');
     let magBonus = lrMagicBonusParams(player, skId, sk);
-    let baseIgnMr = (isOsiris ? 30 : 20) + (magBonus.ignoreMrPct || 0);
+    let baseIgnMr = (isOsiris ? 30 : 20) + (magBonus.ignoreMrPct || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
     let skillMult = (isOsiris ? 2.8 : (hasRed ? 2.6 : 2.2)) * (magBonus.dmgMult || 1.0);
     let dStat = player.d || {};
     let spVal = Math.max(10, (dStat.magicDmg || 0) + Math.floor((dStat.int || 12) * 0.8));
@@ -4057,7 +4057,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     let totalAll = 0, anyCrit = false;
     targets.forEach(m => {
       if (player.dead || !m || m.curHp <= 0 || m._dead) return;
-      let effMr = Math.max(0, Math.floor((m.mr || 0) * (1 - Math.min(75, baseIgnMr) / 100)));
+      let effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(m.mr || 0, baseIgnMr) : Math.max(0, Math.floor((m.mr || 0) * (1 - Math.min(50, baseIgnMr) / 100)));
       let mrF = (typeof mrMult === 'function') ? mrMult(effMr) : Math.max(0.3, 1 - effMr * 0.005);
       let isCrit = (Math.random() * 100 < critRate);
       if (isCrit) { anyCrit = true; lrOnMagicOrQiguCrit(player); }
@@ -4803,10 +4803,10 @@ function _lrCalcP9MagicDamage(t, ele, diceSum, flatBase, tier) {
   let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : (t.mr || 0);
   if (t.st && t.st.muddywater > 0) effMr = Math.floor(effMr * 0.75);
   let _lrMag = (typeof lrMagicBonusParams === 'function') ? lrMagicBonusParams(player, '', { ele: ele || 'none' }) : null;
-  let _ignMr = ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
+  let _ignMr = ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
   if ((t._lrGreatRevealUntil || 0) > _lrNowTicks()) _ignMr += 10;
   if ((t._lrInvisBreakUntil || 0) > _lrNowTicks()) _ignMr += 12;
-  if (_ignMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _ignMr) / 100));
+  if (_ignMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _ignMr) : Math.floor(effMr * (1 - Math.min(50, _ignMr) / 100));
   let _wpn = player.eq && player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
   let mrFactor = (_wpn && _wpn.spellIgnoreMr) ? 1 : (typeof mrMult === 'function' ? mrMult(Math.max(0, effMr)) : 1);
   let critRate = (dStats.magicCrit || 0) + ((_lrMag && _lrMag.bonusCrit) || 0) + lrP10MobCritBonus(t);
