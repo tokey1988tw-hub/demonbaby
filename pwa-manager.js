@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.61.13';
+  const PWA_VERSION = 'v4.61.14';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
