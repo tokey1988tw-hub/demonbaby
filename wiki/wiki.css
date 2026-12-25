@@ -311,19 +311,117 @@ a:hover { text-decoration: underline; }
   background: rgba(15,23,42,0.9); border: 1px solid #293855; color: #cbd5e1;
 }
 .w-stat-chip b { color: #7dd3fc; }
+.w-stat-chip b.chip-crit { color: #fb923c; }
+.w-stat-chip b.chip-boss { color: #f472b6; }
+.w-stat-chip b.chip-special { color: #34d399; }
 .w-desc { font-size: 12px; color: #cbd5e1; margin-top: 6px; line-height: 1.5; }
 .w-meta-line { font-size: 11.5px; color: var(--text-dim); margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(100,116,139,0.3); }
 
-/* 進階屬性篩選面板 */
+/* 道具裝備三層式篩選控制列・流派預設・已選摘要・現代化膠囊 */
+.w-it-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 10px;
+}
+.w-it-controls .w-select { min-height: 38px; flex: 0 1 190px; }
+.w-adv-toggle { margin-left: auto; min-height: 38px; }
+
+.w-preset-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.w-preset-label { font-size: 12px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
+.w-preset-pill { font-size: 12px; padding: 5px 11px; min-height: 34px; }
+
+.w-active-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 8px 12px; margin-bottom: 12px;
+  background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(71, 85, 105, 0.65);
+  border-radius: 10px;
+}
+.w-filter-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(30, 64, 175, 0.55); border: 1px solid rgba(96, 165, 250, 0.55);
+  color: #eff6ff; font-size: 12px; font-weight: 600; min-height: 28px;
+}
+.w-filter-chip button {
+  background: none; border: none; color: #cbd5e1; cursor: pointer;
+  font-size: 14px; line-height: 1; padding: 0 2px;
+}
+.w-filter-chip button:hover { color: #fff; }
+.w-clear-all {
+  background: rgba(127, 29, 29, 0.55); border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca; border-radius: 999px; padding: 4px 10px; font-size: 11.5px;
+  font-weight: 700; cursor: pointer; min-height: 28px;
+}
+.w-hit-count { margin-left: auto; color: #fde68a; font-size: 12px; font-weight: 800; }
+
+/* 進階屬性篩選面板（現代化膠囊按鈕） */
 .w-adv-panel {
   background: #0f172a; border: 1px solid var(--border); border-radius: 11px;
   padding: 12px 14px; margin-bottom: 14px;
 }
-.w-adv-group-title { font-size: 11.5px; font-weight: 800; color: #93c5fd; margin: 8px 0 5px; }
+.w-adv-group-head {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; margin: 8px 0 6px;
+}
+.w-cls-mode-toggle { display: inline-flex; gap: 4px; }
+.w-mini-btn {
+  padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  border: 1px solid #334155; background: rgba(15, 23, 42, 0.9); color: #94a3b8;
+  cursor: pointer; min-height: 30px;
+}
+.w-mini-btn.active {
+  background: rgba(146, 64, 14, 0.75); border-color: #f59e0b; color: #fef3c7;
+}
+.w-adv-group-title { font-size: 12px; font-weight: 800; color: #93c5fd; margin: 10px 0 6px; }
+.w-adv-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-adv-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid #334155; background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; min-height: 36px; transition: all 0.14s ease;
+  user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.w-adv-pill:hover { border-color: #64748b; color: #fff; }
+.w-adv-pill.active {
+  background: rgba(30, 64, 175, 0.85); border-color: #60a5fa; color: #fff;
+}
+.w-adv-pill.cls.active {
+  background: rgba(146, 64, 14, 0.85); border-color: #f59e0b; color: #fef3c7;
+}
 .w-adv-checks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .w-adv-checks label {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; color: #cbd5e1; cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .w-pills-scroll {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .w-pills-scroll::-webkit-scrollbar { display: none; }
+  .w-pills-scroll .w-pill { flex: 0 0 auto; min-height: 38px; }
+  .w-it-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .w-it-controls .w-select { width: 100%; min-height: 40px; }
+  .w-adv-toggle { grid-column: 1 / -1; width: 100%; margin-left: 0; min-height: 44px; }
+  .w-preset-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+  .w-preset-row .w-preset-pill { flex: 0 0 auto; min-height: 36px; }
+  .w-adv-pill { min-height: 40px; padding: 6px 13px; font-size: 13px; }
 }
 
 /* 表格 */

@@ -771,8 +771,8 @@
     q: '',
     selClass: 'knight',
     skCls: 'all', skGrade: 'all',
-    itCat: 'all', itSub: 'all', itPage: 1,
-    advOpen: false, advMode: 'AND', advClasses: new Set(), advAttrs: new Set(), advRelicOnly: false,
+    itCat: 'all', itSub: 'all', itTier: 'all', itSort: 'default', itPage: 1,
+    advOpen: false, advMode: 'AND', advClasses: new Set(), advClassMode: 'include_all', advAttrs: new Set(), advSource: 'all', advPreset: '', advRelicOnly: false,
     mobMap: 'ALL', mobBossOnly: false, mobPage: 1,
     craftTown: 'all',
     colTab: 'equip', colSub: '',
@@ -1122,30 +1122,112 @@
       ${list.length > 120 ? `<div class="w-pager">目前顯示前 120 筆（共 ${list.length} 筆），請使用上方搜尋或篩選縮小範圍。</div>` : ''}`;
   }
 
-  // ==================== 4. 道具裝備（含 AND/OR 進階篩選） ====================
+  // ==================== 4. 道具裝備（三層式現代膠囊篩選・武器12類・排序・流派預設） ====================
+  const WPN_SUB_CATS = [
+    ['sword', '單手劍'], ['twohand', '雙手劍'], ['dagger', '短劍／匕首'],
+    ['bow', '弓／弩'], ['staff', '魔杖'], ['axe', '斧頭／鈍器'],
+    ['spear', '矛／槍'], ['dual', '雙刀'], ['claw', '鋼爪'],
+    ['chainsword', '鎖鏈劍'], ['kiringku', '奇古獸'], ['arrow', '箭矢']
+  ];
+  const WPN_SUB_LABELS = Object.fromEntries(WPN_SUB_CATS);
+
+  function getWeaponSubCat(it) {
+    if (!it || it.type !== 'wpn') return '';
+    if (it.isArrow) return 'arrow';
+    const n = String(it.n || '');
+    if (/短劍|匕首/.test(n)) return 'dagger';
+    if (/雙刀/.test(n)) return 'dual';
+    if (/鋼爪|利爪|爪/.test(n)) return 'claw';
+    if (it.chainsword || /鎖鏈劍/.test(n)) return 'chainsword';
+    if (/奇古獸/.test(n)) return 'kiringku';
+    if (it.isBow || /弓|弩|鐵手甲/.test(n)) return 'bow';
+    if (/魔杖|法杖|手杖|杖/.test(n)) return 'staff';
+    if (/斧|鎚|錘|木棒|木棍|鈍器|弗萊爾/.test(n)) return 'axe';
+    if (/矛|戟|長槍|三叉戟|槍/.test(n)) return 'spear';
+    if (/雙手劍|巨劍|大劍/.test(n) || it.w2h) return 'twohand';
+    return 'sword';
+  }
+
   const ADV_ATTR_GROUPS = [
-    { title: '基本屬性', attrs: [['str', '力量'], ['dex', '敏捷'], ['con', '體質'], ['int', '智力'], ['wis', '精神'], ['cha', '魅力']] },
-    { title: '戰鬥能力', attrs: [['dmgBonus', '額外傷害'], ['hit', '命中'], ['meleeDmg', '近戰傷害'], ['rangedDmg', '遠距傷害'], ['magicDmg', '魔法傷害'], ['sp', '魔攻 SP'], ['atkSpdPct', '攻擊速度'], ['ignHardSkin', '無視硬皮']] },
-    { title: '生存與抗性', attrs: [['ac', '防禦 AC'], ['dr', '傷害減免'], ['mr', '魔防 MR'], ['er', '迴避 ER'], ['mhp', '最大 HP'], ['mmp', '最大 MP'], ['hpR', '回血'], ['mpR', '回魔'], ['weightCap', '負重上限']] },
-    { title: '屬性與特殊', attrs: [['resFire', '火抗'], ['resWater', '水抗'], ['resWind', '風抗'], ['resEarth', '地抗'], ['mythic', '神話階'], ['legend', '傳說階'], ['relic', '遺物']] }
+    {
+      title: '基本六維',
+      attrs: [['str', '力量'], ['dex', '敏捷'], ['con', '體質'], ['int', '智力'], ['wis', '精神'], ['cha', '魅力']]
+    },
+    {
+      title: '輸出與爆擊',
+      attrs: [
+        ['dmgBonus', '額外傷害'], ['hit', '命中／全命中'], ['meleeDmg', '近戰傷害'], ['rangedDmg', '遠距傷害'],
+        ['magicDmg', '魔法傷害'], ['sp', '魔攻 SP'], ['atkSpdPct', '攻擊速度'],
+        ['critRate', '爆擊率'], ['critDmg', '爆擊傷害'], ['bossDmgPct', '對頭目增傷'],
+        ['domAllDmgPct', '最終全傷害'], ['spellProc', '魔法發動']
+      ]
+    },
+    {
+      title: '防禦與生存',
+      attrs: [
+        ['ac', '防禦 AC'], ['dr', '傷害減免 DR'], ['mr', '魔防 MR'], ['er', '迴避 ER'],
+        ['mhp', '最大 HP'], ['mmp', '最大 MP'], ['hpR', '回血'], ['mpR', '回魔'], ['weightCap', '負重上限']
+      ]
+    },
+    {
+      title: '特化與抗性',
+      attrs: [
+        ['resFire', '火抗'], ['resWater', '水抗'], ['resWind', '風抗'], ['resEarth', '地抗'],
+        ['abnormalResist', '全異常抗性'], ['immAbnormal', '免疫異常'],
+        ['ignHardSkin', '無視硬皮'], ['spellIgnoreMrPct', '無視魔抗'], ['stealth', '隱身']
+      ]
+    }
+  ];
+  const ADV_ATTR_LABELS = Object.fromEntries(ADV_ATTR_GROUPS.flatMap(g => g.attrs));
+
+  const ITEM_PRESETS = [
+    { key: 'melee',  label: '⚔️ 近戰輸出', mode: 'OR', tier: 'all',    attrs: ['meleeDmg', 'dmgBonus', 'hit', 'critRate', 'critDmg'] },
+    { key: 'ranged', label: '🏹 遠距弓手', mode: 'OR', tier: 'all',    attrs: ['rangedDmg', 'hit', 'critRate', 'critDmg', 'dex'] },
+    { key: 'mage',   label: '🔮 法系魔攻', mode: 'OR', tier: 'all',    attrs: ['magicDmg', 'sp', 'spellIgnoreMrPct', 'critRate', 'int'] },
+    { key: 'tank',   label: '🛡️ 坦度減傷', mode: 'OR', tier: 'all',    attrs: ['dr', 'mr', 'mhp', 'abnormalResist', 'immAbnormal'] },
+    { key: 'mythic', label: '👑 神話終局', mode: 'OR', tier: 'mythic', attrs: [] }
   ];
 
   function itemHasAttr(it, key) {
-    if (key === 'sp') return !!(it.sp || it.extraMp);
-    if (key === 'ignHardSkin') return !!(it.ignHardSkin || it.hardSkinIgnorePct);
-    if (key === 'mythic' || key === 'legend' || key === 'relic') return !!it[key];
-    return Number(it[key]) > 0 || (key === 'ac' && Number(it.ac) !== 0);
+    if (key === 'dmgBonus') return Number(it.dmgBonus) > 0 || Number(it.extraDmg) > 0;
+    if (key === 'hit') return Number(it.hit) > 0 || Number(it.extraHit) > 0 || Number(it.magicHit) > 0;
+    if (key === 'magicDmg') return Number(it.magicDmg) > 0 || Number(it.mdmg) > 0;
+    if (key === 'sp') return Number(it.sp) > 0 || Number(it.extraMp) > 0;
+    if (key === 'critRate') return Number(it.mcrit) > 0 || Number(it.rcrit) > 0 || Number(it.magicCrit) > 0;
+    if (key === 'critDmg') return Number(it.mcritDmg) > 0 || Number(it.rcritDmg) > 0 || Number(it.magicCritDmg) > 0;
+    if (key === 'ignHardSkin') return !!(it.ignHardSkin || Number(it.hardSkinIgnorePct) > 0);
+    if (key === 'immAbnormal') return !!(it.immPoison || it.immStone);
+    if (key === 'stealth' || key === 'spellProc') return !!it[key];
+    if (key === 'ac') return Number(it.ac) !== 0 && !isNaN(Number(it.ac));
+    return Number(it[key]) > 0;
+  }
+
+  function itemSortVal(it, sortKey) {
+    if (sortKey === 'atk') return (Number(it.dmgL) || 0) * 100 + (Number(it.dmgS) || 0);
+    if (sortKey === 'ac') return Number(it.ac) || 0;
+    if (sortKey === 'dmgBonus') return Math.max(Number(it.dmgBonus) || 0, Number(it.extraDmg) || 0);
+    if (sortKey === 'hit') return Math.max(Number(it.hit) || 0, Number(it.extraHit) || 0, Number(it.magicHit) || 0);
+    if (sortKey === 'sp') return Math.max(Number(it.sp) || 0, Number(it.extraMp) || 0);
+    if (sortKey === 'dr') return Number(it.dr) || 0;
+    if (sortKey === 'mhp') return Number(it.mhp) || 0;
+    if (sortKey === 'mr') return Number(it.mr) || 0;
+    if (sortKey === 'price') return Number(it.p) || 0;
+    return 0;
   }
 
   function itemStatsChips(it) {
     const out = [];
     if (it.type === 'wpn' && (it.dmgS || it.dmgL)) out.push(`攻擊 <b>${it.dmgS || 0}/${it.dmgL || 0}</b>`);
     if (it.ac) out.push(`AC <b>${it.ac > 0 ? '-' + it.ac : '+' + Math.abs(it.ac)}</b>`);
-    if (it.dmgBonus) out.push(`額傷 <b>+${it.dmgBonus}</b>`);
-    if (it.hit) out.push(`命中 <b>+${it.hit}</b>`);
+    const bonusDmg = Math.max(Number(it.dmgBonus) || 0, Number(it.extraDmg) || 0);
+    if (bonusDmg) out.push(`額傷 <b>+${bonusDmg}</b>`);
+    const hitVal = Math.max(Number(it.hit) || 0, Number(it.extraHit) || 0);
+    if (hitVal) out.push(`命中 <b>+${hitVal}</b>`);
+    if (it.magicHit && it.magicHit !== hitVal) out.push(`魔命 <b>+${it.magicHit}</b>`);
     if (it.meleeDmg) out.push(`近傷 <b>+${it.meleeDmg}</b>`);
     if (it.rangedDmg) out.push(`遠傷 <b>+${it.rangedDmg}</b>`);
-    if (it.magicDmg) out.push(`魔傷 <b>+${it.magicDmg}</b>`);
+    const mDmg = Math.max(Number(it.magicDmg) || 0, Number(it.mdmg) || 0);
+    if (mDmg) out.push(`魔傷 <b>+${mDmg}</b>`);
     if (it.sp || it.extraMp) out.push(`SP <b>+${it.sp || it.extraMp}</b>`);
     if (it.dr) out.push(`減傷 <b>+${it.dr}</b>`);
     if (it.mr) out.push(`魔防 <b>+${it.mr}</b>`);
@@ -1159,6 +1241,19 @@
     [['str', '力量'], ['dex', '敏捷'], ['con', '體質'], ['int', '智力'], ['wis', '精神'], ['cha', '魅力']].forEach(([k, lbl]) => {
       if (it[k]) out.push(`${lbl} <b>+${it[k]}</b>`);
     });
+    const critMax = Math.max(Number(it.mcrit) || 0, Number(it.rcrit) || 0, Number(it.magicCrit) || 0);
+    if (critMax) out.push(`爆擊率 <b class="chip-crit">+${critMax}%</b>`);
+    const critDmgMax = Math.max(Number(it.mcritDmg) || 0, Number(it.rcritDmg) || 0, Number(it.magicCritDmg) || 0);
+    if (critDmgMax) out.push(`爆擊傷 <b class="chip-crit">+${critDmgMax}%</b>`);
+    if (it.bossDmgPct) out.push(`對王傷 <b class="chip-boss">+${it.bossDmgPct}%</b>`);
+    if (it.domAllDmgPct) out.push(`全傷害 <b class="chip-boss">+${it.domAllDmgPct}%</b>`);
+    if (it.hardSkinIgnorePct) out.push(`無視硬皮 <b class="chip-special">${it.hardSkinIgnorePct}%</b>`);
+    else if (it.ignHardSkin) out.push(`無視硬皮 <b class="chip-special">✓</b>`);
+    if (it.spellIgnoreMrPct) out.push(`無視魔抗 <b class="chip-special">${it.spellIgnoreMrPct}%</b>`);
+    if (it.abnormalResist) out.push(`異常抗性 <b>+${it.abnormalResist}%</b>`);
+    if (it.immPoison || it.immStone) out.push(`免疫異常 <b class="chip-special">✓</b>`);
+    if (it.stealth) out.push(`隱身 <b class="chip-special">✓</b>`);
+    if (it.spellProc) out.push(`魔法發動 <b class="chip-special">✓</b>`);
     if (it.safe != null && (it.type === 'wpn' || it.type === 'arm' || it.type === 'acc')) out.push(`安定 <b>+${it.safe}</b>`);
     return out;
   }
@@ -1177,7 +1272,7 @@
       );
       setHeader('道具裝備 — 套裝組合', `${setList.length} 套`);
       return `
-        <div class="w-pills">${cats.map(([k, l]) => `<button class="w-pill${k === 'sets' ? ' gold' : ''}${S.itCat === k ? ' active' : ''}" onclick="WikiApp.setItemCat('${k}')">${l}</button>`).join('')}</div>
+        <div class="w-pills w-pills-scroll">${cats.map(([k, l]) => `<button class="w-pill${k === 'sets' ? ' gold' : ''}${S.itCat === k ? ' active' : ''}" onclick="WikiApp.setItemCat('${k}')">${l}</button>`).join('')}</div>
         <div class="w-grid-2">
           ${setList.map(g => `
             <div class="w-card w-card-gold">
@@ -1191,25 +1286,60 @@
     }
 
     const allItems = Object.keys(db.items || {}).map(id => ({ id, it: db.items[id] })).filter(x => x.it && x.it.n);
-    const filtered = allItems.filter(({ it }) => {
+    const filtered = allItems.filter(({ id, it }) => {
       if (S.itCat === 'wpn' && it.type !== 'wpn') return false;
       if (S.itCat === 'arm' && it.type !== 'arm') return false;
       if (S.itCat === 'acc' && it.type !== 'acc') return false;
       if (S.itCat === 'misc' && (it.type === 'wpn' || it.type === 'arm' || it.type === 'acc')) return false;
       if (S.itCat === 'relic' && !it.relic) return false;
+
+      // 品質篩選
+      if (S.itTier === 'mythic' && !it.mythic) return false;
+      if (S.itTier === 'legend' && !(it.legend && !it.mythic)) return false;
+      if (S.itTier === 'relic' && !it.relic) return false;
+      if (S.itTier === 'normal' && (it.mythic || it.legend || it.relic)) return false;
       if (S.advRelicOnly && !it.relic) return false;
-      if (S.itSub !== 'all' && it.slot !== S.itSub && it.type !== S.itSub) return false;
-      if (S.advClasses.size > 0) {
-        if (it.req && it.req !== 'all') {
-          const rlist = String(it.req).split(',').map(s => s.trim());
-          if (![...S.advClasses].some(c => rlist.includes(c))) return false;
+
+      // 子分類（武器 12 類 / 防具部位 / 飾品部位）
+      if (S.itSub !== 'all') {
+        if (S.itCat === 'wpn') {
+          if (getWeaponSubCat(it) !== S.itSub) return false;
+        } else if (it.slot !== S.itSub && it.type !== S.itSub) {
+          return false;
         }
       }
+
+      // 職業篩選（1A：預設含全職通用裝，排除無職業關聯的雜項材料；可切「僅本職專屬」）
+      if (S.advClasses.size > 0) {
+        const isEquip = it.type === 'wpn' || it.type === 'arm' || it.type === 'acc';
+        const isSkillBk = it.type === 'skillbk';
+        if (!isEquip && !isSkillBk) return false;
+        if (isSkillBk) {
+          const skCls = it.lrCls || (it.sk && db.skills && db.skills[it.sk] && db.skills[it.sk].cls) || '';
+          if (!skCls || !S.advClasses.has(skCls)) return false;
+        } else {
+          const reqStr = String(it.req || 'all').trim();
+          if (reqStr === 'all') {
+            if (S.advClassMode === 'exclusive') return false;
+          } else {
+            const rlist = reqStr.split(',').map(s => s.trim());
+            if (![...S.advClasses].some(c => rlist.includes(c))) return false;
+          }
+        }
+      }
+
+      // 進階屬性篩選
       if (S.advAttrs.size > 0) {
         const arr = [...S.advAttrs];
         const ok = S.advMode === 'AND' ? arr.every(k => itemHasAttr(it, k)) : arr.some(k => itemHasAttr(it, k));
         if (!ok) return false;
       }
+
+      // 取得來源篩選
+      if (S.advSource === 'drop' && !(IDX.itemDrops[id] && IDX.itemDrops[id].length)) return false;
+      if (S.advSource === 'craft' && !(IDX.itemCraft[id] && IDX.itemCraft[id].length)) return false;
+      if (S.advSource === 'shop' && !(IDX.itemShops[id] && IDX.itemShops[id].length)) return false;
+
       if (kw) {
         const hay = `${it.n} ${it.d || ''}`.toLowerCase();
         if (!hay.includes(kw)) return false;
@@ -1217,45 +1347,101 @@
       return true;
     });
 
+    if (S.itSort !== 'default') {
+      filtered.sort((a, b) => itemSortVal(b.it, S.itSort) - itemSortVal(a.it, S.itSort));
+    }
+
     const perPage = 24;
     const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
     if (S.itPage > totalPages) S.itPage = 1;
     const pageRows = filtered.slice((S.itPage - 1) * perPage, S.itPage * perPage);
     setHeader('道具裝備', `顯示 ${pageRows.length} / ${filtered.length} 件`);
 
-    const subSlots = S.itCat === 'arm' ? ['helm', 'armor', 'shin', 'tshirt', 'cloak', 'gloves', 'boots', 'shield']
-      : (S.itCat === 'acc' ? ['amulet', 'ear', 'ring', 'belt', 'eye', 'totem', 'doll'] : []);
+    const subSlots = S.itCat === 'wpn' ? WPN_SUB_CATS
+      : (S.itCat === 'arm' ? ['helm', 'armor', 'shin', 'tshirt', 'cloak', 'gloves', 'boots', 'shield'].map(s => [s, SLOT_NAMES[s] || s])
+      : (S.itCat === 'acc' ? ['amulet', 'ear', 'ring', 'belt', 'eye', 'totem', 'doll'].map(s => [s, SLOT_NAMES[s] || s]) : []));
+
+    const tierLabels = { mythic: '🟣 神話', legend: '🟡 傳說', relic: '🔵 遺物', normal: '⬜ 一般' };
+    const srcLabels = { drop: '👹 怪物掉落', craft: '⚒️ 工坊製作', shop: '🛒 商店購買' };
+    const activeChips = [];
+    if (S.itTier !== 'all') activeChips.push({ lbl: tierLabels[S.itTier] || S.itTier, act: "WikiApp.set('itTier','all',true)" });
+    if (S.advSource !== 'all') activeChips.push({ lbl: srcLabels[S.advSource] || S.advSource, act: "WikiApp.set('advSource','all',true)" });
+    S.advClasses.forEach(c => activeChips.push({ lbl: `${CLS_NAMES[c] || c}${S.advClassMode === 'exclusive' ? '(專屬)' : ''}`, act: `WikiApp.toggleAdvSet('advClasses','${c}')` }));
+    S.advAttrs.forEach(k => activeChips.push({ lbl: ADV_ATTR_LABELS[k] || k, act: `WikiApp.toggleAdvSet('advAttrs','${k}')` }));
+
+    const advCount = S.advAttrs.size + S.advClasses.size + (S.advSource !== 'all' ? 1 : 0);
 
     return `
-      <div class="w-pills">
+      <div class="w-pills w-pills-scroll">
         ${cats.map(([k, l]) => `<button class="w-pill${k === 'sets' ? ' gold' : ''}${S.itCat === k ? ' active' : ''}" onclick="WikiApp.setItemCat('${k}')">${l}</button>`).join('')}
-        <button class="w-btn${S.advOpen ? ' w-btn-primary' : ''}" style="margin-left:auto;" onclick="WikiApp.toggleAdv()">🎛️ 進階屬性篩選${S.advAttrs.size + S.advClasses.size + (S.advRelicOnly ? 1 : 0) > 0 ? ` (${S.advAttrs.size + S.advClasses.size + (S.advRelicOnly ? 1 : 0)})` : ''}</button>
       </div>
       ${subSlots.length ? `
-        <div class="w-pills">
-          <button class="w-pill${S.itSub === 'all' ? ' active' : ''}" onclick="WikiApp.set('itSub','all',true)">全部部位</button>
-          ${subSlots.map(s => `<button class="w-pill${S.itSub === s ? ' active' : ''}" onclick="WikiApp.set('itSub','${s}',true)">${SLOT_NAMES[s] || s}</button>`).join('')}
+        <div class="w-pills w-pills-scroll">
+          <button class="w-pill${S.itSub === 'all' ? ' active' : ''}" onclick="WikiApp.set('itSub','all',true)">${S.itCat === 'wpn' ? '全部武器' : '全部部位'}</button>
+          ${subSlots.map(([s, lbl]) => `<button class="w-pill${S.itSub === s ? ' active' : ''}" onclick="WikiApp.set('itSub','${s}',true)">${lbl}</button>`).join('')}
+        </div>` : ''}
+      <div class="w-it-controls">
+        <select class="w-select" aria-label="品質階級" onchange="WikiApp.set('itTier',this.value,true)">
+          <option value="all" ${S.itTier === 'all' ? 'selected' : ''}>全部品質</option>
+          <option value="mythic" ${S.itTier === 'mythic' ? 'selected' : ''}>🟣 神話階</option>
+          <option value="legend" ${S.itTier === 'legend' ? 'selected' : ''}>🟡 傳說階</option>
+          <option value="relic" ${S.itTier === 'relic' ? 'selected' : ''}>🔵 遺物</option>
+          <option value="normal" ${S.itTier === 'normal' ? 'selected' : ''}>⬜ 一般／進階</option>
+        </select>
+        <select class="w-select" aria-label="排序方式" onchange="WikiApp.set('itSort',this.value,true)">
+          <option value="default" ${S.itSort === 'default' ? 'selected' : ''}>排序：預設</option>
+          <option value="atk" ${S.itSort === 'atk' ? 'selected' : ''}>⚔️ 攻擊力高→低</option>
+          <option value="ac" ${S.itSort === 'ac' ? 'selected' : ''}>🛡️ 防禦 AC 高→低</option>
+          <option value="dmgBonus" ${S.itSort === 'dmgBonus' ? 'selected' : ''}>💥 額外傷害高→低</option>
+          <option value="hit" ${S.itSort === 'hit' ? 'selected' : ''}>🎯 命中高→低</option>
+          <option value="sp" ${S.itSort === 'sp' ? 'selected' : ''}>✨ 魔攻 SP 高→低</option>
+          <option value="dr" ${S.itSort === 'dr' ? 'selected' : ''}>🧱 傷害減免 DR 高→低</option>
+          <option value="mhp" ${S.itSort === 'mhp' ? 'selected' : ''}>❤️ 最大 HP 高→低</option>
+          <option value="mr" ${S.itSort === 'mr' ? 'selected' : ''}>🔵 魔防 MR 高→低</option>
+          <option value="price" ${S.itSort === 'price' ? 'selected' : ''}>💰 價格高→低</option>
+        </select>
+        <button type="button" class="w-btn w-adv-toggle${S.advOpen || advCount > 0 ? ' w-btn-primary' : ''}" onclick="WikiApp.toggleAdv()">🎛️ 進階屬性${advCount > 0 ? ` (${advCount})` : ''}${S.advOpen ? ' ▲' : ' ▼'}</button>
+      </div>
+      <div class="w-preset-row">
+        <span class="w-preset-label">流派快選：</span>
+        ${ITEM_PRESETS.map(p => `<button type="button" class="w-pill w-preset-pill${S.advPreset === p.key ? ' active' : ''}" onclick="WikiApp.applyItemPreset('${p.key}')">${p.label}</button>`).join('')}
+      </div>
+      ${activeChips.length ? `
+        <div class="w-active-filters">
+          ${activeChips.map(c => `<span class="w-filter-chip">${esc(c.lbl)}<button type="button" onclick="${c.act}" aria-label="移除條件">×</button></span>`).join('')}
+          <button type="button" class="w-clear-all" onclick="WikiApp.clearAdv()">全部清除</button>
+          <span class="w-hit-count">命中 ${filtered.length} 件</span>
         </div>` : ''}
       ${S.advOpen ? `
         <div class="w-adv-panel">
           <div class="w-toolbar" style="margin-bottom:8px;">
             <span style="font-size:12px;font-weight:700;color:#fde68a;">屬性條件：</span>
-            <button class="w-btn${S.advMode === 'AND' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','AND',true)">全部符合 (AND)</button>
-            <button class="w-btn${S.advMode === 'OR' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','OR',true)">任一符合 (OR)</button>
-            <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-              <input type="checkbox" ${S.advRelicOnly ? 'checked' : ''} onchange="WikiApp.toggleRelicOnly()" /> 只顯示遺物
-            </label>
-            <button class="w-btn" style="margin-left:auto;" onclick="WikiApp.clearAdv()">清除篩選</button>
+            <button type="button" class="w-btn${S.advMode === 'AND' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','AND',true)">全部符合 (AND)</button>
+            <button type="button" class="w-btn${S.advMode === 'OR' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','OR',true)">任一符合 (OR)</button>
+            <button type="button" class="w-btn" style="margin-left:auto;" onclick="WikiApp.clearAdv()">清除篩選</button>
+            <button type="button" class="w-btn" onclick="WikiApp.toggleAdv()">✕ 收合</button>
           </div>
-          <div class="w-adv-group-title">限定職業（多選）</div>
-          <div class="w-adv-checks">
-            ${CLS_ORDER.map(c => `<label><input type="checkbox" ${S.advClasses.has(c) ? 'checked' : ''} onchange="WikiApp.toggleAdvSet('advClasses','${c}')" />${CLS_NAMES[c]}</label>`).join('')}
+          <div class="w-adv-group-head">
+            <span class="w-adv-group-title" style="margin:0;">限定職業（多選）</span>
+            <span class="w-cls-mode-toggle">
+              <button type="button" class="w-mini-btn${S.advClassMode === 'include_all' ? ' active' : ''}" onclick="WikiApp.set('advClassMode','include_all',true)">含全職通用裝</button>
+              <button type="button" class="w-mini-btn${S.advClassMode === 'exclusive' ? ' active' : ''}" onclick="WikiApp.set('advClassMode','exclusive',true)">僅本職專屬</button>
+            </span>
+          </div>
+          <div class="w-adv-pills">
+            ${CLS_ORDER.map(c => `<button type="button" class="w-adv-pill cls${S.advClasses.has(c) ? ' active' : ''}" onclick="WikiApp.toggleAdvSet('advClasses','${c}')">${CLS_NAMES[c]}</button>`).join('')}
           </div>
           ${ADV_ATTR_GROUPS.map(g => `
             <div class="w-adv-group-title">${g.title}</div>
-            <div class="w-adv-checks">
-              ${g.attrs.map(([k, l]) => `<label><input type="checkbox" ${S.advAttrs.has(k) ? 'checked' : ''} onchange="WikiApp.toggleAdvSet('advAttrs','${k}')" />${l}</label>`).join('')}
+            <div class="w-adv-pills">
+              ${g.attrs.map(([k, l]) => `<button type="button" class="w-adv-pill${S.advAttrs.has(k) ? ' active' : ''}" onclick="WikiApp.toggleAdvSet('advAttrs','${k}')">${l}</button>`).join('')}
             </div>`).join('')}
+          <div class="w-adv-group-title">取得來源</div>
+          <div class="w-adv-pills">
+            ${[['all', '全部來源'], ['drop', '👹 怪物掉落'], ['craft', '⚒️ 工坊製作'], ['shop', '🛒 商店購買']].map(([k, l]) =>
+              `<button type="button" class="w-adv-pill${S.advSource === k ? ' active' : ''}" onclick="WikiApp.set('advSource','${k}',true)">${l}</button>`
+            ).join('')}
+          </div>
         </div>` : ''}
       <div class="w-grid-3">
         ${pageRows.map(({ id, it }) => {
@@ -1266,13 +1452,14 @@
           const tierBadge = it.mythic ? '<span class="w-badge w-b-mythic">神話</span>'
             : (it.relic ? '<span class="w-badge w-b-relic">遺物</span>'
             : (it.legend ? '<span class="w-badge w-b-legend">傳說</span>' : ''));
+          const subLabel = it.type === 'wpn' ? (WPN_SUB_LABELS[getWeaponSubCat(it)] || '武器') : (SLOT_NAMES[it.slot] || '道具');
           return `
             <div class="w-card">
               <div class="w-item-head">
                 <img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" />
                 <div style="min-width:0;flex:1;">
                   <div class="w-item-title">${esc(it.n)}</div>
-                  <div class="w-item-sub">${tierBadge} <span class="w-badge">${SLOT_NAMES[it.slot] || (it.type === 'wpn' ? '武器' : '道具')}</span></div>
+                  <div class="w-item-sub">${tierBadge} <span class="w-badge">${subLabel}</span></div>
                 </div>
               </div>
               ${chips.length ? `<div class="w-stat-list">${chips.map(c => `<span class="w-stat-chip">${c}</span>`).join('')}</div>` : ''}
@@ -2522,9 +2709,34 @@
     toggleRelicOnly() { S.advRelicOnly = !S.advRelicOnly; S.itPage = 1; render(); },
     toggleAdvSet(field, key) {
       if (S[field].has(key)) S[field].delete(key); else S[field].add(key);
+      S.advPreset = '';
       S.itPage = 1; render();
     },
-    clearAdv() { S.advClasses.clear(); S.advAttrs.clear(); S.advRelicOnly = false; S.itPage = 1; render(); },
+    applyItemPreset(key) {
+      if (S.advPreset === key) {
+        this.clearAdv();
+        return;
+      }
+      const p = ITEM_PRESETS.find(x => x.key === key);
+      if (!p) return;
+      S.advPreset = key;
+      S.advMode = p.mode || 'OR';
+      S.itTier = p.tier || 'all';
+      S.advAttrs = new Set(p.attrs || []);
+      S.itPage = 1;
+      render();
+    },
+    clearAdv() {
+      S.advClasses.clear();
+      S.advAttrs.clear();
+      S.advRelicOnly = false;
+      S.advSource = 'all';
+      S.itTier = 'all';
+      S.advPreset = '';
+      S.advClassMode = 'include_all';
+      S.itPage = 1;
+      render();
+    },
     toggleMobBoss() { S.mobBossOnly = !S.mobBossOnly; S.mobPage = 1; render(); },
     page(field, delta) { S[field] = Math.max(1, (S[field] || 1) + delta); scrollWikiTop(); render(); },
     sortDrop(col) {
