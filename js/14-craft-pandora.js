@@ -2111,6 +2111,7 @@ function renderPandoraBanner() {
     } else if (el) {
         el.style.display = 'none';
     }
+    try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
 }
 
 // 系統與物品日誌標題列右側：顯示黑市「最新上架」的商品（權重1＝亮紫，其餘＝白色）
@@ -2259,6 +2260,9 @@ function pandoraRenderMarket(div) {
             </div>`;
         }).join('') : `<div class="text-slate-400 text-sm text-center py-10">此篩選條件下目前沒有商品。</div>`;
 
+        let xmasShopCard = '';
+        try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.getMarketCardHTML === 'function') xmasShopCard = window.XmasGiftEvent.getMarketCardHTML(); } catch (e) {}
+
         let bodyHtml = '';
         if (_pandoraMobTab === 'shop') {
             bodyHtml = `
@@ -2267,7 +2271,7 @@ function pandoraRenderMarket(div) {
                 <button type="button" class="mob-pan-fpill${_pandoraMobFilter === 'avail' ? ' active' : ''}" onclick="pandoraMobSetFilter('avail')">可購買 (${availCount})</button>
                 <button type="button" class="mob-pan-fpill${_pandoraMobFilter === 'uncollected' ? ' active' : ''}" onclick="pandoraMobSetFilter('uncollected')">✨ 未收藏 (${uncolCount})</button>
               </div>
-              <div class="mob-pan-body"><div class="mob-pan-shopgrid">${mobCardsHtml}</div></div>`;
+              <div class="mob-pan-body">${xmasShopCard}<div class="mob-pan-shopgrid">${mobCardsHtml}</div></div>`;
         } else if (_pandoraMobTab === 'order') {
             bodyHtml = `
               <div class="mob-pan-body">
@@ -2368,6 +2372,7 @@ function pandoraRenderMarket(div) {
                 ${orderItem ? '<button class="pandora-buy-cancel" onclick="pandoraCancelBuyOrder()">取消收購</button>' : ''}
             </div>
         </div>
+        ${(window.XmasGiftEvent && typeof window.XmasGiftEvent.getMarketCardHTML === 'function') ? window.XmasGiftEvent.getMarketCardHTML() : ''}
         <div class="pandora-market-grid">${cards}</div>
         ${relicBoard}
         <p id="pandora-msg" class="font-bold text-center shrink-0 empty:hidden">${_pandoraNoticeHTML(m)}</p>

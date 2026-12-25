@@ -4370,7 +4370,34 @@ function lrRollBossSkillDrops(mob) {
 // =========================================================================
 // 五、天堂R 職業技能自選箱互動視窗（使用後任選 1 本同階技能書）
 // =========================================================================
+let _lrSkillBoxFilter = 'all';   // 'all' | 'cur'
+let _lrSkillBoxActiveUid = null;
+let _lrClaimLock = false;
+
+function _lrSyncFencerCoreHeroBooks() {
+  if (typeof DB === 'undefined' || !DB || !DB.items || !DB.skills) return;
+  const heroList = LINEAGE_R_BOOKS_BY_GRADE['英雄'] || (LINEAGE_R_BOOKS_BY_GRADE['英雄'] = []);
+  const existing = new Set(heroList.map(r => r && r.bookId));
+  for (const [bookId, bk] of Object.entries(DB.items)) {
+    if (!bk || bk.type !== 'skillbk' || bk.lrCls !== 'fencer' || bk.lrGrade !== '英雄') continue;
+    if (existing.has(bookId)) continue;
+    const sk = DB.skills[bk.sk];
+    if (!sk) continue;
+    heroList.push({
+      phase: 0,
+      cls: 'fencer',
+      grade: '英雄',
+      reqLv: sk.reqF || sk.reqLv || 60,
+      skId: bk.sk,
+      bookId: bookId,
+      reqSkill: sk.reqSkill || null
+    });
+    existing.add(bookId);
+  }
+}
+
 function _lrSkillBoxPool(grade) {
+  if (grade === '英雄') _lrSyncFencerCoreHeroBooks();
   let pool = (LINEAGE_R_BOOKS_BY_GRADE[grade] || []).slice();
   if (grade === '神話') {
     pool = pool.concat(LINEAGE_R_BOOKS_BY_GRADE['唯一'] || []);
@@ -4378,24 +4405,41 @@ function _lrSkillBoxPool(grade) {
   return pool;
 }
 
-function openLineageRSkillBox(item) {
+function setLineageRSkillBoxFilter(mode) {
+  if (_lrClaimLock) return;
+  _lrSkillBoxFilter = (mode === 'cur') ? 'cur' : 'all';
+  if (_lrSkillBoxActiveUid && typeof player !== 'undefined' && player && Array.isArray(player.inv)) {
+    const liveItem = player.inv.find(i => i && i.uid === _lrSkillBoxActiveUid);
+    if (liveItem) openLineageRSkillBox(liveItem, true);
+  }
+}
+
+function openLineageRSkillBox(item, keepFilter) {
   if (!item || typeof player === 'undefined' || !player) return false;
   let boxDef = DB.items[item.id];
   if (!boxDef || boxDef.eff !== 'r_skillbox') return false;
   let grade = boxDef.boxGrade || '英雄';
-  let pool = _lrSkillBoxPool(grade);
-  if (!pool.length) {
+  let fullPool = _lrSkillBoxPool(grade);
+  if (!fullPool.length) {
     if (typeof logSys === 'function') logSys('<span class="text-amber-300">此階級目前尚無可選技能書。</span>');
     return false;
   }
 
+  _lrSkillBoxActiveUid = item.uid;
+  if (!keepFilter) _lrSkillBoxFilter = 'all';
+
   // 優先將「目前角色職業」排在最前方
-  pool.sort((a, b) => {
+  fullPool.sort((a, b) => {
     let aCur = a.cls === player.cls ? 0 : 1;
     let bCur = b.cls === player.cls ? 0 : 1;
     if (aCur !== bCur) return aCur - bCur;
     return (a.reqLv || 0) - (b.reqLv || 0);
   });
+
+  const curClsCount = fullPool.filter(r => r.cls === player.cls).length;
+  const pool = (_lrSkillBoxFilter === 'cur' && curClsCount > 0)
+    ? fullPool.filter(r => r.cls === player.cls)
+    : fullPool;
 
   if (typeof closeModal === 'function') {
     let im = document.getElementById('item-modal');
@@ -4406,13 +4450,15 @@ function openLineageRSkillBox(item) {
   if (!modal && typeof document !== 'undefined' && document.body) {
     modal = document.createElement('div');
     modal.id = 'lr-skillbox-modal';
-    modal.className = 'fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4';
+    modal.className = 'fixed inset-0 z-[10250] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4';
     modal.onclick = function (ev) { if (ev.target === modal) closeLineageRSkillBox(); };
     document.body.appendChild(modal);
   }
   if (!modal) return false;
+  modal.style.zIndex = '10250';
 
   let gm = LINEAGE_R_GRADE_META[grade] || LINEAGE_R_GRADE_META['英雄'];
+  let curClsLabel = LINEAGE_R_CLS_LABELS[player.cls] || player.cls || '當前職業';
   let rowsHtml = pool.map(rec => {
     let sk = DB.skills[rec.skId];
     let bk = DB.items[rec.bookId];
@@ -4433,7 +4479,7 @@ function openLineageRSkillBox(item) {
     ].filter(Boolean).join(' ');
 
     return `
-      <div class="flex items-center justify-between gap-3 p-2.5 rounded-lg border ${isCurCls ? 'border-amber-500/60 bg-slate-900/95' : 'border-slate-700/80 bg-slate-900/70'}">
+      <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-lg border ${isCurCls ? 'border-amber-500/60 bg-slate-900/95' : 'border-slate-700/80 bg-slate-900/70'}">
         <div class="flex items-start gap-2.5 min-w-0 flex-1">
           <img src="${iconUrl}" onerror="this.style.display='none'" class="w-11 h-11 object-contain rounded bg-slate-950 ${sbFrame || 'border border-slate-700'} shrink-0 mt-0.5">
           <div class="min-w-0">
@@ -4444,21 +4490,25 @@ function openLineageRSkillBox(item) {
             <div class="text-[11px] text-slate-300 mt-1 leading-relaxed">${sk.desc || bk.d || ''}</div>
           </div>
         </div>
-        <button type="button" onclick="claimLineageRSkillBox('${item.uid}', '${rec.bookId}')" class="btn px-3.5 py-2 text-xs font-bold shrink-0" style="background:${rowGm.bg};border-color:${rowGm.border};color:#fff;">選擇領取</button>
+        <button type="button" onclick="this.disabled=true;if(!claimLineageRSkillBox('${item.uid}', '${rec.bookId}'))this.disabled=false;" class="btn px-3.5 py-2.5 min-h-[44px] text-xs font-bold shrink-0" style="background:${rowGm.bg};border-color:${rowGm.border};color:#fff;">選擇領取</button>
       </div>
     `;
   }).join('');
 
   modal.innerHTML = `
-    <div class="w-full max-w-2xl max-h-[85vh] flex flex-col bg-slate-950/95 rounded-2xl border-2 shadow-2xl overflow-hidden" style="border-color:${gm.border};">
-      <div class="flex items-center justify-between px-5 py-3 border-b border-slate-700" style="background:${gm.bg};">
-        <div>
-          <div class="text-lg font-bold" style="color:${gm.color};">📦 ${boxDef.n}</div>
+    <div class="w-full max-w-2xl max-h-[86vh] flex flex-col bg-slate-950/95 rounded-2xl border-2 shadow-2xl overflow-hidden" style="border-color:${gm.border};">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700" style="background:${gm.bg};">
+        <div class="min-w-0 pr-2">
+          <div class="text-base sm:text-lg font-bold truncate" style="color:${gm.color};">📦 ${boxDef.n}</div>
           <div class="text-xs text-slate-200 mt-0.5">剩餘持有：${item.cnt || 1} 個 — 請點選欲領取的${grade === '神話' ? '神話／唯一' : grade}階技能書（每次消耗 1 箱）</div>
         </div>
-        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-1 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold">✕ 關閉</button>
+        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-2 min-h-[40px] bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold shrink-0">✕ 關閉</button>
       </div>
-      <div class="p-4 flex flex-col gap-2 overflow-y-auto">${rowsHtml}</div>
+      <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/90 shrink-0">
+        <button type="button" onclick="setLineageRSkillBoxFilter('all')" class="btn px-3 py-1.5 text-xs font-bold ${_lrSkillBoxFilter === 'all' ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}">全部職業 (${fullPool.length})</button>
+        <button type="button" onclick="setLineageRSkillBoxFilter('cur')" ${curClsCount === 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs font-bold ${curClsCount === 0 ? 'opacity-50 cursor-not-allowed bg-slate-800 border-slate-700 text-slate-500' : (_lrSkillBoxFilter === 'cur' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300')}">🎯 只看${curClsLabel} (${curClsCount})</button>
+      </div>
+      <div class="p-3 sm:p-4 flex flex-col gap-2 overflow-y-auto">${rowsHtml}</div>
     </div>
   `;
   modal.classList.remove('hidden');
@@ -4466,42 +4516,50 @@ function openLineageRSkillBox(item) {
 }
 
 function closeLineageRSkillBox() {
+  _lrSkillBoxActiveUid = null;
   if (typeof document === 'undefined') return;
   let modal = document.getElementById('lr-skillbox-modal');
   if (modal) modal.classList.add('hidden');
 }
 
 function claimLineageRSkillBox(boxUid, bookId) {
-  let idx = (player.inv || []).findIndex(i => i && i.uid === boxUid);
-  if (idx === -1) {
-    if (typeof logSys === 'function') logSys('<span class="text-red-400">背包中已無對應自選技能箱。</span>');
-    closeLineageRSkillBox();
-    return false;
-  }
-  let boxItem = player.inv[idx];
-  let boxDef = DB.items[boxItem.id];
-  if (!boxDef || boxDef.eff !== 'r_skillbox') return false;
-  let validPool = _lrSkillBoxPool(boxDef.boxGrade);
-  if (!validPool.some(r => r.bookId === bookId) || !DB.items[bookId]) {
-    if (typeof logSys === 'function') logSys('<span class="text-red-400">無效的技能書選擇。</span>');
-    return false;
-  }
+  if (_lrClaimLock) return false;
   if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
     return runItemTransaction('開啟自選技能箱', () => claimLineageRSkillBox(boxUid, bookId));
   }
+  _lrClaimLock = true;
+  try {
+    let idx = (player.inv || []).findIndex(i => i && i.uid === boxUid);
+    if (idx === -1) {
+      if (typeof logSys === 'function') logSys('<span class="text-red-400">背包中已無對應自選技能箱。</span>');
+      closeLineageRSkillBox();
+      return false;
+    }
+    let boxItem = player.inv[idx];
+    let boxDef = DB.items[boxItem.id];
+    if (!boxDef || boxDef.eff !== 'r_skillbox') return false;
+    let validPool = _lrSkillBoxPool(boxDef.boxGrade);
+    if (!validPool.some(r => r.bookId === bookId) || !DB.items[bookId]) {
+      if (typeof logSys === 'function') logSys('<span class="text-red-400">無效的技能書選擇。</span>');
+      return false;
+    }
 
-  boxItem.cnt = (boxItem.cnt || 1) - 1;
-  if (boxItem.cnt <= 0) player.inv.splice(idx, 1);
+    const curCnt = (typeof boxItem.cnt === 'number' && boxItem.cnt > 0) ? boxItem.cnt : 1;
+    boxItem.cnt = curCnt - 1;
+    if (boxItem.cnt <= 0) player.inv.splice(idx, 1);
 
-  gainItem(bookId, 1, false, true);
-  if (typeof logSys === 'function') {
-    logSys(`<span class="text-amber-300 font-bold">📦 開啟【${boxDef.n}】，自選獲得【${DB.items[bookId].n}】×1！</span>`);
+    gainItem(bookId, 1, false, true);
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-amber-300 font-bold">📦 開啟【${boxDef.n}】，自選獲得【${DB.items[bookId].n}】×1！</span>`);
+    }
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs(true);
+    if (typeof updateUI === 'function') updateUI();
+    closeLineageRSkillBox();
+    return true;
+  } finally {
+    _lrClaimLock = false;
   }
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof renderTabs === 'function') renderTabs(true);
-  if (typeof updateUI === 'function') updateUI();
-  closeLineageRSkillBox();
-  return true;
 }
 
 // =========================================================================

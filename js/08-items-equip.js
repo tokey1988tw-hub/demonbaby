@@ -787,6 +787,7 @@ function useItem(u, silent = false) {
     if (d.eff === 'antqueen_box') { if (silent) return; if (typeof openAntQueenBox === 'function') openAntQueenBox(item, 1); return; }   // 👑 開啟巨蟻女皇的黃金寶箱
     if (d.eff === 'wyvern_king_box') { if (silent) return; if (typeof openWyvernKingBox === 'function') openWyvernKingBox(item, 1); return; }   // 🐉 開啟飛龍王的寶箱
     if (d.eff === 'r_skillbox') { if (silent) return; if (typeof openLineageRSkillBox === 'function') openLineageRSkillBox(item); return; }   // 📦 v5.4 開啟天堂R職業技能自選箱
+    if (d.eff === 'xmas_gift_box') { if (silent) return; if (window.XmasGiftEvent && typeof window.XmasGiftEvent.openBox === 'function') window.XmasGiftEvent.openBox(item); return; }   // 🎄 v4.61.04 開啟聖誕禮物盒子（必得英雄職業技能自選箱）
 
     // 🗼 封印的傲慢之塔傳送符：使用後解封，獲得對應的 傲慢之塔傳送符（消耗 1 個）
     if (d.eff === 'pride_unseal') {
@@ -1029,9 +1030,10 @@ function useItem(u, silent = false) {
         }
 
         if(!player.skills.includes(d.sk)) {
+            if (!player.inv.some(i => i && i.uid === item.uid) || (item.cnt || 0) <= 0) return;
+            consume(item);
             player.skills.push(d.sk);
             logSys(`學習了技能: <span class="text-cyan-300">${DB.skills[d.sk].n}</span>`);
-            consume(item);
             if (typeof calcStats === 'function') calcStats();   // 🔧 v5.4 習得被動技能即時套用能力重算
             renderTabs();
             renderSkillSelects();
