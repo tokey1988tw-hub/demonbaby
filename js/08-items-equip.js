@@ -1015,18 +1015,20 @@ function useItem(u, silent = false) {
     //    現行強化唯一入口＝ showEnhanceOptions / doEnhance。
     } else if (d.type === 'skillbk') {
         let sd = DB.skills[d.sk];
-        let reqLv = skillReqLv(sd, d.sk);   // 🏅 集中化：含魔導精通特例（妖精可學四項法師法術）
-        if(reqLv === undefined) { logSys(`你的職業無法學習「${sd.n}」。`); return; }
-        if(player.lv < reqLv) { logSys(`等級不足，需要等級 ${reqLv} 才能學習「${sd.n}」。`); return; }
-        
-        // 👇 補上這兩行：確保屬性相符才能吃水晶！
-        if(sd.reqEle && player.elfEle !== sd.reqEle) { logSys(`屬性不符，無法學習「${sd.n}」。`); return; }
-        if(sd.reqEleAny && !player.elfEle) { logSys(`尚未選擇屬性，無法學習「${sd.n}」。`); return; }
-        // 🔒 v5.4 天堂R 前置技能門檻：進化被動與高階技能須先習得前置基礎技能
-        if(sd.reqSkill && !player.skills.includes(sd.reqSkill)) {
-            let _reqSkName = (DB.skills[sd.reqSkill] && DB.skills[sd.reqSkill].n) || sd.reqSkill;
-            logSys(`<span class="text-amber-300">前置技能不足：學習「${sd.n}」前須先學會「${_reqSkName}」。</span>`);
-            return;
+        if (window.QuickLearn && typeof window.QuickLearn.blockReason === 'function') {
+            let _qlReason = window.QuickLearn.blockReason(d.sk);
+            if (_qlReason) { logSys(_qlReason); return; }
+        } else {
+            let reqLv = skillReqLv(sd, d.sk);   // 🏅 集中化：含魔導精通特例（妖精可學四項法師法術）
+            if(reqLv === undefined) { logSys(`你的職業無法學習「${sd.n}」。`); return; }
+            if(player.lv < reqLv) { logSys(`等級不足，需要等級 ${reqLv} 才能學習「${sd.n}」。`); return; }
+            if(sd.reqEle && player.elfEle !== sd.reqEle) { logSys(`屬性不符，無法學習「${sd.n}」。`); return; }
+            if(sd.reqEleAny && !player.elfEle) { logSys(`尚未選擇屬性，無法學習「${sd.n}」。`); return; }
+            if(sd.reqSkill && !player.skills.includes(sd.reqSkill)) {
+                let _reqSkName = (DB.skills[sd.reqSkill] && DB.skills[sd.reqSkill].n) || sd.reqSkill;
+                logSys(`<span class="text-amber-300">前置技能不足：學習「${sd.n}」前須先學會「${_reqSkName}」。</span>`);
+                return;
+            }
         }
 
         if(!player.skills.includes(d.sk)) {

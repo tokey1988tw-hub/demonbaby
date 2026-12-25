@@ -276,6 +276,9 @@ function renderClassicSkillBook(sDiv) {
         else stateBook.tier = activeTier;
     }
 
+    const quick = window.QuickLearn ? window.QuickLearn.scan() : Object.create(null);
+    const _qlDot = ids => ids.some(id => quick[id]) ? ' has-ql' : '';
+
     const _renderSkillCell = (id, tier, showTierBadge) => {
         if (!id) return '<div class="classic-skill-cell classic-skill-empty"></div>';
         let sk = DB.skills[id];
@@ -295,6 +298,16 @@ function renderClassicSkillBook(sDiv) {
         let gradeRing = ' style="box-shadow:inset 0 0 0 1.5px ' + _gm.ring + (_skGrade === '唯一' ? ',0 0 6px rgba(251,146,60,0.85)' : (_skGrade === '神話' ? ',0 0 5px rgba(250,204,21,0.55)' : '')) + ';"';
         let tBadge = showTierBadge ? '<span class="classic-skill-tbadge" style="color:' + _gm.color + ';border-color:' + _gm.border + '88;">' + bTier + '</span>' : '';
         let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + '）';
+        if (!learned && quick[id]) {
+            let q = quick[id];
+            let from = q.source === 'wh' ? '共同倉庫' : '背包';
+            let bookName = (DB.items && DB.items[q.itemId] && DB.items[q.itemId].n) || '技能書';
+            let qlTitle = tipTitle + '｜點擊快速學習（消耗' + from + '的《' + bookName + '》×1）';
+            return '<button type="button" class="classic-skill-cell tip-host classic-skill-learnable"' + tierAttr + gradeRing
+                + ' data-tip-skill="' + id + '" title="' + qlTitle + '" onclick="' + select + 'QuickLearn.learn(\'' + id + '\')">'
+                + img + tBadge
+                + '<span class="classic-skill-ql' + (q.source === 'wh' ? ' is-wh' : '') + '">可學</span></button>';
+        }
         if (learned && usable && sk.type === 'manual') return '<button class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + 'manualCast(\'' + id + '\')">' + img + tBadge + '</button>';
         return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + tBadge + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
     };
@@ -378,9 +391,9 @@ function renderClassicSkillBook(sDiv) {
         tierButtons += '<button class="classic-skill-tier-hit tier-' + t + (hasT ? '' : ' disabled') + '" ' + (hasT ? 'onclick="classicSkillChooseTier(' + t + ')"' : 'disabled') + ' title="' + t + '級' + tierScopeLabel + '"></button>';
     }
     let sprite = 538 + Math.max(1, Math.min(10, activeTier || 1));
-    let modeButtons = '<button class="' + (stateBook.mode === 'general' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'general\')">共通</button>'
-        + (classSkills.length ? '<button class="' + (stateBook.mode === 'class' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'class\')">' + (player.cls === 'elf' ? '精靈' : '職業') + '</button>' : '')
-        + (granted.length ? '<button class="' + (stateBook.mode === 'equipment' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'equipment\')">裝備</button>' : '');
+    let modeButtons = '<button class="' + (stateBook.mode === 'general' ? 'active' : '') + _qlDot(accessibleGeneral) + '" onclick="classicSkillChooseMode(\'general\')">共通</button>'
+        + (classSkills.length ? '<button class="' + (stateBook.mode === 'class' ? 'active' : '') + _qlDot(classSkills) + '" onclick="classicSkillChooseMode(\'class\')">' + (player.cls === 'elf' ? '精靈' : '職業') + '</button>' : '')
+        + (granted.length ? '<button class="' + (stateBook.mode === 'equipment' ? 'active' : '') + _qlDot(granted) + '" onclick="classicSkillChooseMode(\'equipment\')">裝備</button>' : '');
     let elfCatMeta = isElfClassView && activeElfCat !== 'all' ? CLASSIC_ELF_SKILL_CATS.find(c => c.key === activeElfCat) : null;
     let heading = stateBook.mode === 'general'
         ? (activeTier + '級共通魔法')
@@ -399,6 +412,7 @@ function renderClassicSkillBook(sDiv) {
         + '<div class="classic-skill-stat classic-skill-stat-sp">' + _spv + '</div>'
         + '<div class="classic-skill-stat classic-skill-stat-mr">' + _mrv + '</div>'
         + '</div>';
+    if (window.QuickLearn) window.QuickLearn.watch(sDiv, quick);
 }
 const INV_ITEM_CATEGORIES = [
     { key: 'all',      short: '全', title: '全部道具' },

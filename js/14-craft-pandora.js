@@ -2582,6 +2582,14 @@ window.onload = () => {
         if(sk.desc) eff.push(sk.desc);   // 📜 v3.1.79 稽核修：被動效果說明（戰士印記/王者加護等寫在 desc·原 tooltip 不讀→玩家 hover 看不到效果）
         if(sk.d && typeof sk.d === 'string') eff.push(sk.d);   // 📜 v3.1.79 稽核修：字串型 d 說明（粉碎能量/心靈破壞·與物件型 d(數值加成) 同名不同型）
         if(eff.length) parts.push(`<div class="text-rose-300" style="font-size:12px;">${eff.join(' ／ ')}</div>`);
+        if(typeof window !== 'undefined' && window.QuickLearn && typeof window.QuickLearn.findForSkill === 'function') {
+            let _qlHit = window.QuickLearn.findForSkill(sid);
+            if(_qlHit) {
+                let _qlFrom = _qlHit.source === 'wh' ? '共同倉庫' : '背包';
+                let _qlBook = (DB.items && DB.items[_qlHit.itemId] && DB.items[_qlHit.itemId].n) || '技能書';
+                parts.push(`<div class="text-amber-300 font-bold" style="font-size:11px;margin-top:4px;">📖 可快速學習：點擊圖示立即學習（消耗${_qlFrom}《${_qlBook}》×1）</div>`);
+            }
+        }
         if(sk.msg) parts.push(`<div class="text-slate-400" style="font-size:11px;margin-top:4px;">${sk.msg}</div>`);
         return parts.join('');
     }
