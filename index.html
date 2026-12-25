@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.61.09)</title>
+    <title>放置天堂 - 神話開端 (v4.61.10)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -119,7 +119,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.61.09-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.61.10-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -137,9 +137,9 @@
                         <li><b>掛機省電與防休眠</b>：「☰ 更多」提供「<b>🔋 省電模式</b>」（閒置 60 秒自動進入黑屏掛機、戰鬥與掉落照常運作並自動防鎖屏）與「<b>☀️ 防休眠</b>」開關；切到背景仍會受 iOS 省電限制暫停，掛機建議留在前景並開啟黑屏模式。</li>
                         <li><b>動態島與底部留白屬正常設計</b>：主遊戲與 Wiki 已針對 iPhone 頂部動態島／瀏海及底部「上滑回主畫面白條」預留安全區，避免點選底部導覽列時誤觸切出 App；直向操作體驗最佳。</li>
                         <li><b>存檔互通、無痕與修復提醒</b>：<b>Safari 瀏覽器</b>、<b>主畫面 App</b> 與 <b>LINE／FB 內建瀏覽器</b>存檔彼此獨立，請固定由同一入口遊玩，且切勿使用無痕分頁。舊存檔若有遺物或裝備異常，可於選角畫面下方使用「<b>🛠️ 修復舊存檔</b>」。</li>
-                        <li><b>若出現「重複發生問題」或閃退（記憶體不足／Jetsam）</b>：這是 iOS Safari 單頁記憶體上限造成的重載。請先<b>上滑關閉遊戲與其他大型 App</b>，重新開機後<b>只開遊戲</b>，並建議先<b>關閉戰鬥特效</b>（或於掛機時開啟省電黑屏模式）。如卡在載入畫面，可直接開啟 <b>safe-repair.html</b>（安全修復，不刪存檔）。</li>
+                        <li><b>若出現「重複發生問題」或閃退（記憶體不足／Jetsam）</b>：常見原因是 iOS Safari 單頁記憶體上限造成的重載。請先<b>上滑關閉遊戲與其他大型 App</b>，重新開機後<b>只開遊戲</b>，並建議先<b>關閉戰鬥特效</b>（或於掛機時開啟省電黑屏模式）。如卡在載入畫面，請點此開啟 <a href="./safe-repair.html" style="color:#fcd34d;text-decoration:underline;font-weight:700;">安全修復中心（不刪存檔）</a>。</li>
                     </ol>
-                    <div class="ios-guide-warn">⚠️ <b>未匯出備份前，切勿刪除主畫面圖示或到 iOS「設定 → Safari → 進階 → 網站資料」清除資料！</b>優先使用遊戲內「🔄 檢查更新／清快取」或 <b>safe-repair.html</b> 最安全（完全保留存檔）。</div>
+                    <div class="ios-guide-warn">⚠️ <b>未匯出備份前，切勿刪除主畫面圖示或到 iOS「設定 → Safari → 進階 → 網站資料」清除資料！</b>優先使用遊戲內「🔄 檢查更新／清快取」或 <a href="./safe-repair.html" style="color:#fcd34d;text-decoration:underline;font-weight:700;">安全修復中心</a> 最安全（完全保留存檔）。</div>
                 </div>
                 <div class="ios-guide-foot">
                     <button type="button" class="ios-guide-btn" onclick="document.getElementById('ios-install-modal').classList.add('hidden')">我知道了</button>
@@ -856,7 +856,7 @@
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/atlas-manifest.js?v=v4.53-webp-atlas-full"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.61.09"></script>
+    <script src="js/00-data.js?v=v4.61.10"></script>
 <script src="js/01-drops-config.js?v=v4.61.08"></script>
 <script src="js/02-stats-recompute.js?v=v4.61.06"></script>
     <script src="js/03-combat-core.js?v=v4.61.06"></script>
@@ -865,7 +865,7 @@
     <script src="js/06-status-allies.js?v=v4.59-attr500-balance"></script>
     <script src="js/07-skills-cast.js?v=v4.59-attr500-balance"></script>
 <script src="js/08-items-equip.js?v=v4.61.04"></script>
-<script src="js/09-vfx-render.js?v=v4.61.09"></script>
+<script src="js/09-vfx-render.js?v=v4.61.10"></script>
     <script src="js/10-ui-tabs.js?v=v4.59f-qa-fixes"></script>
 <script src="js/11-world-map.js?v=v4.59b-town-npc-labels"></script>
 <script src="js/12-npc-quests.js?v=v4.59i-npc-polish"></script>

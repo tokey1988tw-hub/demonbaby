@@ -2804,12 +2804,8 @@ function _loadAtlasSheet(atlasUrl, prio, onLoad, onError) {
             while (_atlasSheetCache.size >= _lruMax) {
                 let oldest = _atlasSheetCache.keys().next().value;
                 if (oldest === undefined) break;
-                let oldImg = _atlasSheetCache.get(oldest);
+                // 僅從 LRU Map 移除，不強制清空 src=''，避免多頁序列等待下一頁期間 sheets[0] 被提早清成空白圖
                 _atlasSheetCache.delete(oldest);
-                // 🍎 立即解除引用並清空 src，加速 iOS WebKit 回收解碼後的 16 MiB 點陣圖記憶體
-                if (oldImg && oldImg !== im) {
-                    try { oldImg.onload = null; oldImg.onerror = null; oldImg.src = ''; } catch (e) {}
-                }
             }
             _atlasSheetCache.set(atlasUrl, im);
             for (let i = 0; i < waiters.length; i++) {
