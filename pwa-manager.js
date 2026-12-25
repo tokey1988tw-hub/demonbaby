@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.61.22';
+  const PWA_VERSION = 'v4.61.23';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
@@ -247,6 +247,33 @@
     return { ok: true };
   }
 
+  function _getLiveWaitingWorker() {
+    if (_reg && _reg.waiting && _reg.waiting.state === 'installed') {
+      _waitingWorker = _reg.waiting;
+      return _waitingWorker;
+    }
+    if (_waitingWorker && _waitingWorker.state === 'installed') {
+      return _waitingWorker;
+    }
+    _waitingWorker = null;
+    if (_updateReady) {
+      _updateReady = false;
+      refreshUI();
+    }
+    return null;
+  }
+
+  function _buildCacheBustUrl() {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('_upd', String(Date.now()));
+      return u.href;
+    } catch (e) {
+      const base = (location.href || './index.html').split('#')[0].split('?')[0];
+      return base + '?_upd=' + Date.now();
+    }
+  }
+
   function _abortReload() {
     _acceptedUpdate = false;
     _applyingUpdate = false;
@@ -282,25 +309,37 @@
       return;
     }
     _controllerReloaded = true;
-    location.reload();
+    // 🔧 v4.61.23 使用帶 _upd 時間戳的 location.replace 穿透 GitHub Pages 10 分鐘 HTTP 快取與瀏覽器 disk cache
+    try {
+      location.replace(_buildCacheBustUrl());
+    } catch (e) {
+      location.reload();
+    }
   }
 
   function _waitActivatedFallback(worker, tries) {
     if (_controllerReloaded || !_acceptedUpdate) return;
-    if (!worker) { _abortReload(); return; }
+    const isManual = (_reloadReason === 'manual' || _reloadReason === 'force');
+    if (!worker) {
+      if (isManual) _commitReload(0);
+      else _abortReload();
+      return;
+    }
     if (worker.state === 'activated') {
       _commitReload(0);
       return;
     }
-    if (worker.state === 'redundant' || (tries || 0) >= 15) {
-      _abortReload();
+    // 🔧 v4.61.23 手動更新若 worker 已變 redundant 或逾時（最多等 5 秒），改為強制帶參數重整，絕不靜默無反應
+    if (worker.state === 'redundant' || (tries || 0) >= (isManual ? 5 : 15)) {
+      if (isManual) _commitReload(0);
+      else _abortReload();
       return;
     }
     setTimeout(() => _waitActivatedFallback(worker, (tries || 0) + 1), 1000);
   }
 
   async function _applyWaitingUpdate(reason) {
-    const worker = (_reg && _reg.waiting) || _waitingWorker;
+    const worker = _getLiveWaitingWorker();
     if (!worker || _applyingUpdate) return false;
     if (reason === 'boot' && !_safeCanAutoReload()) return false;
     _applyingUpdate = true;
@@ -331,17 +370,21 @@
     try {
       worker.postMessage({ type: 'SKIP_WAITING' });
     } catch (e) {
+      if (reason === 'manual' || reason === 'force') {
+        _commitReload(0);
+        return true;
+      }
       _abortReload();
       return false;
     }
-    // 僅在 worker 確實進入 activated 狀態時才 fallback 重載，避免新舊資源混載
-    setTimeout(() => _waitActivatedFallback(worker, 0), 2000);
+    // 僅在 worker 確實進入 activated 狀態時才 fallback 重載；手動更新最多 5 秒兜底強制重載
+    setTimeout(() => _waitActivatedFallback(worker, 0), 1500);
     return true;
   }
 
   async function applyPendingUpdate(skipConfirm) {
-    const worker = (_reg && _reg.waiting) || _waitingWorker;
-    if (!_updateReady || !worker) return false;
+    const worker = _getLiveWaitingWorker();
+    if (!worker) return false;
     if (!skipConfirm && typeof confirm === 'function') {
       const ok = confirm('偵測到新版本已就緒！\n將先自動安全存檔再重新載入最新版（絕不刪除存檔、免重抓既有圖檔），是否立即更新？');
       if (!ok) return false;
@@ -394,17 +437,19 @@
     return false;
   }
 
-  async function forceCheckAndResetCache() {
+  async function forceCheckAndResetCache(skipConfirm) {
     if (_applyingUpdate) return false;
     // 若新版 Service Worker 已就緒，優先走輕量安全切換（不清空 10,000 筆圖檔快取）
-    const existingWaiting = (_reg && _reg.waiting) || _waitingWorker;
-    if (_updateReady && existingWaiting) {
-      return applyPendingUpdate(false);
+    const existingWaiting = _getLiveWaitingWorker();
+    if (existingWaiting) {
+      return applyPendingUpdate(!!skipConfirm);
     }
 
-    const ok = typeof confirm === 'function'
-      ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（只會清除程式與圖示快取，絕對不會刪除您的角色存檔）')
-      : true;
+    const ok = skipConfirm
+      ? true
+      : (typeof confirm === 'function'
+        ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（只會清除程式與圖示快取，絕對不會刪除您的角色存檔）')
+        : true);
     if (!ok) return false;
 
     _applyingUpdate = true;
@@ -418,6 +463,10 @@
         : '清快取前自動存檔失敗，已取消操作。請先手動存檔或匯出備份！';
       if (typeof alert === 'function') alert(msg);
       return false;
+    }
+
+    if (typeof logSys === 'function') {
+      try { logSys('<span class="text-sky-300 font-bold">🔄 已完成安全存檔，正在清除舊快取並重新載入最新版…</span>'); } catch (e) {}
     }
 
     try {
@@ -436,15 +485,35 @@
       }
       if (_reg) {
         await _reg.update().catch(() => {});
-        const w = _reg.waiting;
+        // 🔧 v4.61.23 若新 SW 剛開始安裝（installing），最多等 4 秒待其進入 installed；否則解除舊 SW 讓下一頁乾淨抓新版
+        if (!_reg.waiting && _reg.installing) {
+          await new Promise((resolve) => {
+            const nw = _reg.installing;
+            if (!nw) { resolve(); return; }
+            const t = setTimeout(resolve, 4000);
+            const onState = () => {
+              if (nw.state === 'installed' || nw.state === 'activated' || nw.state === 'redundant') {
+                clearTimeout(t);
+                nw.removeEventListener('statechange', onState);
+                resolve();
+              }
+            };
+            nw.addEventListener('statechange', onState);
+          });
+        }
+        const w = _getLiveWaitingWorker();
         if (w) {
           _waitingWorker = w;
           _acceptedUpdate = true;
           _markAutoReload();
-          w.postMessage({ type: 'SKIP_WAITING' });
-          setTimeout(() => _waitActivatedFallback(w, 0), 2000);
-          return true;
+          try {
+            w.postMessage({ type: 'SKIP_WAITING' });
+            setTimeout(() => _waitActivatedFallback(w, 0), 1500);
+            return true;
+          } catch (e) {}
         }
+        // 舊 SW 若無法直接切換，先 unregister 避免重載時又被舊 SW 攔截吐舊殼層
+        try { await _reg.unregister(); _reg = null; } catch (e) {}
       }
     } catch (e) {}
     _acceptedUpdate = true;
@@ -566,7 +635,7 @@
     isWakeLockSupported: () => _wakeSupported,
     isWakeLockEnabled: isWakeLockUserEnabled,
     isWakeLockActive: () => !!_wakeSentinel,
-    isUpdateReady: () => _updateReady,
+    isUpdateReady: () => !!_getLiveWaitingWorker(),
     toggleWakeLock,
     setAfkDimActive,
     syncWakeLock,

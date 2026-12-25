@@ -6,6 +6,18 @@
    4. 絕不阻塞「開始遊戲」與絕不觸碰或刪除任何角色存檔
    ========================================================================= */
 (function () {
+  // 🔧 v4.61.23 清理強制更新後殘留在網址列的 ?_upd= / ?upd= 臨時參數，保持網址乾淨
+  try {
+    if (typeof URL === 'function' && typeof history !== 'undefined' && history.replaceState) {
+      var _cu = new URL(location.href);
+      if (_cu.searchParams.has('_upd') || _cu.searchParams.has('upd')) {
+        _cu.searchParams.delete('_upd');
+        _cu.searchParams.delete('upd');
+        history.replaceState(null, '', _cu.pathname + _cu.search + _cu.hash);
+      }
+    }
+  } catch (e) {}
+
   var _bootStart = Date.now();
   var _finished = false;
   var _failedScripts = [];
@@ -126,26 +138,47 @@
         alert('目前正在進行交易或分解結算，請稍候完成後再套用更新。');
         return;
       }
-      if (window.PwaManager && typeof window.PwaManager.isUpdateReady === 'function' && window.PwaManager.isUpdateReady() && typeof window.PwaManager.applyPendingUpdate === 'function') {
-        try { window.PwaManager.applyPendingUpdate(true); return; } catch (e) {}
-      }
-      // 僅在角色已載入且存活時才存檔（死亡期間 saveGame 刻意略過寫入，不視為失敗）；若存檔失敗則中止更新，避免遺失進度
-      if (typeof player !== 'undefined' && player && player.cls && !player.dead && typeof saveGame === 'function') {
-        try {
-          var sr = saveGame();
-          if (sr === false) {
+      btnNow.disabled = true;
+      btnNow.textContent = '更新中…';
+      var resetBtn = function () { btnNow.disabled = false; btnNow.textContent = '立即更新'; };
+      var fallbackReload = function () {
+        // 僅在角色已載入且存活時才存檔（死亡期間 saveGame 刻意略過寫入，不視為失敗）；若存檔失敗則中止更新，避免遺失進度
+        if (typeof player !== 'undefined' && player && player.cls && !player.dead && typeof saveGame === 'function') {
+          try {
+            var sr = saveGame();
+            if (sr === false) {
+              resetBtn();
+              alert('更新前自動存檔失敗，已取消立即更新。請先手動存檔或匯出備份後再重整。');
+              return;
+            }
+          } catch (e) {
+            resetBtn();
             alert('更新前自動存檔失敗，已取消立即更新。請先手動存檔或匯出備份後再重整。');
             return;
           }
-        } catch (e) {
-          alert('更新前自動存檔失敗，已取消立即更新。請先手動存檔或匯出備份後再重整。');
-          return;
         }
-      }
-      if (window.PwaManager && typeof window.PwaManager.forceCheckAndResetCache === 'function') {
-        try { window.PwaManager.forceCheckAndResetCache(); return; } catch (e) {}
-      }
-      location.replace('./index.html?upd=' + Date.now());
+        try {
+          var u = new URL(location.href);
+          u.searchParams.set('_upd', String(Date.now()));
+          location.replace(u.href);
+        } catch (e) {
+          location.replace('./index.html?_upd=' + Date.now());
+        }
+      };
+
+      (async function () {
+        try {
+          if (window.PwaManager && typeof window.PwaManager.isUpdateReady === 'function' && window.PwaManager.isUpdateReady() && typeof window.PwaManager.applyPendingUpdate === 'function') {
+            var applied = await window.PwaManager.applyPendingUpdate(true);
+            if (applied) return;
+          }
+          if (window.PwaManager && typeof window.PwaManager.forceCheckAndResetCache === 'function') {
+            var forced = await window.PwaManager.forceCheckAndResetCache(true);
+            if (forced) return;
+          }
+        } catch (e) {}
+        fallbackReload();
+      })();
     };
 
     var btnLater = document.createElement('button');

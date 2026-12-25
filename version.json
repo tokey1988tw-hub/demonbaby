@@ -1,6 +1,6 @@
 {
-  "version": "v4.61.22",
-  "label": "v4.61.22-神話開端",
+  "version": "v4.61.23",
+  "label": "v4.61.23-神話開端",
   "updatedAt": "2026-12-26",
-  "notes": "商店購買（buyItem）與製作系統（whCountId/invCountId/buildPool/consumeMaterialById）新增共同倉庫金幣自動補扣：角色身上金幣不足時，自動自共同倉庫補扣差額（含失敗退回保護）"
+  "notes": "修復遊戲內手動更新（「立即更新」與「檢查更新／清快取」）可能無反應或重整仍停在舊版的問題：改用 _upd 時間戳穿透 HTTP 快取、修正失效 waiting worker 假死、等待 installing worker 或解除舊 SW 後乾淨重載，並於啟動後自動清理網址列參數"
 }
