@@ -221,6 +221,7 @@
     showLogFilters: false,
     inTown: false,
     built: false,
+    modeInitialized: false,
     lastNpcSig: '',
     lastMapSig: '',
     lastMapKey: '',
@@ -443,6 +444,10 @@
     if (typeof document === 'undefined' || !document.body) return;
     const pref = mobGetUiPref();
     const isMob = mobShouldUseMobile();
+    const prevMob = document.body.classList.contains('ui-mobile');
+    const mobLayoutChanged = _mState.modeInitialized && prevMob !== isMob;
+    _mState.modeInitialized = true;
+
     document.body.classList.toggle('ui-mobile', isMob);
     document.body.classList.toggle('ui-desktop', !isMob && pref === 'desktop');
     document.body.classList.toggle('mob-powersave', mobIsPowerSave());
@@ -456,14 +461,17 @@
       _syncMobileBattleStage();
       _syncMobileSkillBar(true);
     }
-    if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen() && typeof renderWarehouseNPC === 'function') {
-      try { renderWarehouseNPC(document.getElementById('warehouse-window-content')); } catch (e) {}
-    }
-    const tic = document.getElementById('town-interaction-container');
-    if (tic && !tic.classList.contains('hidden') && typeof pandoraRenderMarket === 'function') {
-      const npcNm = document.getElementById('interaction-npc-name');
-      if (npcNm && /潘朵拉/.test(npcNm.textContent || '')) {
-        try { pandoraRenderMarket(document.getElementById('interaction-content')); } catch (e) {}
+    // 🛡️ Android 軟鍵盤彈出會觸發 window.resize；僅在手機／電腦版版型真正切換時才重繪倉庫與潘朵拉，避免 innerHTML 砍掉焦點輸入框導致鍵盤秒收
+    if (mobLayoutChanged) {
+      if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen() && typeof renderWarehouseNPC === 'function') {
+        try { renderWarehouseNPC(document.getElementById('warehouse-window-content')); } catch (e) {}
+      }
+      const tic = document.getElementById('town-interaction-container');
+      if (tic && !tic.classList.contains('hidden') && typeof pandoraRenderMarket === 'function') {
+        const npcNm = document.getElementById('interaction-npc-name');
+        if (npcNm && /潘朵拉/.test(npcNm.textContent || '')) {
+          try { pandoraRenderMarket(document.getElementById('interaction-content')); } catch (e) {}
+        }
       }
     }
     _refreshModeButtons();
@@ -2250,7 +2258,10 @@
 
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', () => {
-      if (mobGetUiPref() === 'auto') mobApplyUiMode();
+      // 🛡️ 僅於自動模式且「是否為手機版型」實際改變時重套，避免 Android 軟鍵盤或網址列縮放高度誤觸發重繪
+      if (mobGetUiPref() !== 'auto') return;
+      const curMob = !!(document.body && document.body.classList.contains('ui-mobile'));
+      if (!_mState.modeInitialized || mobShouldUseMobile() !== curMob) mobApplyUiMode();
     });
     if (typeof document !== 'undefined') {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bootMobileUi);

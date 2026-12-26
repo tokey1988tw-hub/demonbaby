@@ -22,9 +22,11 @@ const WH_NO_STORE = ['item_dk_insignia','item_mastery_proof',   // 🚫 v3.2.17 
 // 倉庫分類過濾（武器 / 防具 / 道具）：存入、取出共用同一個下拉清單
 let _whFilter = 'weapon';
 let _whQtyInput = '';   // 🔧 倉庫存取「數量」共用輸入（取代 prompt()；空字串或 0 ＝整疊全部）。以模組變數保存→面板每次重繪後數值不流失
+let _whGoldInput = '1000';   // 💰 倉庫金幣存取輸入暫存：面板重繪時保留使用者已輸入金額，不被重置回 1000
 let _whSearchInput = '';   // 🔎 倉庫搜尋暫態：2 字以上啟用跨分類模糊篩選，不寫入存檔
 function _whQtyVal(){ let v = parseInt(_whQtyInput, 10); return (v > 0) ? v : 0; }   // 0 ＝全部
 function whSetQty(v){ _whQtyInput = (v == null) ? '' : String(v); }   // 由輸入框 oninput 呼叫（用具名函式而非 inline 指派 lexical let，與 whSetFilter 同模式·穩定）
+function whSetGoldAmt(v){ _whGoldInput = (v == null) ? '' : String(v).replace(/[^\d]/g, ''); }
 function _whEscAttr(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 function _whStripHtml(s){ return String(s || '').replace(/<[^>]*>/g, ''); }
 function _whSearchNorm(s){ return String(s || '').toLowerCase().replace(/[\s\u3000\-\_\/\\'"`~!@#$%^&*()[\]{}|:;,.，。！？、＋+=＝<>《》「」『』【】（）]/g, ''); }
@@ -629,8 +631,9 @@ function whWithdraw(uidv, qty){
 function whGold(dir){
     // 🏦 縱深守衛：倉庫只能在安全區使用（浮動視窗曾可被帶進狩獵區；closeNpcInteraction 已補關閉，這裡再擋一層）
     if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) { if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>'); return; }
-    let amt = parseInt(document.getElementById('wh-gold-amt').value) || 0;
-    if(amt <= 0) return;
+    let raw = String(_whGoldInput == null ? '' : _whGoldInput).replace(/[\s,]/g, '').trim();
+    let amt = /^\d+$/.test(raw) ? Number(raw) : 0;
+    if(!Number.isSafeInteger(amt) || amt <= 0){ if (typeof logSys === 'function') logSys('<span class="text-amber-300">請輸入正整數金幣金額。</span>'); return; }
     let w = loadWarehouse();
     let _txn = whTxnSnapshot();
     if(dir === 'in'){ amt = Math.min(amt, player.gold); player.gold -= amt; w.gold = (w.gold||0) + amt; }
@@ -867,7 +870,7 @@ function renderWarehouseNPC(div){
                     <button type="button" class="mob-wh-gold-toggle" onclick="whMobToggleGold()">💰 金幣存取 ${_whMobGoldOpen ? '▴' : '▾'}</button>
                 </div>
                 <div class="mob-wh-gold-drawer${_whMobGoldOpen ? '' : ' hidden'}">
-                    <input id="wh-gold-amt" type="number" min="1" value="1000" class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 text-sm">
+                    <input id="wh-gold-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="輸入金幣金額" value="${_whEscAttr(_whGoldInput)}" onfocus="try{this.select();}catch(e){}" oninput="var c=this.value.replace(/[^\\d]/g,'');if(c!==this.value)this.value=c;whSetGoldAmt(c)" class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 text-sm">
                     <button type="button" onclick="whGold('in')" class="btn px-3 text-xs font-bold h-8 bg-cyan-800 border-cyan-500 text-cyan-50">存入 ▶</button>
                     <button type="button" onclick="whGold('out')" class="btn px-3 text-xs font-bold h-8 bg-amber-800 border-amber-500 text-amber-50">◀ 取出</button>
                 </div>
@@ -891,7 +894,7 @@ function renderWarehouseNPC(div){
                 <div class="mob-wh-row">
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
-                    <input id="wh-qty-amt" type="number" min="1" placeholder="全數" value="${_whQtyInput}" oninput="whSetQty(this.value)" class="mob-wh-qty" title="存取數量（留空＝全部）">
+                    <input id="wh-qty-amt" type="number" inputmode="numeric" min="1" placeholder="全數" value="${_whEscAttr(_whQtyInput)}" oninput="whSetQty(this.value)" class="mob-wh-qty" title="存取數量（留空＝全部）">
                     <button type="button" onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="mob-wh-actbtn ${_whBatchMode ? 'bg-emerald-800 border border-emerald-400 text-emerald-100' : 'bg-slate-800 border border-slate-500 text-slate-200'}">${_whBatchMode ? '☑批次中' : '☐批次'}</button>
                     <button type="button" onclick="whOneClickDeposit()" class="mob-wh-actbtn bg-cyan-900 border border-cyan-500 text-cyan-100">📥一鍵存</button>
                     <button type="button" onclick="sortWarehouse()" class="mob-wh-actbtn bg-blue-900 border border-blue-500 text-blue-100">↕整理</button>
@@ -916,7 +919,7 @@ function renderWarehouseNPC(div){
         <div class="text-slate-300 text-sm leading-relaxed">將物品或金幣存入倉庫，<b class="text-amber-300">所有存檔角色共用</b>。點背包物品＝存入；點倉庫物品＝取出（依下方<b class="text-amber-300">數量</b>欄取出／存入；留空＝整疊全部）。已裝備或鎖定中的物品無法存入（需先解鎖）。</div>
         <div class="flex items-center gap-2 bg-slate-800/60 border border-slate-600 rounded p-3 text-sm flex-wrap">
             <span>金幣　背包：<span class="text-yellow-400 font-bold">${player.gold}</span>　倉庫：<span class="text-yellow-400 font-bold">${w.gold||0}</span></span>
-            <input id="wh-gold-amt" type="number" min="1" value="1000" class="w-24 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 ms-auto">
+            <input id="wh-gold-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="金額" value="${_whEscAttr(_whGoldInput)}" onfocus="try{this.select();}catch(e){}" oninput="var c=this.value.replace(/[^\\d]/g,'');if(c!==this.value)this.value=c;whSetGoldAmt(c)" class="w-28 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 ms-auto">
             <button onclick="whGold('in')" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2;">存入 ▶</button>
             <button onclick="whGold('out')" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center" style="background: linear-gradient(135deg, #6b2a10 0%, #b3490e 28%, #5a230e 52%, #9a3e0c 76%, #4a1d0c 100%); color: #fed7aa; border-color: #c2410c;">◀ 取出</button>
         </div>
@@ -937,7 +940,7 @@ function renderWarehouseNPC(div){
             <input id="wh-search-input" type="search" placeholder="輸入 2 字以上" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" title="輸入 2 字以上時，跨分類模糊搜尋背包與倉庫物品（支援注音等中文輸入法）" class="w-44 bg-slate-900 border border-slate-600 text-white rounded h-8 px-2">
             ${_whSearchInput ? '<button onclick="whClearSearch()" class="btn px-3 text-xs font-bold h-8 inline-flex items-center justify-center" title="清除搜尋">清除</button>' : ''}
             <span class="text-slate-300 font-bold ms-2">數量：</span>
-            <input id="wh-qty-amt" type="number" min="1" placeholder="全部" value="${_whQtyInput}" oninput="whSetQty(this.value)" title="存入／取出的數量；留空或 0 ＝整疊全部（不再使用跳出式輸入框）" class="w-20 bg-slate-900 border border-slate-600 text-center text-white rounded h-8">
+            <input id="wh-qty-amt" type="number" inputmode="numeric" min="1" placeholder="全部" value="${_whEscAttr(_whQtyInput)}" oninput="whSetQty(this.value)" title="存入／取出的數量；留空或 0 ＝整疊全部（不再使用跳出式輸入框）" class="w-20 bg-slate-900 border border-slate-600 text-center text-white rounded h-8">
             <button onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="btn px-3 text-sm font-bold h-8 inline-flex items-center justify-center ms-auto whitespace-nowrap shrink-0 ${_whBatchMode ? 'bg-emerald-800 border-emerald-400 text-emerald-100' : 'bg-slate-800 border-slate-500 text-slate-200'}" title="切換批次勾選模式：可一次勾選多項存入或取出">${_whBatchMode ? '☑ 批次模式：開' : '☐ 批次模式'}</button>
             <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
