@@ -67,7 +67,7 @@ const RELIC_BREAKTHROUGH_STEPS = [
 
 const RELIC_RESET_COST = { gold: 500000, materials: [{ id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 3 }] };
 const RELIC_RESET_SUCCESS_RATE = 1.00;   // 🔒 用戶定案：防具/飾品重置固定 100% 成功（武器完全沒有重置功能，見 getRelicPoolType 呼叫端的 wpn 排除）
-const RELIC_PITY_THRESHOLD = 10;   // 累計失敗滿此數，下一次(突破或重置皆算)必定成功
+const RELIC_PITY_THRESHOLD = 10;   // 累計突破失敗滿此數，下一次突破必定成功（100% 重置不消耗保底）
 const RELIC_PROTECT_ITEM_ID = 'item_relic_protect';   // 🛡️ v3.9.10 亞丁王室護符（防爆保護符）
 const RELIC_PROTECT_GOLD_PRICE = 250000000;   // 亞丁祭壇金幣直購原價 2.5 億（享持城 8 折＝2 億）
 let _relicUseProtect = false;
@@ -311,23 +311,12 @@ function executeRelicReset() {
   player.gold -= RELIC_RESET_COST.gold;
   for (let mat of resetMats) { if (typeof consumePlayerItem === 'function') consumePlayerItem(mat.id, mat.count); }
 
-  if (!player.relicPityCounter) player.relicPityCounter = 0;
-  let forcedSuccess = player.relicPityCounter >= RELIC_PITY_THRESHOLD;
   let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
-
-  if (forcedSuccess || Math.random() < RELIC_RESET_SUCCESS_RATE) {
-    item.relicAffixKey = rollRelicAffixKey(poolType);
-    if (forcedSuccess) player.relicPityCounter = 0;   // 🔒 只有保底本身觸發的成功才歸零；一般天然成功不清空計數
-    let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
-    let msg = forcedSuccess
-      ? `🔄 保底發動！${itemName} 重置成功，新詞綴：${affDef ? affDef.name : '（解析失敗）'}`
-      : `🔄 重置成功！${itemName} 新詞綴：${affDef ? affDef.name : '（解析失敗）'}`;
-    if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[item.relicStar]};font-weight:bold;">${msg}</span>`);
-  } else {
-    player.relicPityCounter += 1;
-    item.relicAffixKey = null;   // 🔒 重置失敗＝詞綴清空（裝備本身與星級保留，不會消失，需要再重置一次才能重新綁定）
-    if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💫 重置失敗……${itemName} 的詞綴消散了，變回未綁定狀態。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
-  }
+  // 🔒 v4.62.8 (N-1)：詞綴重置固定 100% 成功，不消耗亦不改動突破保底計數 (relicPityCounter)
+  item.relicAffixKey = rollRelicAffixKey(poolType);
+  let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
+  let msg = `🔄 重置成功！${itemName} 新詞綴：${affDef ? affDef.name : '（解析失敗）'}`;
+  if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[item.relicStar]};font-weight:bold;">${msg}</span>`);
   if (typeof saveGame === 'function') saveGame();
   if (typeof calcStats === 'function') calcStats();
   if (typeof renderTabs === 'function') renderTabs();

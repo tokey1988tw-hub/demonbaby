@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.62.7';
+  const PWA_VERSION = 'v4.62.8';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
@@ -448,7 +448,7 @@
     const ok = skipConfirm
       ? true
       : (typeof confirm === 'function'
-        ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（只會清除程式與圖示快取，絕對不會刪除您的角色存檔）')
+        ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（僅清除程式與殼層快取，保留已快取的圖檔／圖示與您的角色存檔）')
         : true);
     if (!ok) return false;
 
@@ -466,7 +466,7 @@
     }
 
     if (typeof logSys === 'function') {
-      try { logSys('<span class="text-sky-300 font-bold">🔄 已完成安全存檔，正在清除舊快取並重新載入最新版…</span>'); } catch (e) {}
+      try { logSys('<span class="text-sky-300 font-bold">🔄 已完成安全存檔，正在清除舊程式快取並重新載入最新版（保留圖檔與圖示快取）…</span>'); } catch (e) {}
     }
 
     try {
@@ -475,13 +475,17 @@
           const ch = new MessageChannel();
           const t = setTimeout(resolve, 1500);
           ch.port1.onmessage = () => { clearTimeout(t); resolve(); };
-          try { _reg.active.postMessage({ type: 'CLEAR_CACHES' }, [ch.port2]); }
+          try { _reg.active.postMessage({ type: 'CLEAR_CODE_CACHES' }, [ch.port2]); }
           catch (e) { clearTimeout(t); resolve(); }
         });
       }
       if (typeof caches !== 'undefined' && caches.keys) {
         const keys = await caches.keys();
-        await Promise.all(keys.filter((k) => k.startsWith('myth-lineage-')).map((k) => caches.delete(k)));
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('myth-lineage-shell-') || k.startsWith('myth-lineage-code-'))
+            .map((k) => caches.delete(k))
+        );
       }
       if (_reg) {
         await _reg.update().catch(() => {});

@@ -1,6 +1,6 @@
 {
-  "version": "v4.62.7",
-  "label": "v4.62.7-神話開端",
+  "version": "v4.62.8",
+  "label": "v4.62.8-神話開端",
   "updatedAt": "2026-12-26",
-  "notes": "修復換地圖後背包／裝備欄圖示消失問題：sw.js 新增獨立圖示持久快取（myth-lineage-icons-v1）與舊快取無縫遷移、嚴格 image/* 防壞快取驗證；boot-loader.js 新增全域圖示失敗自癒重試與恢復連線補抓"
+  "notes": "Wave 0 熱修：同步修正 index.html 腳本版號避免 SW 重複提示更新；清程式快取改用 CLEAR_CODE_CACHES 保留萬張圖檔與圖示快取；safe-repair 清除圖片快取補含圖示桶；修復遺物詞綴重置誤清空 10 次突破保底計數"
 }

@@ -8,7 +8,7 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.62.7';
+const SW_VERSION = 'v4.62.8';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ICON_CACHE = 'myth-lineage-icons-v1';
@@ -86,6 +86,22 @@ self.addEventListener('message', (event) => {
     if (event.ports && event.ports[0]) {
       event.ports[0].postMessage({ version: SW_VERSION });
     }
+    return;
+  }
+  if (data.type === 'CLEAR_CODE_CACHES') {
+    event.waitUntil((async () => {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('myth-lineage-shell-') || k.startsWith('myth-lineage-code-'))
+            .map((k) => caches.delete(k))
+        );
+      } catch (e) {}
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage({ ok: true, version: SW_VERSION, preservedAssets: true });
+      }
+    })());
     return;
   }
   if (data.type === 'CLEAR_CACHES') {
