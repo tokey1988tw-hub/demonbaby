@@ -251,12 +251,12 @@
     if (m) return m;
     m = document.createElement('div');
     m.id = 'full-backup-modal';
-    m.className = 'hidden fixed inset-0 z-[9990] flex items-center justify-center p-3';
-    m.style.cssText = 'background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));';
+    m.className = 'hidden fixed inset-0 flex items-center justify-center p-3';
+    m.style.cssText = 'z-index:9990;background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));';
     m.onclick = (e) => { if (e.target === m) closeFullBackupModal(); };
     m.innerHTML = `
-      <div class="w-full max-w-lg rounded-xl border border-amber-500/60 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden" style="max-height:88dvh;">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 bg-slate-950/90">
+      <div class="w-full rounded-xl border border-amber-500/60 bg-slate-900 text-slate-100 shadow-2xl flex flex-col overflow-hidden" style="max-width:32rem;max-height:88dvh;">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700" style="background:rgba(2,6,23,0.9);">
           <div class="font-bold text-amber-300 text-base">📦 全帳號完整備份 ＆ 存檔空間檢視</div>
           <button type="button" onclick="closeFullBackupModal()" class="btn px-3 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">關閉</button>
         </div>

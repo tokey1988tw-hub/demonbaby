@@ -1,6 +1,6 @@
 {
-  "version": "v4.62.8",
-  "label": "v4.62.8-神話開端",
+  "version": "v4.62.9",
+  "label": "v4.62.9-神話開端",
   "updatedAt": "2026-12-26",
-  "notes": "Wave 0 熱修：同步修正 index.html 腳本版號避免 SW 重複提示更新；清程式快取改用 CLEAR_CODE_CACHES 保留萬張圖檔與圖示快取；safe-repair 清除圖片快取補含圖示桶；修復遺物詞綴重置誤清空 10 次突破保底計數"
+  "notes": "Wave 1 修復：手機快捷喝水遵循 #set-pot、目標血條正確顯示怪物異常徽章、黑屏省電顯示正確地圖名、倒地傭兵重算維持 0 HP、補齊 5 處未收錄 Tailwind 樣式、世界頻道聊天 NPC 免重寫血盟存檔、切換藥水即時同步 player.config 與離線檢查點"
 }

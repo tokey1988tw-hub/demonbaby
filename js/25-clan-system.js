@@ -972,8 +972,10 @@ function npcClanAssignOpponent(entry, opts) {
     let mode = clanModeKey(player);
     npcClanEnsureWorld(player);
     let result = _clanWithLock(st => {
+        let worldCreated = !st.npcWorlds[mode];
         let world = st.npcWorlds[mode] || (st.npcWorlds[mode] = _npcClanDefaultWorld());
-        _npcClanEnsureWorldData(world, mode);
+        let ensuredChanged = _npcClanEnsureWorldData(world, mode);
+        let worldChanged = worldCreated || ensuredChanged;
         let name = String(entry.n).slice(0, 24);
         let rec = world.memberships[name] || null;
         let forceClanId = opts.forceClanId && _npcClanById(world, opts.forceClanId) ? opts.forceClanId : null;
@@ -999,7 +1001,7 @@ function npcClanAssignOpponent(entry, opts) {
         }
         if (!contextualPick && rec) {
             let clan = rec.clanId ? _npcClanById(world, rec.clanId) : null;
-            return {
+            let payload = {
                 assignment:{
                     n:name,
                     avatar:rec.avatar,
@@ -1013,6 +1015,9 @@ function npcClanAssignOpponent(entry, opts) {
                     clanHasCastle:!!(clan && Object.values(world.castleOwners || {}).includes(clan.id))
                 }
             };
+            // 🚀 v4.62.9 (P-3)：既有成員純查詢不重寫 77KB fb5_clan_state_v1
+            if (!worldChanged) { payload.commit = false; payload.ok = true; }
+            return payload;
         }
         let chosen = desiredClan;
         if (!contextualPick && Math.random() < NPC_CLAN_DEFAULT_MEMBER_CHANCE) chosen = _npcClanPick(world.clans);
@@ -1050,6 +1055,7 @@ function npcClanAssignOpponent(entry, opts) {
             name = chosen.leader.n;
             rec = world.memberships[name];
         }
+let membershipMutated = false;
 if (!rec) {
     rec = {
         clanId:chosen ? chosen.id : null,
@@ -1062,6 +1068,7 @@ if (!rec) {
     // 🔧 聊天NPC只用來即時顯示，不寫入存檔（避免memberships無限增長、存檔養到跳補跑進度條）
     if (!opts.chatNPC) {
         world.memberships[name] = rec;
+        membershipMutated = true;
         // 🛡️ 保險上限：非盟主的一般成員超過500筆時，砍掉最舊的一批（就算日後哪個呼叫點忘了標 chatNPC，也不會再無限膨脹）
         let normalKeys = Object.keys(world.memberships).filter(k => !world.memberships[k].leader);
         if (normalKeys.length > 500) {
@@ -1073,7 +1080,7 @@ if (!rec) {
     }
 }
         let clan = rec.clanId ? _npcClanById(world, rec.clanId) : null;
-        return {
+        let payload = {
             assignment:{
                 n:name,
                 avatar:rec.avatar,
@@ -1087,6 +1094,9 @@ if (!rec) {
                 clanHasCastle:!!(clan && Object.values(world.castleOwners || {}).includes(clan.id))
             }
         };
+        // 🚀 v4.62.9 (P-3)：世界頻道 chatNPC 或未異動成員名單時略過重寫 fb5_clan_state_v1
+        if (!worldChanged && !membershipMutated) { payload.commit = false; payload.ok = true; }
+        return payload;
     });
     if (result && result.ok && result.assignment) return _npcClanApplyAssignment(entry, result.assignment);
     if (opts.forceClanId) {

@@ -311,9 +311,9 @@
     const mEl = document.getElementById('mob-afk-map');
     if (mEl) {
       const mk = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
-      const mn = (typeof DB !== 'undefined' && DB.maps && DB.maps[mk] && DB.maps[mk].n)
-        || (typeof DB !== 'undefined' && DB.towns && DB.towns[mk] && DB.towns[mk].n)
-        || document.getElementById('mob-stage-mapname')?.textContent
+      const mn = (typeof DB !== 'undefined' && DB.towns && DB.towns[mk] && DB.towns[mk].n)
+        || (mk ? _resolveMapDisplayName(mk) : '')
+        || document.getElementById('mob-stage-map-name')?.textContent
         || '亞丁大陸';
       mEl.textContent = `📍 ${mn}（背景掛機運作中）`;
     }
@@ -1470,9 +1470,12 @@
 
   // ---------- 5-b. 沉浸式戰場浮動地圖名（全 300+ 地圖完整中文解析）+ 鎖定目標／BOSS 大血條 ----------
   const _MOB_ST_LABELS = {
-    poison: '毒', slow: '緩', slowAtk: '緩', stun: '暈', shock: '暈',
-    freeze: '冰', stone: '石', sleep: '眠', blind: '盲', silence: '沉',
-    bleed: '血', burn: '灼', trauma: '傷', web: '網', curse: '咒'
+    freeze: '冰', stun: '暈', shock: '暈', stone: '石', sleep: '眠', paralyze: '麻',
+    bind: '縛', poison: '毒', blind: '盲', silence: '沉', magicseal: '封',
+    weaken: '弱', disease: '疾', vacuum: '空', broken: '損', slow: '緩', slowAtk: '緩',
+    mrhalf: '破魔', fragile: '脆', shatter: '裂', armorbreak: '破甲', confuse: '亂',
+    panic: '慌', guardbreak: '破防', terror: '恐', doom: '死', muddywater: '濁',
+    strawCurse: '咒', bleed: '血', burn: '灼', trauma: '傷', web: '網', curse: '咒'
   };
   const _SPECIAL_MAP_NAMES = {
     rift_battle: '時空裂痕戰場',
@@ -1589,7 +1592,7 @@
       if (bossTag) bossTag.classList.add('hidden');
       if (lvEl) lvEl.textContent = '';
       if (tName) tName.textContent = '搜尋目標中...';
-      if (badgesEl) badgesEl.innerHTML = '';
+      if (badgesEl && badgesEl.dataset.sig !== '') { badgesEl.innerHTML = ''; badgesEl.dataset.sig = ''; }
       if (hsSlot && hsSlot.dataset.sig !== '') { hsSlot.innerHTML = ''; hsSlot.dataset.sig = ''; }
       if (fillEl) fillEl.style.width = '0%';
       if (hpTxt) hpTxt.textContent = '等待怪物出現';
@@ -1619,23 +1622,28 @@
 
     if (badgesEl) {
       const sts = [];
-      if (t.statuses && typeof t.statuses === 'object') {
-        Object.keys(t.statuses).forEach(k => {
-          if ((t.statuses[k] || 0) > 0 && _MOB_ST_LABELS[k] && sts.length < 4) {
+      const stObj = (t.st && typeof t.st === 'object') ? t.st : (t.statuses && typeof t.statuses === 'object' ? t.statuses : null);
+      if (stObj) {
+        Object.keys(_MOB_ST_LABELS).forEach(k => {
+          if ((stObj[k] || 0) > 0 && sts.length < 4) {
             const lb = _MOB_ST_LABELS[k];
             if (!sts.includes(lb)) sts.push(lb);
           }
         });
       }
-      badgesEl.innerHTML = sts.map(s => `<span class="mob-tgt-st">${s}</span>`).join('');
+      const sigSt = sts.join('|');
+      if (badgesEl.dataset.sig !== sigSt) {
+        badgesEl.innerHTML = sts.map(s => `<span class="mob-tgt-st">${s}</span>`).join('');
+        badgesEl.dataset.sig = sigSt;
+      }
     }
   }
 
   // ---------- 5-c. 單手快捷主動技能與藥水／變身操作列 ----------
   function _findQuickPotItem() {
     if (typeof player === 'undefined' || !player || !Array.isArray(player.inv) || typeof DB === 'undefined' || !DB.items) return null;
-    const selPot = document.getElementById('sel-pot');
-    const prefId = selPot ? selPot.value : '';
+    const selPot = document.getElementById('set-pot');
+    const prefId = (selPot && selPot.value) || (player.config && player.config.setPot) || '';
     if (prefId) {
       const pref = player.inv.find(i => i && i.id === prefId && (i.cnt || 0) > 0);
       if (pref) return pref;
@@ -2253,6 +2261,12 @@
     _injectModeSwitchButtons();
     _hookGameApis();
     _setupMobileBackNavGuard();
+    if (!_mState.potChangeWired && typeof document !== 'undefined') {
+      _mState.potChangeWired = true;
+      document.addEventListener('change', (ev) => {
+        if (ev && ev.target && ev.target.id === 'set-pot') _syncMobileSkillBar(true);
+      });
+    }
     mobApplyUiMode();
   }
 

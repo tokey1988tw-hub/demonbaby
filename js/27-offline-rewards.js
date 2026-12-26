@@ -2384,17 +2384,34 @@
         offlineTouchHeartbeat(false);
     }, OFFLINE_HEARTBEAT_MS);
 
-    // 💓 v4.46 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻補寫一次，避免 12 秒內強關 App 吃到舊設定
+    // 💓 v4.46 / v4.62.9 (B-3) 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻同步 player.config 並補寫一次，避免 12 秒內強關 App 吃到舊設定
     if (typeof document !== 'undefined' && !window._offlineQuickCpWired) {
         window._offlineQuickCpWired = true;
-        var _quickCpIds = [
-            'set-pot-type', 'set-hp-pot', 'set-auto-buy-pot', 'set-auto-buy-arrow',
-            'set-haste', 'set-brave', 'set-blue', 'set-cautious', 'set-elfcookie',
-            'set-poly', 'set-magicbarrier', 'set-teleport'
-        ];
+        var _quickCpConfigMap = {
+            'set-pot': 'setPot',
+            'set-hp-pot': 'setHpPot',
+            'set-auto-buy-pot': 'setAutoBuyPot',
+            'set-auto-buy-arrow': 'setAutoBuyArrow',
+            'set-haste': 'setHaste',
+            'set-brave': 'setBrave',
+            'set-blue': 'setBlue',
+            'set-cautious': 'setCautious',
+            'set-elfcookie': 'setElfcookie',
+            'set-poly': 'setPoly',
+            'set-magicbarrier': 'setMagicbarrier',
+            'set-teleport': 'setTeleport'
+        };
         document.addEventListener('change', function (ev) {
             var t = ev && ev.target;
-            if (!t || !t.id || _quickCpIds.indexOf(t.id) < 0) return;
+            if (!t || !t.id || !Object.prototype.hasOwnProperty.call(_quickCpConfigMap, t.id)) return;
+            if (typeof _uiConfigReady !== 'undefined' && !_uiConfigReady) return;
+            try {
+                if (typeof player !== 'undefined' && player && player.cls) {
+                    if (!player.config || typeof player.config !== 'object') player.config = {};
+                    var cfgKey = _quickCpConfigMap[t.id];
+                    player.config[cfgKey] = (t.type === 'checkbox') ? !!t.checked : t.value;
+                }
+            } catch (e) {}
             try { offlineTouchHeartbeat(true); } catch (e) {}
         }, true);
     }
