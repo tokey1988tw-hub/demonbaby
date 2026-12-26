@@ -8,9 +8,10 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.62.6';
+const SW_VERSION = 'v4.62.7';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
+const ICON_CACHE = 'myth-lineage-icons-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
 const MAX_CODE_ENTRIES = 160;
 const MAX_ASSET_ENTRIES = 10000;
@@ -62,7 +63,8 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys.map((k) => {
-          if (k.startsWith('myth-lineage-shell-') && k !== SHELL_CACHE) {
+          if ((k.startsWith('myth-lineage-shell-') && k !== SHELL_CACHE) ||
+              (k.startsWith('myth-lineage-icons-') && k !== ICON_CACHE)) {
             return caches.delete(k);
           }
           return Promise.resolve();
@@ -176,6 +178,20 @@ async function cleanupOldVersions(cache, currentUrl) {
   } catch (e) {}
 }
 
+function isIconPath(pathname) {
+  return /\/(assets|public\/assets)\/icons\//i.test(pathname);
+}
+
+function isImagePath(pathname) {
+  return /\.(png|jpg|jpeg|webp|gif|svg|ico)$/i.test(pathname);
+}
+
+function isValidImageResponse(res) {
+  if (!res || !res.ok || res.status !== 200 || res.type !== 'basic' || res.redirected) return false;
+  const ct = (res.headers && res.headers.get('content-type') || '').toLowerCase();
+  return ct.startsWith('image/');
+}
+
 function isAssetPath(pathname) {
   return /\/(assets|public\/assets)\//i.test(pathname) ||
     /\.(png|jpg|jpeg|webp|gif|svg|ico|ogg|mp3|wav|woff2?)$/i.test(pathname);
@@ -242,17 +258,69 @@ async function handleNetworkFirst(request, pathname) {
   }
 }
 
-// 🖼️ 靜態怪物／特效／圖示圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
+// 🎒 圖示專屬持久快取（不參與 trimCache FIFO 淘汰；升級後自動從舊 ASSET_CACHE 無縫遷移；嚴格驗證 image/* 防壞回應污染）
+async function handleIconCacheFirst(request, url, event) {
+  const key = url.origin + url.pathname + url.search;
+  let iconCache = null;
+  try {
+    iconCache = await caches.open(ICON_CACHE);
+    const hit = await iconCache.match(key);
+    if (hit) {
+      if (isValidImageResponse(hit)) return hit;
+      try { await iconCache.delete(key); } catch (e) {}
+    }
+  } catch (e) {}
+
+  // 升級無縫遷移：新快取未命中時先查舊 ASSET_CACHE，合法圖示直接搬移避免離線缺圖
+  try {
+    const legacyCache = await caches.open(ASSET_CACHE);
+    const legacyHit = await legacyCache.match(key) || await legacyCache.match(request, { ignoreSearch: true });
+    if (legacyHit) {
+      if (isValidImageResponse(legacyHit)) {
+        if (iconCache) {
+          const migrateTask = iconCache.put(key, legacyHit.clone()).catch(() => {});
+          if (event && typeof event.waitUntil === 'function') event.waitUntil(migrateTask);
+        }
+        return legacyHit;
+      }
+      try { await legacyCache.delete(request, { ignoreSearch: true }); } catch (e) {}
+    }
+  } catch (e) {}
+
+  let res = null;
+  try { res = await fetch(request); } catch (e) {}
+  if (!res || !isValidImageResponse(res)) {
+    try {
+      const retryRes = await fetch(key, { cache: 'reload', credentials: 'same-origin' });
+      if (retryRes) res = retryRes;
+    } catch (e) {}
+  }
+  if (res && isValidImageResponse(res) && iconCache) {
+    const saveTask = iconCache.put(key, res.clone()).catch(() => {});
+    if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
+  }
+  return res || new Response('', { status: 504, statusText: 'Offline Icon Miss' });
+}
+
+// 🖼️ 靜態怪物／特效圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
 //    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 10,000 張＋節流淘汰，
 //    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
-async function handleAssetCacheFirst(request, event) {
-  const cache = await caches.open(ASSET_CACHE);
-  const cached = await cache.match(request, { ignoreSearch: true });
-  if (cached) return cached;
+async function handleAssetCacheFirst(request, url, event) {
+  const expectImg = url ? isImagePath(url.pathname) : false;
+  let cache = null;
+  try {
+    cache = await caches.open(ASSET_CACHE);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) {
+      if (!expectImg || isValidImageResponse(cached)) return cached;
+      try { await cache.delete(request, { ignoreSearch: true }); } catch (e) {}
+    }
+  } catch (e) {}
 
   try {
     const res = await fetch(request);
-    if (res && res.ok && res.type === 'basic') {
+    const cacheable = res && res.ok && res.type === 'basic' && (!expectImg || isValidImageResponse(res));
+    if (cacheable && cache) {
       const copy = res.clone();
       const saveTask = cache.put(request, copy)
         .then(() => scheduleAssetTrim(event))
@@ -279,8 +347,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isIconPath(url.pathname)) {
+    event.respondWith(handleIconCacheFirst(req, url, event));
+    return;
+  }
   if (isAssetPath(url.pathname)) {
-    event.respondWith(handleAssetCacheFirst(req, event));
+    event.respondWith(handleAssetCacheFirst(req, url, event));
     return;
   }
   if (isVersionedCodeRequest(req, url)) {

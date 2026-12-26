@@ -303,6 +303,87 @@
     _runBootChecks();
   }
 
+  // 🖼️ 全域圖示自癒重試（捕獲階段攔截重試期間的 inline onerror，避免瞬斷永久隱藏；恢復連線補試一次）
+  (function initIconSelfHeal() {
+    if (typeof document === 'undefined' || !document.addEventListener || typeof WeakMap === 'undefined') return;
+    var DELAYS = [600, 2500];
+    var state = new WeakMap();
+    function isIconImg(el) {
+      if (!el || el.tagName !== 'IMG') return false;
+      var s = el.getAttribute('src') || el.src || '';
+      return s.indexOf('assets/icons/') !== -1;
+    }
+    function restoreSnap(snap) {
+      if (!Array.isArray(snap)) return;
+      for (var i = 0; i < snap.length; i++) {
+        var el = snap[i][0], orig = snap[i][1];
+        if (!el || !el.isConnected) continue;
+        if (orig == null) el.removeAttribute('style');
+        else el.setAttribute('style', orig);
+      }
+    }
+    document.addEventListener('error', function (e) {
+      var img = e && e.target;
+      if (!isIconImg(img)) return;
+      var curSrc = img.src || '';
+      var s = state.get(img);
+      if (!s || s.src !== curSrc) {
+        s = { src: curSrc, tries: 0, snap: null, retriedOnline: false };
+        state.set(img, s);
+      }
+      if (s.tries < DELAYS.length) {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        var delay = DELAYS[s.tries++] + Math.floor(Math.random() * 400);
+        setTimeout(function () {
+          if (!img.isConnected || img.src !== s.src) return;
+          var attrSrc = img.getAttribute('src');
+          if (!attrSrc) return;
+          try { img.loading = 'eager'; } catch (err) {}
+          img.setAttribute('src', attrSrc);
+        }, delay);
+      } else {
+        // 放行給原本 inline onerror 前，快照 img 與父層原始 style 供恢復連線時還原
+        try { img.setAttribute('data-icon-failed', '1'); } catch (err) {}
+        if (!s.snap) {
+          var targets = img.parentElement ? [img, img.parentElement] : [img];
+          s.snap = targets.map(function (el) { return [el, el.getAttribute('style')]; });
+        }
+      }
+    }, true);
+
+    document.addEventListener('load', function (e) {
+      var img = e && e.target;
+      if (!isIconImg(img)) return;
+      var s = state.get(img);
+      if (!s) return;
+      if (s.snap) restoreSnap(s.snap);
+      try { img.removeAttribute('data-icon-failed'); } catch (err) {}
+      state.delete(img);
+    }, true);
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('online', function () {
+        try {
+          var failed = document.querySelectorAll('img[data-icon-failed="1"]');
+          for (var i = 0; i < failed.length; i++) {
+            var img = failed[i];
+            if (!img || !img.isConnected) continue;
+            var s = state.get(img);
+            if (!s || s.retriedOnline) continue;
+            s.retriedOnline = true;
+            s.tries = DELAYS.length - 1;   // 恢復連線給予一次補試機會（成功由 load 還原樣式）
+            try { img.removeAttribute('data-icon-failed'); } catch (err) {}
+            var attrSrc = img.getAttribute('src');
+            if (attrSrc) {
+              try { img.loading = 'eager'; } catch (err) {}
+              img.setAttribute('src', attrSrc);
+            }
+          }
+        } catch (err) {}
+      });
+    }
+  })();
+
   window.BootProgress = {
     setStage: setStage,
     done: _dismiss,

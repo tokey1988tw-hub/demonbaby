@@ -1,6 +1,6 @@
 {
-  "version": "v4.62.6",
-  "label": "v4.62.6-神話開端",
+  "version": "v4.62.7",
+  "label": "v4.62.7-神話開端",
   "updatedAt": "2026-12-26",
-  "notes": "硬皮質條改為僅限 BOSS 顯示；修復鏈式／雙向傭兵僱傭死鎖（Transactional Outbox 安全跨檔解散）；傭兵公會分組重製、統一卡片、唯讀試煉角標與編隊記憶 1/2/3；隊伍面板視覺分層與一鍵快捷門檻；新增載入非法／超額傭兵清理（sanitizeAllies）與魅力不足板凳待命機制（updateAllyBench）"
+  "notes": "修復換地圖後背包／裝備欄圖示消失問題：sw.js 新增獨立圖示持久快取（myth-lineage-icons-v1）與舊快取無縫遷移、嚴格 image/* 防壞快取驗證；boot-loader.js 新增全域圖示失敗自癒重試與恢復連線補抓"
 }
