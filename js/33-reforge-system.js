@@ -151,13 +151,23 @@ const REFORGE_AFFIX_POOLS = {
     },
     {
       key: 'trueDmgPierce', name: '🗡️ 開天闢地', type: 'weapon', focus: 'phys',
-      white:   { val: 3,  pierce: 8,   val2: 0,  text: '忽視防禦與硬皮 8%，命中 +3' },
-      green:   { val: 6,  pierce: 15,  val2: 0,  text: '忽視防禦與硬皮 15%，命中 +6' },
-      blue:    { val: 10, pierce: 25,  val2: 0,  text: '忽視防禦與硬皮 25%，命中 +10' },
-      purple:  { val: 18, pierce: 45,  val2: 0,  text: '忽視防禦與硬皮 45%，命中 +18' },
-      gold:    { val: 30, pierce: 75,  val2: 0,  text: '忽視防禦與硬皮 75%，命中 +30' },
-      mythic:  { val: 45, pierce: 100, val2: 8,  text: '100% 無視防禦硬皮，命中 +45，最終傷害 +8%' },
-      genesis: { val: 70, pierce: 100, val2: 18, text: '100% 無視防禦硬皮，命中 +70，最終傷害 +18%' }
+      white:   { val: 2,  pierce: 4,  val2: 0, text: '常駐硬皮穿透 +4，命中 +2' },
+      green:   { val: 3,  pierce: 7,  val2: 0, text: '常駐硬皮穿透 +7，命中 +3' },
+      blue:    { val: 4,  pierce: 10, val2: 0, text: '常駐硬皮穿透 +10，命中 +4' },
+      purple:  { val: 5,  pierce: 14, val2: 0, text: '常駐硬皮穿透 +14，命中 +5' },
+      gold:    { val: 6,  pierce: 18, val2: 0, text: '常駐硬皮穿透 +18，命中 +6' },
+      mythic:  { val: 8,  pierce: 23, val2: 3, text: '常駐硬皮穿透 +23，命中 +8，最終傷害 +3%' },
+      genesis: { val: 10, pierce: 28, val2: 5, text: '常駐硬皮穿透 +28，命中 +10，最終傷害 +5%' }
+    },
+    {
+      key: 'sunderStrike', name: '🔨 裂甲碎鋒', type: 'weapon', focus: 'phys',
+      white:   { chance: 20, stacks: 1, cap: 4, icdTicks: 15, dmgPct: 2,  text: '命中 20% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +2%' },
+      green:   { chance: 25, stacks: 1, cap: 4, icdTicks: 15, dmgPct: 3,  text: '命中 25% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +3%' },
+      blue:    { chance: 30, stacks: 1, cap: 4, icdTicks: 13, dmgPct: 4,  text: '命中 30% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +4%' },
+      purple:  { chance: 40, stacks: 1, cap: 4, icdTicks: 12, dmgPct: 5,  text: '命中 40% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +5%' },
+      gold:    { chance: 50, stacks: 1, cap: 4, icdTicks: 10, dmgPct: 7,  text: '命中 50% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +7%' },
+      mythic:  { chance: 60, stacks: 1, cap: 5, icdTicks: 10, dmgPct: 9,  text: '命中 60% 施加 1 層碎甲（上限擴至 5），對碎甲目標物傷 +9%' },
+      genesis: { chance: 60, stacks: 2, cap: 6, icdTicks: 10, dmgPct: 12, text: '命中 60% 施加 2 層碎甲（上限擴至 6），對碎甲目標物傷 +12%' }
     },
     {
       key: 'comboRate', name: '🌪️ 狂風連斬', type: 'weapon', focus: 'phys',

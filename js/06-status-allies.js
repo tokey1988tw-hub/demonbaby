@@ -98,7 +98,8 @@ function applyMobStatus(m, st, skillName, damageCoef) {
         m.st[k] = dur;
     }
     if (skillName === '地面障礙') {
-        m._earthShatterUntil = state.ticks + dur;   // 🪨 地妖地面障礙：附加破甲（硬皮減半、承受物理傷 +20%）
+        m._earthShatterUntil = state.ticks + dur;   // 🪨 地妖地面障礙：附加破甲（主動破甲+12、碎甲+1層、承受物理傷 +20%）
+        if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:groundtrap', cap: 4, icdTicks: 10 });
     }
     
     // 👇 統一將狀態改變改寫為「施展 XXX，對 OOO 造成 XX 狀態」（🔧 中毒不輸出「敵人中毒」套用訊息，只保留每秒中毒傷害日誌）
@@ -120,41 +121,71 @@ function mobHasTag(m, tag) {
     return false;
 }
 
-// ===== 🔧 硬皮系統 =====
-// 硬皮值＝額外的「物理」傷害減免（魔法傷害不減）。最大值：一般怪 等級÷2、頭目 等級×1、四大龍(法利昂/安塔瑞斯/巴拉卡斯/林德拜爾) 等級×2、
-// 城門 = 玩家等級、守護塔 = 玩家等級÷2；席琳的世界 ×1（不再加成）。
-// 消磨（現行·見下方 wearHardSkin 為單一真相）：玩家/傭兵一般攻擊命中固定 -1，並與「粉碎武器(eff:crush) -1」
-//       「單手鈍器鈍擊 -1」「武器 hardWear（大馬士革鋼爪/雙刀）」疊加。每 10 秒恢復 3% 最大值。
-//       ⚠️ 2026-06 起「重擊(heavy)額外削減」已全數移除（原 -20 雙手鈍器/屠龍劍、-5 單手鈍器、-2 通用）；
-//          魔擊亦以 heavy 呼叫→隨之不再削減，故魔法與共鳴皆不消磨硬皮。
+// ===== 🛡️ 硬皮 2.0 系統（核心單一真相位於 js/51-hardskin-core.js） =====
 function initHardSkin(m) {
     if (!m || !m.hard) return;
-    let mx;
-    if (m.n === '肯特城門' || m.n === '風木城門') mx = Math.max(1, player.lv);              // 🔧 城門：硬皮 = 玩家等級
-    else if (m.n === '肯特守護塔' || m.n === '風木守護塔') mx = Math.max(1, Math.floor(player.lv / 2));   // 🔧 守護塔：硬皮 = 玩家等級÷2
-    else {
-        let per = ['安塔瑞斯', '法利昂', '巴拉卡斯', '林德拜爾'].includes(m.n) ? 2 : (m.boss ? 1 : 0.5);   // 四大龍×2、其餘頭目×1、一般怪×0.5
-        mx = Math.max(1, Math.floor((m.lv || 1) * per));
-        if (['毀滅的闇龍・哈爾巴斯', '狂亂的光龍・奧拉奇里亞'].includes(m.n)) mx = Math.floor(mx * 1.5);   // 光龍/闇龍最終階硬皮 ×1.5
-        if (m._sherine) mx = Math.floor(mx * (m._sherineMad ? 1.75 : 1.35));   // 🔮 席琳世界硬皮隨動（一般×1.35 / 瘋狂×1.75）
-    }
+    if (typeof initHardSkinV2 === 'function') { initHardSkinV2(m); return; }
+    let mx = Math.max(1, Math.min(200, Math.floor((m.lv || 1) * (m.boss ? 1 : 0.5))));
     m.hardSkinMax = mx;
     m.hardSkin = mx;
 }
-function mobHardSkin(m) { return (m && m.hardSkin > 0) ? m.hardSkin : 0; }   // 物理減傷量（供傷害公式扣減）
-// 依武器特效與重擊/鈍擊消磨硬皮值；wpnId 為攻擊者（玩家或傭兵）的武器 id
-function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff) {
-    if (!target || !(target.hardSkin > 0)) return;
-    let dec = 0;
+function mobHardSkin(m) {
+    if (typeof getMobHardSkinLive === 'function') return getMobHardSkinLive(m);
+    return (m && m.hardSkin > 0) ? m.hardSkin : 0;
+}
+// 依武器特性與重鑄「裂甲碎鋒」透過統一碎甲狀態機 applyMobSunder 施加碎甲（嚴禁直接改寫 target.hardSkin）
+//   attackerEnt：玩家可省略（預設 player）；傭兵請傳入 ally 以隔離 ICD 並讀取傭兵自身武器詞綴
+function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff, attackerEnt, wpnInstOpt, actionId) {
+    if (!target || typeof applyMobSunder !== 'function' || typeof getMobHardSkinBase !== 'function' || !(getMobHardSkinBase(target) > 0)) return;
+    if (!basic && !bluntProc && !wpnId) return;   // 非普攻且無鈍擊/武器觸發時不施加碎甲
     let _wd = wpnId ? DB.items[wpnId] : null;
-    let _isCrush = !suppressEff && !!(_wd && _wd.eff === 'crush');   // 🎮 經典模式：停用重擊(粉碎)
-    // 🔧 2026-06 取消「重擊(heavy)額外削減硬皮值」(原 -20粉碎/屠龍、-5單手鈍器、-2通用 全移除)；魔擊以 heavy 呼叫→隨之不再削減→魔法與共鳴皆不削減硬皮值
-    if (_isCrush) dec += 1;   // 🔧 粉碎武器：一般攻擊命中磨 1 硬皮值（保留·非重擊額外）
-    if (bluntProc) dec += 1;   // 單手鈍器鈍擊
-    if (basic) dec += 1;   // 🔧 玩家/傭兵一般攻擊命中：固定再磨 1 硬皮值（與上述重擊/粉碎/鈍擊削減疊加）
-    if (_wd && _wd.hardWear) dec += _wd.hardWear;   // 🔧 大馬士革鋼爪/雙刀：一般攻擊命中額外削減硬皮值
-    let _hsFloor = (target._hardSkinFloorPct > 0 && target.hardSkinMax > 0) ? Math.max(1, Math.ceil(target.hardSkinMax * target._hardSkinFloorPct)) : 0;
-    if (dec > 0) target.hardSkin = Math.max(_hsFloor, target.hardSkin - dec);
+    let _isAlly = !!(attackerEnt && (typeof player === 'undefined' || attackerEnt !== player));
+    let _atkKey = _isAlly ? ('ally:' + (attackerEnt.id || attackerEnt._allyName || 'a')) : 'player';
+    let _actId = (actionId != null) ? actionId : (typeof nextHardSkinActionId === 'function' ? nextHardSkinActionId() : null);
+
+    // 1. 武器內建碎甲／一般攻擊碎甲（先保證一般普攻基礎 1~2 層節奏，再擲特殊武器進階碎甲，確保特殊武器不會比白武慢）
+    if (typeof getWeaponSunderProfile === 'function') {
+        let prof = getWeaponSunderProfile(_wd, wpnId, suppressEff);
+        let appliedSpecial = false;
+        if (prof && (prof.chance >= 1 || Math.random() < prof.chance)) {
+            applyMobSunder(target, prof.stacks, {
+                sourceKey: _atkKey + ':' + prof.key,
+                actionId: _actId,
+                cap: prof.cap,
+                icdTicks: prof.icdTicks
+            });
+            appliedSpecial = true;
+        }
+        if (!appliedSpecial && basic && prof && prof.key !== 'basic') {
+            applyMobSunder(target, 1, {
+                sourceKey: _atkKey + ':basic',
+                actionId: _actId,
+                cap: 2,
+                icdTicks: 10
+            });
+        }
+    }
+
+    // 2. 奇岩重鑄「🔨 裂甲碎鋒（sunderStrike）」詞綴觸發（嚴格讀取對應攻擊者自己的揮擊武器實例）
+    let _wInst = wpnInstOpt || null;
+    if (!_wInst) {
+        let _owner = _isAlly ? attackerEnt : (typeof player !== 'undefined' ? player : null);
+        if (_owner && _owner.eq && wpnId) {
+            if (_owner.eq.wpn && _owner.eq.wpn.id === wpnId) _wInst = _owner.eq.wpn;
+            else if (_owner.eq.offwpn && _owner.eq.offwpn.id === wpnId) _wInst = _owner.eq.offwpn;
+        }
+    }
+    if (_wInst && _wInst.sunderAffix && _wInst.sunderAffix.chance > 0) {
+        let sa = _wInst.sunderAffix;
+        if (Math.random() * 100 < sa.chance) {
+            applyMobSunder(target, sa.stacks || 1, {
+                sourceKey: _atkKey + ':reforge_sunder',
+                actionId: _actId,
+                cap: sa.cap || 4,
+                icdTicks: sa.icdTicks || 10
+            });
+        }
+    }
 }
 function tryInstakill(m, ik, skillName, idx, deferKill) {
     if(m.boss) return false;
@@ -1077,15 +1108,28 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (isCrit && wpn && wpn.critFuryHaste) ally._fangFuryTicks = critFuryDurationTicks(wpn.critFuryHaste.sec);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（攻擊間隔消費·逐 tick 遞減）
         let critMult = isCrit ? (1 + critD/100) : 1;
         let wpnRoll = (heavy || (!isRanged && ally.buffs && ally.buffs.sk_elf_flamesoul > 0)) ? dice : roll(1, dice);   // 🔥 v3.1.77 烈焰之魂（傭兵）：近距離一般攻擊武器擲骰必定最大值（鏡像玩家 js/03:861·原傭兵維持此 buff 白扣 MP）
-        let _hsT = mobHardSkin(t);   // 🔧 穿透精通用：被硬皮扣減前的量
+        let _hsT = mobHardSkin(t);
         let _wgAPhys = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(ally.eq && ally.eq.wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-        let _hsIgnA = (wpn && wpn.ignHardSkin) ? 1 : ((_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.ignHardPct > 0) ? Math.min(1, _wgAPhys.ignHardPct / 100) : 0);
-        if (isRanged && ally._setGale5) _hsIgnA = Math.min(1, _hsIgnA + 0.25);
-        if (ally._setSwordSaint3) _hsIgnA = Math.min(1, _hsIgnA + 0.15);
         let _preHsA = Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg || 0) - (t.dr || 0);
-        let _hsCalcA = Math.floor(_hsT * (1 - _hsIgnA));   // 🗡️ 貫穿（暗黑十字弓）＋⚔️ v5.1 武器階級破甲
-        let dmg = Math.max(1, _preHsA - _hsCalcA);   // 🔧 硬皮：額外物理減傷（貫穿時不扣）
-        let _hsSub = Math.max(0, Math.max(1, _preHsA) - dmg);   // 🛡️ v4.61.18 實際因硬皮減少的傷害（扣至最低 1 時不超額記帳）
+        let _aPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, isRanged) : 0;
+        let _aAct = 0;
+        if (t && t._earthShatterUntil > state.ticks) _aAct = Math.max(_aAct, 12);
+        if (t && (t._bullShatterUntil || 0) > state.ticks) _aAct = Math.max(_aAct, 15);
+        if (isCrit && allyHasMastery(ally, 'd_crit')) _aAct = Math.max(_aAct, 15);
+        if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aAct = Math.max(_aAct, Math.min(20, t.weakExpose * 4));
+        let _aClassic = !!(ally.classicMode && wpn && wpn.ignHardSkin);
+        let _hsA = (typeof applyHardSkinToDmg === 'function')
+            ? applyHardSkinToDmg(_preHsA, t, { persistentPen: _aPen, activePen: _aAct, classicBypass: _aClassic })
+            : { dmg: Math.max(1, _preHsA), hsDeducted: 0 };
+        let dmg = _hsA.dmg;
+        if (ally.eq && ally.eq.wpn && ally.eq.wpn.sunderAffix && ally.eq.wpn.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+            dmg = Math.max(1, Math.floor(dmg * (1 + ally.eq.wpn.sunderAffix.dmgPct / 100)));
+        }
+        let _hsSub = _hsA.hsDeducted;
+        let _hsFloorDmgA = (typeof hardSkinResidualFloor === 'function' && _hsA.hsInfo && _hsA.hsInfo.baseH > 0)
+            ? Math.max(1, Math.floor(Math.max(1, _preHsA) * (100 / (100 + hardSkinResidualFloor(_hsA.hsInfo.baseH)))))
+            : Math.max(1, _preHsA);
+        let _hsRefundCapA = Math.max(0, Math.min(_hsSub, _hsFloorDmgA - _hsA.dmg));
         { let _unb = allyUnbonusBonus(ally, t); if (_unb) dmg += _unb; }   // 🔧 對不死/狼人加成 +1D20（與玩家一致；在看破/殺戮倍率前加入）
         if (t._trauma && t._trauma.until > state.ticks) dmg += (t._trauma.dmg || 5) * (t._trauma.s || 1);   // 🏺 v3.7.20 創傷（傭兵物理·鏡像玩家 getPhysicalDmg）：目標受物理傷害 +5×層數
         if (ally._giltasFuryUntil > state.ticks && ally.eq && ally.eq.wpn && ally.eq.wpn.id === 'wpn_giltas_sword') dmg += (typeof pvpEvilBonus === 'function' ? pvpEvilBonus(10) : 0);   // 🗡️ 吉爾塔斯之劍（傭兵）：擊殺後 10 秒內依主玩家邪惡值提高額外傷害（滿邪惡 +10）
@@ -1105,8 +1149,8 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (heavy && allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') dmg = Math.max(1, Math.floor(dmg * 1.5));   // 🏅 切割精通（傭兵）：觸發重擊時傷害 ×1.5
         if (heavy && wpn && wpn.heavyMult) dmg = Math.max(1, Math.floor(dmg * wpn.heavyMult));   // 🏺 v3.1.76 鎧甲守衛的笨重巨劍（傭兵）：重擊傷害 ×heavyMult（鏡像玩家 js/03:903）
         if (heavy && wpn && wpn.heavyBonusDmg) dmg += wpn.heavyBonusDmg;   // 🌅 牛鬼的斷角（傭兵）：重擊時額外傷害 +N（固定值·倍率後加算·鏡像玩家 js/03）
-        if (ally.statuses && ally.statuses.broken > 0) dmg = Math.max(1, Math.floor(dmg * 0.8));   // 🐍 v3.1.76 壞物術（易碎泥偶自傷·傭兵）：期間物理傷害 -20%（鏡像玩家 js/03:904）
-        if (_grazeA) dmg = Math.max(1, Math.floor(dmg * (((wpn && wpn.grazeDmgPct) || 50) / 100)));   // 🥊 v2.6.20 擦傷：最終傷害剩 50%（鏡像玩家 833·置於脆弱前）；🏺 v3.7.20 瞥視 grazeDmgPct:30 → 挫傷剩 30%
+        if (ally.statuses && ally.statuses.broken > 0) { dmg = Math.max(1, Math.floor(dmg * 0.8)); _hsSub = Math.floor(_hsSub * 0.8); _hsRefundCapA = Math.floor(_hsRefundCapA * 0.8); }   // 🐍 v3.1.76 壞物術（易碎泥偶自傷·傭兵）：期間物理傷害 -20%（鏡像玩家 js/03:904）
+        if (_grazeA) { let _grMulA = (((wpn && wpn.grazeDmgPct) || 50) / 100); dmg = Math.max(1, Math.floor(dmg * _grMulA)); _hsSub = Math.floor(_hsSub * _grMulA); _hsRefundCapA = Math.floor(_hsRefundCapA * _grMulA); }   // 🥊 v2.6.20 擦傷：最終傷害剩 50%（鏡像玩家 833·置於脆弱前）；🏺 v3.7.20 瞥視 grazeDmgPct:30 → 挫傷剩 30%
         dmg = Math.max(1, Math.floor(dmg * fragileMult(t)));   // 🔮 脆弱（白鳥5）
         dmg = _allyAtkBuffProcs(ally, dmg, isRanged);   // 🆕 v2.6.9 #1b：攻擊 buff proc（燃燒鬥志/屬性之火/雙重破壞/狂暴/勇猛意志/燃燒擊砍）·狂暴已併入此
         dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率（傭兵物理普攻·與玩家普攻 getPhysicalDmg 一致）
@@ -1182,8 +1226,8 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (_ocA && _ocA.dmgMult > 1) mark += (mark ? '·' : '') + `⚡超頻×${_ocA.dmgMult.toFixed(2)}`;   // ⚡ v4.5 極速超頻第二段標記
         logCombat(`${kp}<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
         // 🔧 硬皮消磨：傭兵一般攻擊命中固定再磨 1（basic，與玩家同規則）；單手鈍器鈍擊另由 allyOnHitEffects 觸發
-        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, heavy, false, true, ally.classicMode);
-        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsSub });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（hardSkin 改傳實際扣除量 _hsSub，防貫穿武器雙重獲利）
+        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
+        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsRefundCapA, hsDeducted: _hsSub, hsRefundCap: _hsRefundCapA });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（套用硬皮 2.0 強韌底線上限 _hsRefundCapA，防事後補傷繞過底線）
         let _vampPctAlly = (wpn && wpn.vampPct || 0) + ((ally.eq && ally.eq.wpn && ally.eq.wpn.reforgeVampPct) || 0) + (typeof rsGetVampPct === 'function' ? rsGetVampPct(ally) : 0);   // 💰 v3.8.34 奇岩重鑄「嗜血獠牙」＋💎 v7.0 遺物石吸血
         if (_vampPctAlly > 0 && dmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(dmg * _vampPctAlly));   // 🐉 嗜血者鎖鏈劍（傭兵）·v2.6.9 修：回復戰鬥HP(curHp) 非快照 hp
         if (t.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(ally, t, dmg, isRanged);   // 💎 v7.0 遺物石傭兵命中觸發
@@ -1206,7 +1250,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
                 t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally);
                 if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, _wDmgA);
                 mobWake(t);
-                if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, _wresA.heavy, false, true, ally.classicMode);
+                if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, _wresA.heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
                 if (ally._setDragonblood2 && _wDmgA > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_wDmgA * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
                 logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【協力·${ally._allyName}·劍聖餘波斬】</span>劍氣貫穿防禦，追加造成 ${_wDmgA} 點傷害！`, 'player-special');
             }
@@ -1264,7 +1308,7 @@ function allyComboAttack(ally, t, fullDmg) {
     if (r.crit && wo && wo.critFuryHaste) ally._fangFuryTicks = critFuryDurationTicks(wo.critFuryHaste.sec);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（js/06 攻擊間隔消費·逐 tick 遞減）
     let dmg = Math.max(1, Math.floor(r.dmg * (fullDmg ? (ally._setShadow5 ? 2.0 : 1.0) : (ally._setShadow5 ? 1.0 : 0.5))));   // 🔧 雙擊(fullDmg)：完整一般攻擊·暗影5/5傷害加倍(×2)；爆擊精通(legacy)×0.5
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(wi, wo, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（雙擊）
-    if (t.curHp > 0) wearHardSkin(t, wi ? wi.id : null, r.heavy, false, true, ally.classicMode);
+    if (t.curHp > 0) wearHardSkin(t, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
     logCombat(`<span class="font-bold" style="color:#c4b5fd;text-shadow:0 0 6px #8b5cf6;">【協力·${ally._allyName}·雙擊】</span>追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
     _allyDamageMob(ally, t, dmg, getWpnEle(wi, wo, ally), 'melee');
 }
@@ -1333,7 +1377,7 @@ function allyDualWieldOffhandAttack(ally, t) {
     dmg = allyOffhandDmgMods(ally, owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
     if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.5 傭兵副手超頻第二段最終傷害
     dmg = Math.max(1, dmg);
-    if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode);
+    if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode, ally, ally.eq.offwpn);
     let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
     let ocTagAOff = (_ocAOff && _ocAOff.dmgMult > 1) ? ` [⚡超頻×${_ocAOff.dmgMult.toFixed(2)}]` : '';
     logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【協力·${ally._allyName}·迅猛雙斧】</span>副手 ${owpn.n} 追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}${ocTagAOff}。`, 'player');
@@ -1363,7 +1407,7 @@ function allyOverclockPursuit(ally, t, isOffhand, oc) {
     }
     let dmg = Math.max(1, Math.floor(r.dmg * elementCounterMult(getWpnEle(wi, wo, ally), tgt.e)));
     if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode);
+    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
     let _dispDmg = Math.max(1, Math.floor(dmg * royalAllyMult()));
     if (ally._setDragonblood2 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_dispDmg * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
     let _vamp = ((wo && wo.vampPct) || 0) + ((wi && wi.reforgeVampPct) || 0);
@@ -1734,21 +1778,24 @@ function allyStrikeRoll(ally, t, opts) {
     let isCrit = !graze && (opts.forceCrit || (Math.random()*100 < critR));   // 🏅 反擊精通（傭兵）：反擊/居合必定爆擊；🥊 v2.6.20 擦傷不爆
     let critMult = isCrit ? (1 + critD/100) : 1;
     let wpnRoll = (heavy || (!isRanged && ally.buffs && ally.buffs.sk_elf_flamesoul > 0)) ? dice : roll(1, dice);   // 🔥 v3.1.77 烈焰之魂（傭兵·連擊/反擊/居合/副手共用·鏡像玩家 js/03:861）
-    let _aIgn = (wpn && wpn.ignHardSkin) ? 1 : Math.max(0, Math.min(1, (wpnInst && wpnInst.hardSkinIgnorePct) || 0));
     let _wgAStrike = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(wpnInst || wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-    if (_wgAStrike && !_wgAStrike.isMagic && _wgAStrike.ignHardPct > 0) _aIgn = Math.min(1, _aIgn + _wgAStrike.ignHardPct / 100);
-    if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') _aIgn = Math.max(_aIgn, 0.40);
-    if (ally.cls === 'knight' && ally.eq && ally.eq.shield && wpn && !wpn.w2h && !isRanged) _aIgn = Math.max(_aIgn, 0.35);
-    if (isRanged && ally.buffs && ally.buffs.sk_elf_preciseshot > 0) _aIgn = Math.max(_aIgn, 0.50);
-    if (ally.buffs && ally.buffs.sk_elf_steelguard > 0) _aIgn = Math.max(_aIgn, 0.40);
-    if (t && t._earthShatterUntil > state.ticks) _aIgn = Math.max(_aIgn, 0.50);
-    if (isCrit && allyHasMastery(ally, 'd_crit')) _aIgn = Math.max(_aIgn, 0.50);
-    if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aIgn = Math.max(_aIgn, Math.min(1, 0.20 * t.weakExpose));
-    if (ally._lrTempIgnoreHard > 0) _aIgn = Math.min(1, _aIgn + ally._lrTempIgnoreHard / 100);
-    if (isRanged && ally._setGale5) _aIgn = Math.min(1, _aIgn + 0.25);
-    if (ally._setSwordSaint3) _aIgn = Math.min(1, _aIgn + 0.15);
-    if (ally._comboShadowPierce && ally._setShadow5) _aIgn = Math.min(1, _aIgn + 0.25);
-    let dmg = Math.max(1, Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0) - Math.floor(mobHardSkin(t) * (1 - _aIgn)));   // 🔧 硬皮（同步玩家破甲比例）
+    let _aStrikePen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, wpnInst || (ally.eq && ally.eq.wpn), isRanged) : 0;
+    let _aStrikeAct = 0;
+    if (t && t._earthShatterUntil > state.ticks) _aStrikeAct = Math.max(_aStrikeAct, 12);
+    if (t && (t._bullShatterUntil || 0) > state.ticks) _aStrikeAct = Math.max(_aStrikeAct, 15);
+    if (isCrit && allyHasMastery(ally, 'd_crit')) _aStrikeAct = Math.max(_aStrikeAct, 15);
+    if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aStrikeAct = Math.max(_aStrikeAct, Math.min(20, t.weakExpose * 4));
+    if (ally._lrTempIgnoreHard > 0) _aStrikeAct = Math.max(_aStrikeAct, Math.min(20, Math.round(ally._lrTempIgnoreHard * 0.6)));
+    if (ally._comboShadowPierce && ally._setShadow5) _aStrikeAct = Math.max(_aStrikeAct, 12);
+    let _preHsAS = Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0);
+    let _hsAS = (typeof applyHardSkinToDmg === 'function')
+        ? applyHardSkinToDmg(_preHsAS, t, { persistentPen: _aStrikePen, activePen: _aStrikeAct, classicBypass: !!(ally.classicMode && wpn && wpn.ignHardSkin) })
+        : { dmg: Math.max(1, _preHsAS), hsDeducted: 0 };
+    let dmg = _hsAS.dmg;
+    let _sWpnInst = wpnInst || (ally.eq && ally.eq.wpn);
+    if (_sWpnInst && _sWpnInst.sunderAffix && _sWpnInst.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+        dmg = Math.max(1, Math.floor(dmg * (1 + _sWpnInst.sunderAffix.dmgPct / 100)));
+    }
     { let _aWpnPct = (wpn && (isRanged ? wpn.rangedDmgPct : wpn.meleeDmgPct)) || 0;
       let _aStatPct = Math.floor(((isRanged ? d.dex : d.str) || 0) / 10) * 10;
       let _aPctMul = 1 + (((isRanged ? d.rangedDmgPct : d.meleeDmgPct) || 0) + _aWpnPct + _aStatPct) / 100;
@@ -2200,7 +2247,12 @@ function allyOnHitEffects(ally, t, res) {
             let _pT = _allyPierce ? others : [others[Math.floor(Math.random() * others.length)]];
             let _pd = res.dmg;
             if (wpn.pierceSubMult) _pd = Math.max(1, Math.floor(_pd * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：穿透波及目標傷害 −10%（res.dmg 未含主目標 ×1.3 加成）
-            if (_allyPierce && (res.hardSkin || 0) > 0) _pd += res.hardSkin;
+            if (_allyPierce) {
+                let _pRef = (typeof consumeHardSkinRefund === 'function')
+                    ? consumeHardSkinRefund(res, mobHardSkin(t), 1.0, true)
+                    : ((res.hsRefundCap != null ? res.hsRefundCap : (res.hardSkin || 0)));
+                if (_pRef > 0) _pd += _pRef;
+            }
             _pT.forEach(_ix => {
                 let exT = mapState.mobs[_ix];
                 if (!exT || exT.curHp <= 0 || exT._dead) return;
@@ -2247,7 +2299,7 @@ function allyOnHitEffects(ally, t, res) {
             t._atkCd += 10;
             t._bluntDelayed = true;
         }
-        wearHardSkin(t, wpnInst.id, false, true);   // 🔧 硬皮消磨：傭兵單手鈍器鈍擊 -1
+        wearHardSkin(t, wpnInst.id, false, true, false, ally.classicMode, ally, wpnInst);   // 🔧 硬皮消磨：傭兵單手鈍器鈍擊
     }
     if (res.heavy && wpn.eff === 'cleave' && !ally.classicMode) {   // 切割：重擊時自身攻速 +20%；🎮 經典模式：傭兵停用切割
         if (!(ally._cleaveTicks > 0)) logCombat(`<span class="text-teal-300 font-bold">【協力·${ally._allyName}】流暢的手感，攻速提升！</span>`, 'player');
@@ -2311,7 +2363,7 @@ function allyReactCounter(mob, blocked) {
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('單手劍')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生反擊(單手劍)武器最終傷害×2（鏡像玩家 js/03:1059）
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].counterBarrierX2) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🏺 資深殘兵的重型劍：反擊屏障觸發的反擊傷害×2（傭兵鏡像玩家 js/03）
         logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #f59e0b;">【協力·${ally._allyName}·反擊】</span>對 <span class="${getMobColor(mob.lv)}">${mob.n}</span> 造成 ${res.dmg} 點傷害${res.crit?'（爆擊!）':''}。`, 'player');
-        if (_ctr) wearHardSkin(mob, null, false, false, true);   // 🏅 傭兵反擊精通：反擊命中削減 1 硬皮值
+        if (_ctr) wearHardSkin(mob, null, false, false, true, ally.classicMode, ally, null);   // 🏅 傭兵反擊精通：反擊命中施加碎甲
         _allyDamageMob(ally, mob, res.dmg, getWpnEle(ally.eq.wpn, DB.items[ally.eq.wpn.id], ally));
     });
 }
@@ -2331,7 +2383,7 @@ function allyReactIai(mob) {
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('武士刀')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生居合(武士刀)武器最終傷害×2（鏡像玩家 js/03:1079）
         let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
         logCombat(`<span class="font-bold" style="color:#a5f3fc;text-shadow:0 0 6px #06b6d4;">【協力·${ally._allyName}·居合】</span>對 <span class="${getMobColor(mob.lv)}">${mob.n}</span> 造成 ${res.dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
-        wearHardSkin(mob, null, res.heavy, false, _iai);   // 🔧 傭兵居合重擊 -2；🏅 反擊精通：居合命中再削減 1 硬皮值（疊加）
+        wearHardSkin(mob, null, res.heavy, false, _iai, ally.classicMode, ally, null);   // 🏅 反擊精通：居合命中施加碎甲
         _allyDamageMob(ally, mob, res.dmg, getWpnEle(ally.eq.wpn, DB.items[ally.eq.wpn.id], ally));
     });
 }
@@ -2521,10 +2573,15 @@ function allyFencerAct(ally) {
                     if (sk.execPct && t.mhp > 0 && (t.curHp / t.mhp) < sk.execPct) _mult *= (sk.execBonus || 1.35);
                     if (sk.missingHpScale && t.mhp > 0) _mult *= (1 + Math.max(0, 1 - t.curHp / t.mhp) * sk.missingHpScale);
                     if (sk.forceCrit || (_hits === 3 && _h === 2)) _mult *= 1.5;
-                    let _ign = (sk.ignHardSkinPct || 0) / 100;
-                    if (ally._setSwordSaint3) _ign = Math.min(1, _ign + 0.15);
-                    let _dr = (t.dr || 0) + Math.floor(mobHardSkin(t) * (1 - _ign));
-                    let dmg = Math.max(1, Math.floor(Math.max(1, baseRoll - _dr) * _mult * fragileMult(t) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
+                    let _fPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, false) : 0;
+                    let _fAct = sk.ignHardSkinPct ? Math.min(20, Math.round(sk.ignHardSkinPct * 0.3)) : 0;
+                    let _preF = Math.max(1, Math.floor(Math.max(1, baseRoll - (t.dr || 0)) * _mult));
+                    let _hsF = (typeof applyHardSkinToDmg === 'function')
+                        ? applyHardSkinToDmg(_preF, t, { persistentPen: _fPen, activePen: _fAct }).dmg : _preF;
+                    if (ally.eq && ally.eq.wpn && ally.eq.wpn.sunderAffix && ally.eq.wpn.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+                        _hsF = Math.max(1, Math.floor(_hsF * (1 + ally.eq.wpn.sunderAffix.dmgPct / 100)));
+                    }
+                    let dmg = Math.max(1, Math.floor(_hsF * fragileMult(t) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
                     if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, 'phys');
                     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
                     t.curHp -= dmg; t.justHit = 'magic'; _tot += dmg; mobWake(t);
@@ -2874,7 +2931,7 @@ function allyCastSlaughter(ally, sk) {
         t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); total += dmg; mobWake(t);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵屠宰者每擊＝近距離技能直擊反射（鏡像玩家 js/07 屠宰者）
         log.push(dmg + (res.heavy ? '(重)' : ''));
-        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, res.heavy, false, true, ally.classicMode);
+        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, res.heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
     }
     if (consume && applied) t.weakExpose = 0;
     if (total > 0) logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>施放 ${sk.n}，連續斬擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 造成 [${log.join(', ')}] 共 ${total} 點傷害${bonus > 0 ? `（弱點曝光 每擊+${bonus}）` : ''}。`, 'player');

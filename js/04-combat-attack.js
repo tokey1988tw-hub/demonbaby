@@ -150,8 +150,8 @@ function _bossRelicOnHit(wpn, target, result, mainHardSkin) {
     } else if (key === 'bull_charge') {
         if (result.heavy && mapState && Array.isArray(mapState.mobs)) {
             let _anyBull = false;
-            mapState.mobs.forEach(m => { if (m && m.curHp > 0 && !m._dead) { m._bullShatterUntil = state.ticks + 30; _anyBull = true; } });
-            if (_anyBull) logCombat('<span class="font-bold text-amber-300">✦【蠻牛衝陣・破甲震擊】</span>重擊震碎全場敵人防禦 3 秒（100% 無視硬皮）！', 'player-special');
+            mapState.mobs.forEach(m => { if (m && m.curHp > 0 && !m._dead) { m._bullShatterUntil = state.ticks + 30; if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:bull_charge', cap: 4, icdTicks: 10 }); _anyBull = true; } });
+            if (_anyBull) logCombat('<span class="font-bold text-amber-300">✦【蠻牛衝陣・破甲震擊】</span>重擊震碎全場敵人防禦 3 秒並施加 1 層碎甲！', 'player-special');
         }
     }
 }
@@ -191,11 +191,11 @@ function _bossRelicArmorOnAttack(target, dmg, isMagic, isMeleeBasic) {
     if (isMeleeBasic && hasBossPower(player, 'ramas_fist') && target && target.curHp > 0 && !target._dead && Math.random() < 0.35) {
         let _rfDmg = Math.max(1, Math.floor(dmg * 0.70 * fragileMult(target)));
         target.curHp -= _rfDmg;
-        if (target.hardSkin > 0) target.hardSkin = Math.max(0, target.hardSkin - 3);
+        if (typeof applyMobSunder === 'function') applyMobSunder(target, 2, { sourceKey: 'player:ramas_fist', cap: 4, icdTicks: 10 });
         if (!target.st) target.st = newMobStatus();
         target.st.weaken = Math.max(target.st.weaken || 0, 60);
         target.justHit = 'earth'; mobWake(target);
-        logCombat(`<span class="font-bold text-amber-300">✦【破山連拳】</span>鐵拳震碎防禦！追加 ${_rfDmg} 點無視硬皮傷害（硬皮-3、弱化 6 秒）！`, 'player-special');
+        logCombat(`<span class="font-bold text-amber-300">✦【破山連拳】</span>鐵拳震碎防禦！追加 ${_rfDmg} 點傷害（碎甲 +2 層、弱化 6 秒）！`, 'player-special');
         if (target.curHp <= 0) {
             let ri = mapState.mobs.findIndex(x => x && x.uid === target.uid && !x._dead);
             if (ri !== -1) killMob(ri);
@@ -468,7 +468,7 @@ function _bossRelicArmorOnHurt(mob, dmg, isPhysical) {
                     if (!m) return;
                     let _d = Math.max(1, Math.floor(_aqDmg * elementCounterMult('earth', m.e) * fragileMult(m)));
                     m.curHp -= _d; m.justHit = 'earth'; mobWake(m);
-                    if (m.curHp > 0) m._bullShatterUntil = state.ticks + 40;
+                    if (m.curHp > 0) { m._bullShatterUntil = state.ticks + 40; if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:antaras_bastion', cap: 4, icdTicks: 10 }); }
                     logCombat(`【地龍震波】震擊 <span class="${getMobColor(m.lv)}">${m.n}</span>，造成 ${_d} 點地屬性傷害！`, 'player-special');
                     if (m.curHp <= 0) {
                         let ri = mapState.mobs.findIndex(x => x && x.uid === uid && !x._dead);
@@ -785,8 +785,12 @@ function playerAttack() {
             if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.6);
             result.dmg = Math.max(1, Math.floor(result.dmg * 1.8));
         }   // 👑 勇猛意志（平衡補強）：35%(🏅劍術精通55%)機率傷害×1.8 並穿透 60% 硬皮
-        if (wpn && wpn.hardSkinMult && _mainHardSkin > 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.hardSkinMult));   // 🦀 巨大鱷魚的狩獵牙：目標有硬皮值時一般攻擊傷害 ×1.5（貫穿故傷害未被硬皮扣減）
-        if (wpn && wpn.softMult && _mainHardSkin <= 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：一般攻擊對「沒有硬皮值」的敵人傷害 ×1.3
+        if (wpn && wpn.hardSkinMult && _mainHardSkin > 0) {
+            let _baseH = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : _mainHardSkin;
+            let _hsMul = (wpn.hardSkinMult >= 1.4) ? (_baseH >= 55 ? 1.25 : 1.15) : wpn.hardSkinMult;
+            result.dmg = Math.max(1, Math.floor(result.dmg * _hsMul));
+        }   // 🦀 巨大鱷魚的狩獵牙（硬皮 2.0）：baseH≥55 傷害 ×1.25、1~54 傷害 ×1.15
+        if (wpn && wpn.softMult && ((typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : _mainHardSkin) <= 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：對「沒有硬皮」的敵人傷害 ×1.3
         if (wpn && wpn.fullHpMult && target.curHp === target.hp) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.fullHpMult));   // 🏺 遺忘者的狙擊弓：一般攻擊對滿血敵人傷害 ×3（傷害尚未扣、target.curHp 仍為滿血）
         if (wpn && wpn.silencedBonusDmg && target.st && target.st.magicseal > 0) result.dmg += wpn.silencedBonusDmg;   // 🏺 沉默的毒液：對「沉默(magicseal)」狀態敵人額外固定傷害 +20
         if (wpn && wpn.poisonedBonusDmg && target.st && target.st.poison > 0) result.dmg += wpn.poisonedBonusDmg;   // 🐍 艾庫卡伊拉的毒牙：對中毒狀態敵人額外固定傷害 +15

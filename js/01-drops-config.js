@@ -3148,7 +3148,7 @@ const WEAPON_GRADE_META = {
     hero: {
         key: 'hero', rank: 4, name: '英雄', badge: '【英雄・紫】', shortBadge: '英雄',
         color: '#c084fc', colorClass: 'c-grade-hero', glowClass: 'hero-glow', borderColor: '#a855f7',
-        physDmgPct: 22, ignHardPct: 15, magicDmgPct: 15, ignMrPct: 9,
+        physDmgPct: 22, ignHardPct: 14, magicDmgPct: 15, ignMrPct: 9,
         maxReforgeSlots: 3, maxQualityTier: 4,
         worldTag: '🔮 席琳世界推薦', worldDropNote: '席琳世界掉落率 ×1.5／瘋狂席琳 ×2.5',
         dismantle: { id: 'mat_grade_hero_soul', cnt: 1 }
@@ -3156,7 +3156,7 @@ const WEAPON_GRADE_META = {
     legend: {
         key: 'legend', rank: 5, name: '傳說', badge: '【傳說・金】', shortBadge: '傳說',
         color: '#fbbf24', colorClass: 'c-legend', glowClass: 'legend-glow', borderColor: '#f59e0b',
-        physDmgPct: 35, ignHardPct: 24, magicDmgPct: 24, ignMrPct: 14,
+        physDmgPct: 35, ignHardPct: 22, magicDmgPct: 24, ignMrPct: 14,
         maxReforgeSlots: 3, maxQualityTier: 4,
         worldTag: '🔮 席琳世界專屬', worldDropNote: '製作須席琳結晶；瘋狂席琳直落率 ×2.5',
         dismantle: { id: 'mat_grade_legend_core', cnt: 1 }
@@ -3164,7 +3164,7 @@ const WEAPON_GRADE_META = {
     mythic: {
         key: 'mythic', rank: 6, name: '神話', badge: '【神話・紅】', shortBadge: '神話',
         color: '#ff5e7e', colorClass: 'c-mythic', glowClass: 'mythic-glow', borderColor: '#f43f5e',
-        physDmgPct: 50, ignHardPct: 35, magicDmgPct: 35, ignMrPct: 20,
+        physDmgPct: 50, ignHardPct: 30, magicDmgPct: 35, ignMrPct: 20,
         maxReforgeSlots: 4, maxQualityTier: 4,
         worldTag: '🔥 瘋狂席琳專屬', worldDropNote: '製作須遺物席琳結晶；瘋狂席琳直落率 ×2.0（吉爾塔斯王座亦保留直落）',
         dismantle: null

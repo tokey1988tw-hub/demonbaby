@@ -77,7 +77,7 @@ function antHelperGuardReductionPercent(magicResistance) {
 // 💰 奇岩黑市重鑄詞綴 2.0（v4.4）：單一真相函式，武器／副手武器／防具飾品三處呼叫同一份邏輯。
 //   支援全部 33 種神話時代詞綴＋品階共鳴（3 神話+ 額外 +10%、3 創世或 4 神話+ 額外 +20%），並 100% 向下相容舊存檔詞綴。
 function applyReforgeAffixes(d, p, affixes, item) {
-    if (item) { item.hardSkinIgnorePct = 0; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
+    if (item) { item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
     if (!affixes || !Array.isArray(affixes)) return;
     let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(affixes).bonusPct || 0) : 0;
     let _rm = 1 + _resBonus / 100;
@@ -92,9 +92,46 @@ function applyReforgeAffixes(d, p, affixes, item) {
         else if (aff.key === 'physCritRate') { let _v = sv(aff.val); d.meleeCrit += _v; d.rangedCrit += _v; }
         else if (aff.key === 'physCritDmg') { let _v = sv(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
         else if (aff.key === 'trueDmgPierce') {
-            d.extraHit += sv(aff.val);
-            if (item) item.hardSkinIgnorePct = Math.max(item.hardSkinIgnorePct || 0, Math.min(1, ((aff.pierce || 0) * _rm) / 100));
-            if (aff.val2) d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(aff.val2);
+            // 🛡️ 硬皮 2.0：依詞綴品階對應新表（舊存檔無痛轉換，不爆表）
+            let _tpCfg = null;
+            if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
+                let _tpDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'trueDmgPierce');
+                if (_tpDef && aff.tier && _tpDef[aff.tier]) _tpCfg = _tpDef[aff.tier];
+            }
+            let _hitV = _tpCfg ? _tpCfg.val : Math.min(10, Number(aff.val) || 0);
+            let _penV = _tpCfg ? _tpCfg.pierce : Math.min(28, Number(aff.pierce) || 0);
+            let _dmg2 = _tpCfg ? (_tpCfg.val2 || 0) : Math.min(5, Number(aff.val2) || 0);
+            d.extraHit += sv(_hitV);
+            if (item) {
+                let _pts = Math.min(28, Math.round(_penV * _rm));
+                item.hardSkinPenPts = Math.max(item.hardSkinPenPts || 0, _pts);
+                item.hardSkinIgnorePct = item.hardSkinPenPts / 100;
+            }
+            if (_dmg2) d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(_dmg2);
+        }
+        else if (aff.key === 'sunderStrike') {
+            let _ssCfg = null;
+            if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
+                let _ssDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'sunderStrike');
+                if (_ssDef && aff.tier && _ssDef[aff.tier]) _ssCfg = _ssDef[aff.tier];
+            }
+            let _ch = _ssCfg ? _ssCfg.chance : (Number(aff.chance) || 20);
+            let _st = _ssCfg ? _ssCfg.stacks : (Number(aff.stacks) || 1);
+            let _cp = _ssCfg ? _ssCfg.cap : (Number(aff.cap) || 4);
+            let _ic = _ssCfg ? _ssCfg.icdTicks : (Number(aff.icdTicks) || 12);
+            let _dp = _ssCfg ? _ssCfg.dmgPct : (Number(aff.dmgPct) || 2);
+            if (item) {
+                let _prev = item.sunderAffix;
+                let _scaledDmg = sv(_dp);
+                let _ord = (typeof REFORGE_TIER_ORDER !== 'undefined') ? REFORGE_TIER_ORDER : ['genesis','mythic','gold','purple','blue','green','white'];
+                let _newRank = aff.tier ? _ord.indexOf(aff.tier) : 99;
+                let _oldRank = (_prev && _prev.tier) ? _ord.indexOf(_prev.tier) : 99;
+                if (!_prev || _newRank < _oldRank) {
+                    item.sunderAffix = { tier: aff.tier || 'white', chance: _ch, stacks: _st, cap: _cp, icdTicks: _ic, dmgPct: Math.max(_scaledDmg, (_prev && _prev.dmgPct) || 0) };
+                } else {
+                    _prev.dmgPct = Math.max(_prev.dmgPct || 0, _scaledDmg);
+                }
+            }
         }
         else if (aff.key === 'comboRate') {
             if (aff.val2) {
@@ -1443,7 +1480,7 @@ function bossRelicIgnoreHardSkinPct(p) {
     if (p && p._polyHardSkinIgnorePct > 0) pct = Math.min(1, pct + p._polyHardSkinIgnorePct / 100);   // 🦋 v7.9.15 天堂R 變身無視硬皮減傷
     return pct;
 }
-const SPELL_IGNMR_CAP = 50;   // 🔮 v4.61.20 全遊戲法系無視魔抗統一上限（單一真相）
+const SPELL_IGNMR_CAP = 56;   // 🔮 v4.62.0 全遊戲法系無視魔抗統一上限（單一真相・配合硬皮 2.0 同步調升至 56%）
 function applySpellIgnoreMr(effMr, totalPct) {
     let base = Math.max(0, effMr || 0);
     if (!(base > 0) || !(totalPct > 0)) return base;

@@ -2147,14 +2147,22 @@ function _renderMobsImpl() {
             if(_showMobStatus && _rageNow) _badgeTags = `<span class="px-1 rounded text-[10px] font-bold border" style="color:#fecdd3;background:rgba(127,29,29,.88);border-color:#fb7185;text-shadow:0 0 5px #ef4444;">狂暴</span>` + (_badgeTags ? ' ' + _badgeTags : '');
             if(_eleBadge) _badgeTags = _badgeTags ? (_badgeTags + ' ' + _eleBadge) : _eleBadge;
             // 徽章列固定常駐，狀態多時以完整徽章換行，避免「頭目」被壓成「頭」。
-            // 🩹 狀態列（出血/猛爆毒/鈍擊/硬皮）：狀態開關關閉時清空內容（保留固定高度列避免版面跳動）；加上深底描邊膠囊確保亮色雪地/沙漠也清晰可讀
-            let _statRow = !_showMobStatus ? '' : `${(m.bleeds && m.bleeds.length) ? `<span class="mob-stat-pill text-[11px] font-bold text-rose-200" title="出血層數">🩸×${m.bleeds.length}</span>` : ''}${(m._burstPoison && m._burstPoison.left > 0) ? `<span class="mob-stat-pill text-[11px] font-bold" style="color:#bef264;" title="猛爆劇毒：每秒100固定傷害（5秒）">💥毒</span>` : ''}${(m._bluntShow && state.ticks < m._bluntShow) ? `<span class="mob-stat-pill text-[11px] font-bold text-amber-300" title="鈍擊：攻擊延遲中">🔨鈍</span>` : ''}${(m.hardSkin > 0) ? ((m._hardSkinFloorPct > 0 || m.giltasPhase === 2) ? `<span class="mob-stat-pill text-[11px] font-bold text-slate-100" title="無限硬皮值：物理常駐硬皮減傷（不會被消磨歸零），需透過無視硬皮詞綴突破">🛡</span>` : `<span class="mob-stat-pill text-[11px] font-bold text-slate-100" title="硬皮值：額外物理減傷（魔法不減），可用鈍器/重擊消磨">🛡${m.hardSkin}</span>`) : ''}`;
+            // 🩹 狀態列（出血/猛爆毒/鈍擊/硬皮等階標誌）：硬皮 2.0 採職責分離——怪物下方只顯示極簡六階等階標誌（桌機盾牌＋等階名／手機純盾牌圓徽章）
+            let _hsUiVar = (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) ? 'mobile' : 'desktop';
+            let _hsPill = (typeof renderHardSkinTierBadge === 'function') ? renderHardSkinTierBadge(m, _hsUiVar) : ((m.hardSkin > 0) ? `<span class="mob-stat-pill text-[11px] font-bold text-slate-100">🛡${m.hardSkin}</span>` : '');
+            let _statRow = !_showMobStatus ? '' : `${(m.bleeds && m.bleeds.length) ? `<span class="mob-stat-pill text-[11px] font-bold text-rose-200" title="出血層數">🩸×${m.bleeds.length}</span>` : ''}${(m._burstPoison && m._burstPoison.left > 0) ? `<span class="mob-stat-pill text-[11px] font-bold" style="color:#bef264;" title="猛爆劇毒：每秒100固定傷害（5秒）">💥毒</span>` : ''}${(m._bluntShow && state.ticks < m._bluntShow) ? `<span class="mob-stat-pill text-[11px] font-bold text-amber-300" title="鈍擊：攻擊延遲中">🔨鈍</span>` : ''}${_hsPill}`;
 
             let _hpPct = Math.max(0, Math.min(100, Math.round((m.curHp / (m.hp || 1)) * 100)));
             let _isHpBarMob = !!(m.boss || m._abyssElite || (Array.isArray(m._affixes) && m._affixes.length));
             let _showThisHp = _showMobHp && _isHpBarMob;
+            let _aliveCnt = (mapState && Array.isArray(mapState.mobs)) ? mapState.mobs.filter(x => x && x.curHp > 0 && !x._dead).length : 1;
+            let _hasBossHs = !!(_showMobStatus && m.boss && typeof renderBossHardSkinStack === 'function' && (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(m) > 0 : (m.hardSkin > 0)));
+            let _bossHsHtml = _hasBossHs ? renderBossHardSkinStack(m, _aliveCnt >= 3) : '';
+            let _bossHsSlot = _hasBossHs ? `<div class="mob-boss-hs-slot">${_bossHsHtml}</div>` : '';
             let _hpBar = !_showMobHp ? '' : (_showThisHp
-                ? `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"><div style="width:50px;height:5px;background:#475569;border-radius:3px;overflow:hidden;"><div class="mob-hp-fill" style="height:100%;background:#ef4444;width:${_hpPct}%;"></div></div></div>`
+                ? (_hasBossHs
+                    ? `<div class="mob-hp-bar mob-hp-bar-boss${_aliveCnt >= 3 ? ' is-compact' : ''}"><div class="mob-hp-track-boss"><div class="mob-hp-fill" style="width:${_hpPct}%;"></div><span class="mob-hp-txt-boss">${Math.max(0, Math.floor(m.curHp || 0)).toLocaleString()} / ${Math.max(1, Math.floor(m.hp || 1)).toLocaleString()} (${_hpPct}%)</span></div></div>`
+                    : `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"><div style="width:50px;height:5px;background:#475569;border-radius:3px;overflow:hidden;"><div class="mob-hp-fill" style="height:100%;background:#ef4444;width:${_hpPct}%;"></div></div></div>`)
                 : `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"></div>`);
             let _isBossUnit = BOSS_BIG_MAPS.includes(mapState.current) || m.boss;   // 🎲 頭目不散佈(維持置中大圖)
             let _yLift = (typeof MOB_YLIFT !== 'undefined' && MOB_YLIFT[m.n]) || 0;   // 🐉 v3.3.4 逐怪固定上移(法利昂等 spr 本體在畫布偏下→出現位置太低)
@@ -2225,14 +2233,17 @@ function _renderMobsImpl() {
                         </div>
                         <div class="mob-stat-row flex justify-center items-center gap-1.5 mb-1" style="height:18px;display:flex;align-items:center;justify-content:center;gap:5px;">`;
             _slotHtmls[_k] = _shellHead + _badgeTags + _shellMid + _statRow + `</div>
+                        ${_bossHsSlot}
                         ${_hpBar}
                      </div>`;
             _slotMeta[_k] = {
                 uid: String(m.uid),
-                shellKey: _shellHead + '\x01' + _shellMid + '\x01' + (_showMobHp ? (_showThisHp ? '2' : '1') : '0'),
+                shellKey: _shellHead + '\x01' + _shellMid + '\x01' + (_showMobHp ? (_showThisHp ? (_hasBossHs ? (_aliveCnt >= 3 ? '4' : '3') : '2') : '1') : '0'),
                 hpPct: _hpPct,
+                hpText: _hasBossHs ? `${Math.max(0, Math.floor(m.curHp || 0)).toLocaleString()} / ${Math.max(1, Math.floor(m.hp || 1)).toLocaleString()} (${_hpPct}%)` : '',
                 badgesHtml: _badgeTags,
-                statRowHtml: _statRow
+                statRowHtml: _statRow,
+                bossHsHtml: _bossHsHtml
             };
         } else {
             // 👇 修改這裡：純 BOSS 房除了中央（i === 1）以外，其餘兩格渲染為透明隱形區塊
@@ -2261,9 +2272,17 @@ function _renderMobsImpl() {
                 let _newM = _slotMeta[k];
                 let _card = _ml.children[k];
                 if (_oldM && _newM && _oldM.shellKey === _newM.shellKey && _card && _card.getAttribute('data-uid') === _newM.uid) {
-                    if (_newM.hpPct !== _oldM.hpPct) {
+                    if (_newM.hpPct !== _oldM.hpPct || _newM.hpText !== _oldM.hpText) {
                         let _hf = _card.querySelector('.mob-hp-fill');
                         if (_hf) _hf.style.width = _newM.hpPct + '%';
+                        if (_newM.hpText) {
+                            let _ht = _card.querySelector('.mob-hp-txt-boss');
+                            if (_ht) _ht.textContent = _newM.hpText;
+                        }
+                    }
+                    if (_newM.bossHsHtml !== _oldM.bossHsHtml) {
+                        let _bhs = _card.querySelector('.mob-boss-hs-slot');
+                        if (_bhs) _bhs.innerHTML = _newM.bossHsHtml;
                     }
                     if (_newM.badgesHtml !== _oldM.badgesHtml) {
                         let _br = _card.querySelector('.mob-badge-row');

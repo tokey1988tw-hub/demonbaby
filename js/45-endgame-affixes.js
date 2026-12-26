@@ -13,7 +13,7 @@ const EG_AFFIXES = {
   steel_regen: {
     id: 'steel_regen', name: '鋼甲再生', short: '鋼甲', icon: '🛡️', cat: 'def', bossOnly: false,
     cls: 'bg-stone-800/90 text-stone-200 border-stone-400/70',
-    desc: '硬皮上限 ×1.5，每 6 秒再生 15% 最大硬皮值。'
+    desc: '硬皮上限 ×1.2（最高 200）；每 6 秒未碎甲時疊加 5% 鋼甲片（上限 15%），碎甲 1~2 層壓制、達 3 層中斷再生並清甲片。'
   },
   arcane_barrier: {
     id: 'arcane_barrier', name: '秘法護膜', short: '護膜', icon: '🔮', cat: 'def', bossOnly: false,
@@ -97,14 +97,13 @@ function egApplyAffixEffectsOnSpawn(mob) {
       mob.hard = true;
       if (typeof initHardSkin === 'function') initHardSkin(mob);
     }
-    if ((mob.hardSkinMax || 0) > 0) {
-      mob.hardSkinMax = Math.floor(mob.hardSkinMax * 1.5);
-      mob.hardSkin = mob.hardSkinMax;
-    } else {
-      let baseHs = Math.max(10, Math.floor((mob.lv || 50) * (mob.boss ? 1.5 : 0.75)));
-      mob.hardSkinMax = baseHs;
-      mob.hardSkin = baseHs;
-    }
+    let curBase = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(mob) : (mob.hardSkinMax || 35);
+    let boosted = Math.min(200, Math.max(15, Math.round(curBase * 1.2)));
+    mob._hsBase = boosted;
+    mob.hardSkinMax = boosted;
+    mob.hardSkin = boosted;
+    mob._steelPlate = 0;
+    mob._steelRegenState = 'idle';
   }
 
   if (egMobHasAffix(mob, 'arcane_barrier')) {
@@ -457,9 +456,9 @@ function egProcessSpecialAndAffixesTick(mob, idx) {
     }
   }
 
-  // 4. 🛡️ 鋼甲再生：每 6 秒（60 ticks）回復 15% 最大硬皮值
-  if (egMobHasAffix(mob, 'steel_regen') && now % 60 === 0 && (mob.hardSkinMax || 0) > 0 && mob.hardSkin < mob.hardSkinMax) {
-    mob.hardSkin = Math.min(mob.hardSkinMax, mob.hardSkin + Math.max(1, Math.ceil(mob.hardSkinMax * 0.15)));
+  // 4. 🛡️ 鋼甲再生 2.0：每 6 秒（60 ticks）依碎甲層數結算（0層+5%甲片 / 1~2層壓制 / ≥3層中斷並清甲片）
+  if (egMobHasAffix(mob, 'steel_regen') && now % 60 === 0 && typeof tickMobSteelRegen === 'function') {
+    tickMobSteelRegen(mob, now);
   }
 
   // 5. 👑 霸主狂化：每 30 秒（300 ticks）疊加 1 層（最多 4 層）
@@ -992,12 +991,18 @@ function egProcessBossRaidTick(mob, idx, now) {
     for (const th of [75, 50, 25]) {
       if (!mob._domThreshTriggered[th] && mob.curHp <= mob.hp * (th / 100)) {
         mob._domThreshTriggered[th] = true;
-        if ((mob.hardSkinMax || 0) > 0) {
-          mob.hardSkin = Math.min(mob.hardSkinMax, (mob.hardSkin || 0) + Math.max(1, Math.ceil(mob.hardSkinMax * 0.30)));
+        if ((mob.hardSkinMax || 0) > 0 || (mob._hsBase || 0) > 0) {
+          if (typeof _syncMobHardSkinMirror === 'function') {
+            mob._sunderStacks = Math.max(0, (mob._sunderStacks || 0) - 2);
+            if (mob._sunderStacks === 0) mob._sunderUntilTick = 0;
+            _syncMobHardSkinMirror(mob);
+          } else {
+            mob.hardSkin = Math.min(mob.hardSkinMax, (mob.hardSkin || 0) + Math.max(1, Math.ceil(mob.hardSkinMax * 0.30)));
+          }
         }
         mob._domCounterUntil = now + 40;
         if (typeof logCombat === 'function') {
-          logCombat(`🛡️⚔️ <span class="text-rose-400 font-bold">【支配反擊姿態（${th}%）】</span>${mob.n} 刷新 30% 硬皮並開啟 4 秒近戰反擊（反彈 15% 近戰傷害）！`, 'enemy');
+          logCombat(`🛡️⚔️ <span class="text-rose-400 font-bold">【支配反擊姿態（${th}%）】</span>${mob.n} 震散 2 層碎甲（重整硬皮）並開啟 4 秒近戰反擊（反彈 15% 近戰傷害）！`, 'enemy');
         }
       }
     }

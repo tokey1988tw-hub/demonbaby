@@ -2721,7 +2721,8 @@ function applyMonsterDefenseRebalance(mob, mapId) {
         mainRes = Math.max(mainRes, 80);
         otherRes = Math.max(otherRes, 45);
         statusRes = Math.max(statusRes, 75);
-        mob._hardSkinFloorPct = 0.30;   // 🛡️ 終局王硬皮最低保留 30%，突顯無視硬皮%詞綴價值
+        mob._hardSkinFloorPct = 0.30;   // 🛡️ 終局王強韌硬皮標記（硬皮 2.0：鎖定碎甲上限 4 層＋殘餘硬皮底線）
+        mob._hardSkinFortified = true;
     }
 
     mob.dr = (Number(mob.dr) || 0) + drAdd;

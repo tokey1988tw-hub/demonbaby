@@ -1544,7 +1544,7 @@
                     ${m.beh ? `<span class="w-badge">${esc(m.beh)}</span>` : ''}
                     ${m.race ? `<span class="w-badge">${esc(m.race)}</span>` : ''}
                     ${eleZh ? `<span class="w-badge">屬性：${esc(eleZh)}</span>` : ''}
-                    ${m.hard ? '<span class="w-badge w-b-low">硬皮</span>' : ''}
+                    ${(m.hard && typeof renderHardSkinTierBadge === 'function') ? renderHardSkinTierBadge(m, 'wiki') : (m.hard ? '<span class="w-badge w-b-low">硬皮</span>' : '')}
                   </div>
                   <div class="w-stat-list" style="margin-top:5px;">
                     <span class="w-stat-chip">HP <b>${fmtNum(m.hp)}</b></span>

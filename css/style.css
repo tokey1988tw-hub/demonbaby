@@ -6072,3 +6072,117 @@ body:has(#offline-reward-modal) #battle-view.is-dead::after {
   opacity: 0 !important;
   visibility: hidden !important;
 }
+
+/* ==================== 🛡️ 硬皮 2.0：六階圖標、怪物下方極簡標誌與 BOSS 血條上方硬皮條／破甲層數列 ==================== */
+.hs-ico-svg { flex-shrink: 0; display: block; }
+/* 怪物圖片下方：極簡等階標誌（桌機：盾牌＋等階名／手機：純盾牌圓徽章） */
+.hs-tier-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    height: 18px; padding: 0 5px; border-radius: 9px;
+    color: var(--hs-t, #e2e8f0); background: var(--hs-bg, rgba(30,41,59,.95));
+    border: 1px solid var(--hs-b, #94a3b8);
+    box-shadow: 0 0 0 1.2px #020617, 0 0 6px var(--hs-g, rgba(148,163,184,.4));
+    font-size: 10px; font-weight: 800; line-height: 1; white-space: nowrap;
+}
+.hs-tier-pill.is-sundered { border-style: dashed; }
+.hs-tier-pill.is-fort { border: 2.5px double var(--hs-b, #f43f5e); height: 20px; }
+.hs-tier-pill em { font-style: normal; font-size: 8px; margin-left: 1px; }
+.hs-tier-ico {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; border-radius: 99px;
+    color: var(--hs-t, #e2e8f0); background: var(--hs-bg, rgba(30,41,59,.95));
+    border: 1.2px solid var(--hs-b, #94a3b8);
+    box-shadow: 0 0 0 1.2px #020617, 0 0 6px var(--hs-g, rgba(148,163,184,.4));
+    pointer-events: none;
+}
+.hs-tier-ico.is-sundered { border-style: dashed; }
+.hs-tier-ico.is-fort { border: 2.5px double var(--hs-b, #f43f5e); width: 22px; height: 22px; }
+
+/* Desktop BOSS 血條正上方：硬皮條 ＋ 破甲層數列 */
+.mob-boss-hs-slot {
+    position: relative; z-index: 26;
+    display: flex; justify-content: center;
+    margin: 2px auto 3px;
+}
+.hs-boss-panel {
+    width: 230px; display: flex; flex-direction: column; gap: 3px;
+    padding: 5px 7px; border-radius: 8px 8px 4px 4px;
+    background: rgba(2, 6, 23, 0.86);
+    border: 1px solid var(--hs-b, #94a3b8);
+    box-shadow: 0 0 0 1px #020617, 0 3px 10px rgba(0, 0, 0, 0.72), 0 0 8px var(--hs-g, rgba(148,163,184,.35));
+    text-shadow: 0 1px 2px #000;
+}
+.hs-boss-panel.is-compact { width: 186px; padding: 4px 6px; }
+.hs-boss-panel.is-fort { border-width: 1.5px; }
+.hs-bp-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10px; line-height: 1; }
+.hs-bp-l { display: inline-flex; align-items: center; gap: 3px; min-width: 0; white-space: nowrap; }
+.hs-bp-num { color: #f8fafc; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hs-bp-gem { color: var(--hs-t, #ff5e7e); font-size: 8.5px; }
+.hs-red { color: #fde047; font-weight: 800; font-size: 9.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hs-red.is-zero { color: #4ade80; }
+.hs-bp-track {
+    position: relative; height: 7px; border-radius: 3.5px;
+    background: #0f172a; border: 1px solid var(--hs-b, #94a3b8); overflow: hidden;
+}
+.hs-bp-fill { height: 100%; background: var(--hs-grad, linear-gradient(90deg,#64748b,#cbd5e1)); transition: width 0.14s linear; }
+.hs-bp-cut {
+    position: absolute; top: 0; height: 100%;
+    background: repeating-linear-gradient(45deg, #fde047, #fde047 3px, #78350f 3px, #78350f 6px);
+    opacity: 0.92;
+}
+.hs-bp-floor {
+    position: absolute; top: -1px; bottom: -1px; width: 2px;
+    background: #ffffff; box-shadow: 0 0 4px #ffffff;
+}
+.hs-boss-sunder {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 2px 4px; border-radius: 4px;
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(71, 85, 105, 0.5);
+    min-height: 16px;
+}
+.hs-boss-sunder.is-active { border-color: rgba(251, 191, 36, 0.5); background: rgba(69, 26, 3, 0.42); }
+.hs-bs-l { display: inline-flex; align-items: center; gap: 4px; }
+.hs-bs-ico { font-size: 9.5px; line-height: 1; }
+.hs-pips { display: inline-flex; align-items: center; gap: 2.5px; }
+.hs-pip {
+    width: 8px; height: 6px; border-radius: 1.5px;
+    background: #1e293b; border: 1px solid #475569;
+    display: inline-block; transform: skewX(-12deg);
+}
+.hs-pip.is-on {
+    background: linear-gradient(180deg, #fde047, #f59e0b);
+    border-color: #fef08a; box-shadow: 0 0 5px rgba(251, 191, 36, 0.78);
+}
+.hs-pip.is-ext { border-color: #a855f7; }
+.hs-pip.is-ext.is-on {
+    background: linear-gradient(180deg, #fb7185, #e11d48);
+    border-color: #fecdd3; box-shadow: 0 0 6px rgba(244, 63, 94, 0.85);
+}
+.hs-regen-mark { width: 2px; height: 9px; background: #38bdf8; border-radius: 1px; margin: 0 1px; display: inline-block; }
+.hs-regen-mark.is-cut { background: #4ade80; box-shadow: 0 0 5px #4ade80; }
+.hs-bs-cnt { font-size: 9.5px; font-weight: 800; color: #e2e8f0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hs-boss-panel.is-compact .hs-bs-cnt em { display: none; }
+.hs-bs-cnt em { font-style: normal; color: #fde047; }
+.hs-bs-r { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.hs-bs-tm { color: #fcd34d; font-variant-numeric: tabular-nums; }
+.hs-bs-idle { color: #64748b; font-weight: 700; font-size: 9px; }
+.hs-rg-tag { padding: 0 4px; border-radius: 3px; font-size: 8.5px; font-weight: 800; line-height: 1.3; }
+.hs-rg-tag.is-cut { background: rgba(20, 83, 45, 0.9); border: 1px solid #4ade80; color: #bbf7d0; }
+.hs-rg-tag.is-sup { background: rgba(120, 53, 15, 0.9); border: 1px solid #f59e0b; color: #fde68a; }
+.hs-rg-tag.is-on  { background: rgba(51, 65, 85, 0.92); border: 1px solid #94a3b8; color: #e2e8f0; }
+
+/* Desktop BOSS 血條升級（與上方硬皮條對齊同寬） */
+.mob-hp-bar-boss { position: relative; z-index: 26; display: flex; justify-content: center; margin: 0 auto 2px; }
+.mob-hp-track-boss {
+    position: relative; width: 230px; height: 12px; border-radius: 4px;
+    background: #1e293b; border: 1px solid rgba(15, 23, 42, 0.95);
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.4), 0 2px 6px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+}
+.mob-hp-bar-boss.is-compact .mob-hp-track-boss { width: 186px; }
+.mob-hp-track-boss .mob-hp-fill { height: 100%; background: linear-gradient(90deg, #991b1b, #dc2626, #f59e0b); transition: width 0.12s linear; }
+.mob-hp-txt-boss {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 900; color: #ffffff; text-shadow: 0 1px 2px #000;
+    font-variant-numeric: tabular-nums;
+}

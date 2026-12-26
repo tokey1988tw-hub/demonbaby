@@ -414,7 +414,7 @@ const RELIC_RUNEWORDS = [
   { id: 'rw_thunder_chain', name: '雷鳴連閃', icon: '⚡', hostTypes: ['wpn'], reqTags: ['combo', 'wind'], color: '#4ade80',
     desc: '每累積 3 次命中／連擊／連射，自動釋放連鎖閃電彈射至多 3 名敵人造成風屬性魔傷。' },
   { id: 'rw_blood_pierce', name: '血刃穿心', icon: '🩸', hostTypes: ['wpn'], reqTags: ['pierce', 'blood'], color: '#f43f5e',
-    desc: '攻擊硬皮敵人時，破硬皮總和溢出（>100% 部分）×0.4 轉額外無視防禦真傷（上限 +20%），且吸血效果 ×1.5。' },
+    desc: '攻擊硬皮敵人時，依實際突破硬皮量（×0.12%）與目標碎甲層數（每層 +2%×硬皮比例）轉為額外增傷（上限 +20%），且吸血效果 ×1.5。' },
   { id: 'rw_frost_storm', name: '極寒碎雷', icon: '❄️', hostTypes: ['wpn'], reqTags: ['ice', 'wind'], color: '#38bdf8',
     desc: '命中 18% 附加 4 秒寒霜緩速，且對緩速／冰凍／潮濕敵人全傷害 +25%。' },
   { id: 'rw_tri_element', name: '三元天災', icon: '☄️', hostTypes: ['wpn'], reqTags: ['magic', 'ice', 'wind'], color: '#c084fc',
@@ -428,11 +428,11 @@ const RELIC_RUNEWORDS = [
   { id: 'rw_arcane_ward', name: '秘法聖盾', icon: '🔷', hostTypes: ['arm'], reqTags: ['guard', 'magic'], color: '#a78bfa',
     desc: 'MR +20、承受魔法傷害 -12%，受魔法攻擊時立即回復 3% 最大 MP。' },
   { id: 'rw_soul_dominion', name: '靈魂統御', icon: '👑', hostTypes: ['acc'], reqTags: ['summon', 'magic'], color: '#f472b6',
-    desc: '主角 25% 爆擊率／爆傷與破硬皮共享給所有寵物與召喚物，且全體寵物／召喚傷害 +20%。' },
+    desc: '主角 25% 爆擊率／爆傷共享給寵物與召喚物，寵物／召喚物硬皮穿透額外 +10，且全體傷害 +20%。' },
   { id: 'rw_plague_spread', name: '瘟疫擴散', icon: '☣️', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['poison', 'poison'], color: '#a3e635',
     desc: '敵人死亡時將其身上剩餘流血／中毒／灼燒 100% 傳染給另 1 名敵人，且所有 DoT 可觸發爆擊。' },
   { id: 'rw_swift_hunt', name: '迅捷狩獵', icon: '🏹', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['combo', 'pierce'], color: '#facc15',
-    desc: '攻速 +12%，每累積 5 次普攻命中使下一擊額外無視 50% 硬皮並必定爆擊。' }
+    desc: '攻速 +12%，每累積 5 次普攻命中使下一擊主動破甲 +20、必定爆擊並施加 2 層碎甲（無視冷卻）。' }
 ];
 
 // 📦 銘文改造（RELIC_STONE_MODS）、精魄融合（rsFuseStones）、混沌腐化（RELIC_CORRUPTIONS / rsCorruptStone）
@@ -770,9 +770,10 @@ function isRelicStoneItem(it) {
 
 // 💎 v4.57 各階遺物石效能保底（上限維持 50% 不變，不影響 36-relic-breakthrough.js 的 >= 50 覺醒門檻）
 const RELIC_TIER_MIN_POWER_PCT = { 1: 10, 2: 18, 3: 26, 4: 35 };
-// 🛡️ v4.61.19 各階遺物石破硬皮分階倍率（T1:3~15%/5★21% · T2:9~25%/5★35% · T3:21~40%/5★56% · T4:35~50%/5★70%）
+// 🛡️ v4.62.0 硬皮 2.0 各階遺物石破硬皮點數表（T1:4~10 / T2:6~14 / T3:8~20 / T4:12~26，T4 Lv50 專屬昇華另 +6 限一次）
+const RELIC_HARDSKIN_PEN_RANGE = { 1: [4, 10], 2: [6, 14], 3: [8, 20], 4: [12, 26] };
 const RELIC_HARDSKIN_TIER_MULT = { 1: 0.30, 2: 0.50, 3: 0.80, 4: 1.00 };
-// 🔮 v4.61.20 各階遺物石破魔抗分階倍率（對齊主動法術 50% 上限：T2 血祭短刀 5/15/21%、T4 長老法核 14/20/28%）
+// 🔮 v4.62.0 各階遺物石破魔抗分階倍率（對齊主動法術 56% 上限）
 const RELIC_SPELL_MR_TIER_MULT = { 1: 0.20, 2: 0.30, 3: 0.45, 4: 0.60 };
 
 function rsMinPowerPctForTier(tier) {
@@ -1167,8 +1168,11 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
   // D. 布林／質變型／王魂傳奇／被動特技（依效能 % 轉化或門檻解鎖）
   const specials = {};
   if (op.ignHardSkin) {
-    let _hsTierMult = RELIC_HARDSKIN_TIER_MULT[Number(meta.tier) || 1] || 1;
-    specials.hardSkinPenPct = Math.max(1, Math.round(p * 100 * _hsTierMult)); // T1:3~21% / T2:9~35% / T3:21~56% / T4:35~70%
+    let _tIdx = Math.max(1, Math.min(4, Number(meta.tier) || 1));
+    let _rng = RELIC_HARDSKIN_PEN_RANGE[_tIdx] || [4, 10];
+    let _minP = (RELIC_TIER_MIN_POWER_PCT[_tIdx] || 10) / 100;
+    let _frac = Math.max(0, Math.min(1, (p - _minP) / Math.max(0.05, 0.70 - _minP)));
+    specials.hardSkinPenPct = Math.max(_rng[0], Math.round(_rng[0] + (_rng[1] - _rng[0]) * _frac)); // 點數制：T1 4~10 / T2 6~14 / T3 8~20 / T4 12~26
   }
   if (op.spellIgnoreMr) {
     let _mrTierMult = RELIC_SPELL_MR_TIER_MULT[Number(meta.tier) || 1] || 0.30;
@@ -1674,17 +1678,20 @@ function rsApplyAllSocketedStats(ent, d) {
     }
   }
 
-  // 🛡️ v4.61.18 P0 修遺物石順序相依 Bug：先取所有一般遺物石 max，最後再疊加專屬昇華；重複破甲石溢出改「最高全額＋其餘×25%」；v4.61.20 破魔抗彙總上限對齊主動魔法 50%
-  rc.hardSkinPenPct = Math.min(85, _maxSpHardSkinPen + _ascHardSkinPenSum);
-  rc.spellIgnoreMrPct = Math.min(typeof SPELL_IGNMR_CAP === 'number' ? SPELL_IGNMR_CAP : 50, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
+  // 🛡️ v4.62.0 硬皮 2.0 遺物石 A 群組：已套副手×0.5 後由高至低取 100%/50%/25%（第 4 顆 0%），專屬昇華限 +6 一次，群上限 52；破魔抗對齊 SPELL_IGNMR_CAP (56%)
+  let _ascHsPts = (_ascHardSkinPenSum > 0) ? 6 : 0;
+  let _hsGroupPts = 0;
   if (_spHardSkinPens.length > 0) {
     _spHardSkinPens.sort((a, b) => b - a);
-    let _restPen = 0;
-    for (let _i = 1; _i < _spHardSkinPens.length; _i++) _restPen += _spHardSkinPens[_i];
-    rc.rawHardSkinPenSum = _spHardSkinPens[0] + Math.round(_restPen * 0.25) + _ascHardSkinPenSum;
-  } else {
-    rc.rawHardSkinPenSum = _ascHardSkinPenSum;
+    const _decayW = [1.0, 0.5, 0.25];
+    for (let _i = 0; _i < Math.min(3, _spHardSkinPens.length); _i++) {
+      _hsGroupPts += _spHardSkinPens[_i] * _decayW[_i];
+    }
   }
+  rc.hardSkinPenPts = Math.min(typeof HS2 !== 'undefined' ? HS2.RELIC_GROUP_CAP : 52, Math.floor(_hsGroupPts + _ascHsPts));
+  rc.hardSkinPenPct = rc.hardSkinPenPts;
+  rc.rawHardSkinPenSum = rc.hardSkinPenPts;
+  rc.spellIgnoreMrPct = Math.min(typeof SPELL_IGNMR_CAP === 'number' ? SPELL_IGNMR_CAP : 56, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
 
   // 🍀 v4.57 套用 T1／T2 啟靈詞綴之有上限項目（防全身疊滿數值失控）
   if (subCapped.exp > 0)     rc.nums.bonusExpPct  = Math.min(RELIC_T12_SUB_AFFIXES.exp.cap, subCapped.exp);
@@ -2159,8 +2166,16 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
   if (ctx && ctx.isCombo && rc.nums.mpOnComboHit > 0) {
     ent.mp = Math.min(ent.mmp || 9999, (ent.mp || 0) + rc.nums.mpOnComboHit);
   }
-  if (rc.nums.hardWear > 0 && target.hardSkin > 0) {
-    target.hardSkin = Math.max(0, target.hardSkin - rc.nums.hardWear);
+  if (rc.nums.hardWear > 0 && typeof applyMobSunder === 'function' && (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(target) : (target.hardSkin || 0)) > 0) {
+    let _hw = rc.nums.hardWear;
+    let _hwProb = _hw <= 2 ? 0.30 : 0.50;
+    if (Math.random() < _hwProb) {
+      applyMobSunder(target, _hw > 10 ? 2 : 1, {
+        sourceKey: (isPlayer ? 'player' : (ent._allyName || 'ally')) + ':relic_hardwear',
+        cap: 4,
+        icdTicks: 15
+      });
+    }
   }
   if (ctx && ctx.heavy && rc.effSet.cleave && !isClassic) {
     ent._cleaveTicks = Math.max(ent._cleaveTicks || 0, 20);
@@ -5118,19 +5133,30 @@ function rsGetSummonPetShare(ent) {
   };
 }
 
+function rsGetHardSkinPenPoints(ent) {
+  if (!ent || !ent._rsCombat) return 0;
+  return Math.max(0, Math.min(typeof HS2 !== 'undefined' ? HS2.RELIC_GROUP_CAP : 52, ent._rsCombat.hardSkinPenPts || ent._rsCombat.hardSkinPenPct || 0));
+}
+
 function rsConsumeSwiftNext(ent) {
   if (!ent || !ent._rsSwiftNextReady) return null;
   ent._rsSwiftNextReady = false;
-  return { extraHardSkinPen: 50, forceCrit: true };
+  return { extraHardSkinPen: 20, forceCrit: true, sunderStacks: 2 };
 }
 
-function rsGetBloodPierceBonusMult(ent, rawIgnPct, target) {
+function rsGetBloodPierceBonusMult(ent, hsInfoOrRaw, target) {
   if (!ent || !ent._rsCombat || !ent._rsCombat.runewords || !ent._rsCombat.runewords.rw_blood_pierce) return 1;
-  if (!target || !((target.hardSkinMax || 0) > 0 || (target.hardSkin || 0) > 0)) return 1;
-  let totalRaw = (rawIgnPct || 0) + (ent._rsCombat.rawHardSkinPenSum || 0);
-  let overflow = Math.max(0, totalRaw - 100);
-  if (overflow <= 0) return 1;
-  return 1 + Math.min(20, overflow * 0.4) / 100;
+  let baseH = (hsInfoOrRaw && typeof hsInfoOrRaw === 'object' && hsInfoOrRaw.baseH > 0)
+    ? hsInfoOrRaw.baseH
+    : (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(target) : ((target && (target.hardSkinMax || target.hardSkin)) || 0));
+  if (!(baseH > 0)) return 1;
+  let breach = (hsInfoOrRaw && typeof hsInfoOrRaw === 'object')
+    ? (hsInfoOrRaw.breach || 0)
+    : Math.min(baseH, Number(hsInfoOrRaw) || 0);
+  let layers = (target && target._sunderStacks) || 0;
+  let scale = Math.min(1, baseH / 60);
+  let bonus = Math.min(0.20, Math.min(breach, 100) * 0.0012 + layers * 0.02 * scale);
+  return 1 + Math.max(0, bonus);
 }
 
 function rsGetActiveSkillBonus(ent, sk, targets) {

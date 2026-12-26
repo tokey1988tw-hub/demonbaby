@@ -3254,19 +3254,19 @@ function lrApplyManaShield(dmg) {
   return Math.max(1, dmg - absorbed);
 }
 
-// 4) 近戰物理無視硬皮百分比（疊加入 getPhysicalDmg 硬皮扣減）
+// 4) 近戰物理硬皮穿透點數（硬皮 2.0：併入 getEntityPersistentHardPen 職業 E 群組）
 function lrMeleeIgnoreHardPct(ent) {
   if (!ent) return 0;
-  let pct = 0;
-  if (lrHasSkill(ent, 'sk_knight_force_stun')) pct += 8;
+  let pts = 0;
+  if (lrHasSkill(ent, 'sk_knight_force_stun')) pts += 6;
   if (lrHasSkill(ent, 'sk_knight_master_sword') && ent.eq && ent.eq.wpn && typeof getWeaponTags === 'function') {
-    if (getWeaponTags(ent.eq.wpn.id).includes('雙手劍')) pct += 15;
+    if (getWeaponTags(ent.eq.wpn.id).includes('雙手劍')) pts += 9;
   }
-  if (lrHasSkill(ent, 'sk_dark_armorbreak_destiny')) pct += 15;
-  if (lrHasSkill(ent, 'sk_dark_armorbreak_abyss')) pct += 10;   // 合計 +25%
-  if (lrHasSkill(ent, 'sk_dragon_halpas')) pct += 15;
-  if (lrHasSkill(ent, 'sk_warrior_outlaw_abs')) pct += 12;
-  return pct;
+  if (lrHasSkill(ent, 'sk_dark_armorbreak_destiny')) pts += 10;
+  if (lrHasSkill(ent, 'sk_dark_armorbreak_abyss')) pts += 7;   // 合計 +17
+  if (lrHasSkill(ent, 'sk_dragon_halpas')) pts += 15;
+  if (lrHasSkill(ent, 'sk_warrior_outlaw_abs')) pts += 16;
+  return pts;
 }
 
 // 4b) 近戰生命吸取百分比（🪓 戰士【血腥之斧】：持斧類武器近戰普攻 4% 吸血）
@@ -4209,14 +4209,15 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
   } else if (sk.lrAtk === 'knight_abs_blade') {
     let hasBind = lrHasSkill(player, 'sk_knight_abs_blade_bind');
     if (Math.random() < 0.50) {
-      let shred = hasBind ? 5 : 3;
-      if ((t.hardSkin || 0) > 0) t.hardSkin = Math.max(0, t.hardSkin - shred);
+      if (typeof applyMobSunder === 'function') {
+        applyMobSunder(t, hasBind ? 2 : 1, { sourceKey: 'player:sk_knight_abs_blade', cap: 4, ignoreIcd: hasBind });
+      }
       t._lrAbsBrokenUntil = now + 60;
       t._lrAbsBrokenBind = hasBind;
       if (hasBind) t._lrAbsBindSlowUntil = now + 40;
       extraNotes.push(hasBind
-        ? '觸發【絕禦之刃：禁錮】削 5 層硬皮、受物理傷害 +18%（6秒）、目標攻速 -20%（4秒）'
-        : '觸發【絕禦破盾】受物理傷害 +12%（6秒）');
+        ? '觸發【絕禦之刃：禁錮】施加 2 層碎甲、受物理傷害 +18%（6秒）、目標攻速 -20%（4秒）'
+        : '觸發【絕禦破盾】施加 1 層碎甲、受物理傷害 +12%（6秒）');
     }
   } else if (sk.lrAtk === 'knight_shock_assault') {
     t._lrShockAssaultUntil = now + 60;
@@ -4280,10 +4281,12 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     }
   } else if (sk.lrAtk === 'dragon_destroy') {
     let isRuin = lrHasSkill(player, 'sk_dragon_destroy_ruin');
-    if ((t.hardSkin || 0) > 0) t.hardSkin = Math.max(0, t.hardSkin - 3);
+    if (typeof applyMobSunder === 'function') {
+      applyMobSunder(t, 2, { sourceKey: 'player:sk_dragon_destroy', cap: 5, ignoreIcd: true });
+    }
     t._lrDragonDestroyUntil = now + 80;
     t._lrDragonDestroyRuin = isRuin;
-    extraNotes.push(isRuin ? '施加【撕裂護甲：毀滅】削 3 層硬皮、受物傷 +24%、命中 -9（8秒）' : '施加【撕裂護甲】削 3 層硬皮、受物傷 +16%、命中 -5（8秒）');
+    extraNotes.push(isRuin ? '施加【撕裂護甲：毀滅】施加 2 層碎甲（上限 5）、受物傷 +24%、命中 -9（8秒）' : '施加【撕裂護甲】施加 2 層碎甲（上限 5）、受物傷 +16%、命中 -5（8秒）');
   } else if (sk.lrAtk === 'warrior_demolition') {
     t._lrDemoBrokenUntil = now + 60;
     extraNotes.push('施加【崩壞碎甲】受全傷 +18%（6秒）');

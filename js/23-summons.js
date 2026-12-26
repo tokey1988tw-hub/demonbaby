@@ -589,9 +589,12 @@ function summonV2AttackOnce(s, d, t, owner) {
     _petAnimAct(s, 'attack', t.uid);   // 🎬 v3.2.73 補跑中不設→回前景不同步爆播
     if (!((r === 20) || (r !== 1 && hv >= r))) { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-purple-300">${s.form}</span> 的攻擊未命中。`, 'miss'); return; }
     let _rsSumShare = (typeof rsGetSummonPetShare === 'function') ? rsGetSummonPetShare(owner) : null;
-    let _sumDr = Math.floor((t.dr || 0) * (1 - (_rsSumShare ? Math.min(1, _rsSumShare.shareHardSkinPen / 100) : 0)));
+    let _sumDr = t.dr || 0;
     let dmg = ((r === 20 ? d.dice : roll(1, d.dice)) + d.flat + _sgb.dmg) * _attackMult + (_ia ? _ia.ed : 0) + (_ia ? (_ia.mel || 0) : 0);   // 🔥 v3.8.3 _ia.mel＝舞躍之火團隊光環近距離傷害+3（召喚物一般攻擊視為近距離）
     dmg = Math.max(1, Math.floor(dmg) - _sumDr);
+    if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
+        dmg = applyHardSkinToDmg(dmg, t, { persistentPen: getSummonPetHardPen(owner), activePen: 0 }).dmg;
+    }
     dmg += traumaPhysicalBonus(t);
     dmg = Math.max(1, Math.floor(dmg * _ownerDmgMult));
     if (_rsSumShare) {

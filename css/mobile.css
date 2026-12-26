@@ -3193,3 +3193,66 @@ html:not(.mobile-v2-off) body.ui-mobile :is(button, [role="button"], .tappable) 
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ==================== 🛡️ 硬皮 2.0：手機版舞台極簡盾徽 ＋ #mob-target-hud 硬皮條與破甲層數列 ==================== */
+/* 手機舞台僅留極簡純盾牌圓徽章，BOSS 硬皮大條統一收束在下方 #mob-target-hud 血條上方 */
+body.ui-mobile #battle-view .mob-boss-hs-slot { display: none !important; }
+body.ui-mobile #battle-view .mob-hp-bar-boss .mob-hp-track-boss { width: 64px; height: 5px; }
+body.ui-mobile #battle-view .mob-hp-bar-boss .mob-hp-txt-boss { display: none; }
+
+body.ui-mobile #mob-tgt-hs-slot:empty { display: none; }
+body.ui-mobile .mob-tgt-hs-wrap {
+  display: flex; flex-direction: column; gap: 3px;
+  cursor: pointer; padding: 2px 0;
+  min-height: 36px; justify-content: center;
+}
+body.ui-mobile .mob-tgt-hs-bar {
+  position: relative; height: 15px; border-radius: 4px;
+  background: var(--hs-bg, rgba(30,41,59,.95));
+  border: 1px solid var(--hs-b, #94a3b8); overflow: hidden;
+}
+body.ui-mobile .mob-tgt-hs-bar.is-fort { border-width: 1.5px; }
+body.ui-mobile .mob-tgt-hs-track { position: absolute; inset: 0; opacity: 0.45; }
+body.ui-mobile .mob-tgt-hs-fill { height: 100%; background: var(--hs-grad, linear-gradient(90deg,#64748b,#cbd5e1)); transition: width 0.14s linear; }
+body.ui-mobile .mob-tgt-hs-cut {
+  position: absolute; top: 0; height: 100%;
+  background: repeating-linear-gradient(45deg, #fde047, #fde047 3px, #78350f 3px, #78350f 6px);
+  opacity: 0.95;
+}
+body.ui-mobile .mob-tgt-hs-floor {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: #ffffff; box-shadow: 0 0 4px #ffffff;
+}
+body.ui-mobile .mob-tgt-hs-ol {
+  position: relative; z-index: 2; height: 100%;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 5px;
+  font-size: 10px; font-weight: 800; color: #ffffff; text-shadow: 0 1px 2px #000;
+}
+body.ui-mobile .mob-tgt-hs-ol-l { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+body.ui-mobile .mob-tgt-hs-ol-r { color: #fde047; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.ui-mobile .mob-tgt-sunder {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 1px 2px; font-size: 9.5px;
+}
+body.ui-mobile .mob-ts-l { display: inline-flex; align-items: center; gap: 4px; }
+body.ui-mobile .mob-ts-lbl { color: #cbd5e1; font-weight: 800; }
+body.ui-mobile .mob-ts-cnt { color: #f8fafc; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.ui-mobile .mob-ts-cnt em { font-style: normal; color: #fde047; }
+body.ui-mobile .mob-ts-r { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; white-space: nowrap; }
+body.ui-mobile .mob-ts-fl { color: #fda4af; font-size: 9px; }
+body.ui-mobile .mob-ts-tm { color: #fcd34d; font-variant-numeric: tabular-nums; }
+
+/* 手機硬皮詳情彈窗（嚴格遵守高層級 z-index 10250 與觸控避讓規範） */
+#mob-hs-tip-modal {
+  position: fixed; inset: 0; z-index: 10250;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(2, 6, 23, 0.72);
+}
+#mob-hs-tip-modal .mob-hs-tip-card {
+  width: min(340px, 92vw);
+  padding: 14px 16px; border-radius: 12px;
+  background: #0f172a; color: #f1f5f9;
+  border: 1.5px solid var(--hs-b, #fbbf24);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+  font-size: 12.5px; line-height: 1.65;
+}

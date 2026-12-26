@@ -100,9 +100,10 @@ function summonAttack(sm, owner) {
         } else {
             let flatBase = cha / (sm.dmgDiv || 5);
             let flat = sm.dmgLvDiv ? Math.floor(flatBase * (1 + owner.lv / sm.dmgLvDiv)) : Math.floor(flatBase);   // 造屍術等具 dmgLvDiv：再乘上 (1+召喚者等級/dmgLvDiv)
-            let hardSkin = Math.floor(mobHardSkin(t) * (1 - (sm.hardSkinPen || 0)));
             let raw = (roll(sm.dmgDice[0], sm.dmgDice[1]) + flat + _sgb.dmg + (_teamAtk ? _teamAtk.ed : 0)) * summonDamageMult(sm, owner, false);
-            dmg = Math.max(1, Math.floor(raw) - (t.dr || 0) - hardSkin);
+            let preHs = Math.max(1, Math.floor(raw) - (t.dr || 0));
+            let smPen = (typeof getSummonPetHardPen === 'function') ? getSummonPetHardPen(owner) : 20;
+            dmg = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(preHs, t, { persistentPen: smPen, activePen: 0 }).dmg : preHs;
             dmg += traumaPhysicalBonus(t);
             t.justHit = 'normal';
             markBossPhysicalHit(t);
@@ -136,9 +137,10 @@ function summonTick(sm, clearFn, owner) {
                     let mrPen = (sm.mrPenBase || 0) + Math.floor(cha / 10);
                     pd = summonElementDamage(sm.proc.dmgDice, sm.proc.ele, t, procFlat, summonDamageMult(sm, owner, true), mrPen);
                 } else {
-                    let hardSkin = Math.floor(mobHardSkin(t) * (1 - (sm.hardSkinPen || 0)));
                     let raw = (roll(sm.proc.dmgDice[0], sm.proc.dmgDice[1]) + procFlat) * summonDamageMult(sm, owner, false);
-                    pd = Math.max(1, Math.floor(raw) - (t.dr || 0) - hardSkin);
+                    let preHsP = Math.max(1, Math.floor(raw) - (t.dr || 0));
+                    let smPenP = (typeof getSummonPetHardPen === 'function') ? getSummonPetHardPen(owner) : 20;
+                    pd = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(preHsP, t, { persistentPen: smPenP, activePen: 0 }).dmg : preHsP;
                 }
                 t.curHp -= pd; t.justHit = sm.proc.ele !== 'none' ? sm.proc.ele : 'magic';
                 logCombat(`${sm.n} 發動 ${sm.proc.name}，額外造成 ${pd} 點傷害。`, 'magic');
@@ -897,7 +899,9 @@ function castSkillInner(skId) {
                     let _base = roll(1, dice) + _dmgB + enB + (sk.weaponFlat || 0);
                     dmg = Math.max(1, Math.floor(magicBaseDamage(_base, player.d, 0, true) * magicDamageCoef(player.d, magicAttrDefense(t, getWpnEle(player.eq.wpn, wpn)), sk.tier))) + (sk.flatBonus || 0);   // 🦴 骷髏毀壞：統一魔法公式 ×(1+幻術專屬階級/10)＋固定傷害20
                 } else {
-                    dmg = Math.max(1, roll(1, dice) + (player.d.meleeDmg || 0) + enB + (sk.weaponFlat || 0) - (t.dr || 0) - mobHardSkin(t));
+                    let _preSk = Math.max(1, roll(1, dice) + (player.d.meleeDmg || 0) + enB + (sk.weaponFlat || 0) - (t.dr || 0));
+                    let _skPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(player, player.eq.wpn, false) : 0;
+                    dmg = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(_preSk, t, { persistentPen: _skPen, activePen: 0 }).dmg : _preSk;
                 }
             } else {
                 dmg = spend;   // 心靈破壞：基礎傷害＝消耗 MP，套統一魔法公式與幻術士專屬階級，無屬性、受 MR

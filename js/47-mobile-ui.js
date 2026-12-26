@@ -547,6 +547,7 @@
             </div>
             <div id="mob-tgt-badges" class="mob-tgt-badges"></div>
           </div>
+          <div id="mob-tgt-hs-slot" class="mob-tgt-hs-slot"></div>
           <div class="mob-tgt-bar">
             <div id="mob-tgt-fill" class="mob-tgt-fill" style="width:0%;"></div>
             <span id="mob-tgt-hp-txt" class="mob-tgt-hp-txt">—</span>
@@ -1572,6 +1573,7 @@
     const badgesEl = document.getElementById('mob-tgt-badges');
     const fillEl = document.getElementById('mob-tgt-fill');
     const hpTxt = document.getElementById('mob-tgt-hp-txt');
+    const hsSlot = document.getElementById('mob-tgt-hs-slot');
 
     if (!t) {
       hud.classList.add('is-idle');
@@ -1580,9 +1582,18 @@
       if (lvEl) lvEl.textContent = '';
       if (tName) tName.textContent = '搜尋目標中...';
       if (badgesEl) badgesEl.innerHTML = '';
+      if (hsSlot && hsSlot.dataset.sig !== '') { hsSlot.innerHTML = ''; hsSlot.dataset.sig = ''; }
       if (fillEl) fillEl.style.width = '0%';
       if (hpTxt) hpTxt.textContent = '等待怪物出現';
       return;
+    }
+
+    if (hsSlot) {
+      const hsHtml = (typeof renderMobTargetHudHardSkin === 'function') ? renderMobTargetHudHardSkin(t) : '';
+      if (hsSlot.dataset.sig !== hsHtml) {
+        hsSlot.innerHTML = hsHtml;
+        hsSlot.dataset.sig = hsHtml;
+      }
     }
 
     hud.classList.remove('is-idle');
@@ -2202,6 +2213,33 @@
       }
     });
   }
+
+  window.mobToggleHardSkinTip = function (ev) {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    const old = document.getElementById('mob-hs-tip-modal');
+    if (old) { old.remove(); return; }
+    let t = null;
+    if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      const cand = mapState.mobs[mapState.targetIdx];
+      if (cand && !cand._dead && (cand.curHp || 0) > 0) t = cand;
+      else t = mapState.mobs.find(m => m && !m._dead && (m.curHp || 0) > 0) || null;
+    }
+    if (!t || typeof getMobHardSkinView !== 'function' || typeof buildHardSkinTooltipText !== 'function') return;
+    const v = getMobHardSkinView(t);
+    if (!v) return;
+    const lines = buildHardSkinTooltipText(t).split('\n').map(l => `<div>${l}</div>`).join('');
+    const modal = document.createElement('div');
+    modal.id = 'mob-hs-tip-modal';
+    modal.onclick = () => modal.remove();
+    modal.innerHTML = `<div class="mob-hs-tip-card" style="--hs-b:${v.meta.border};" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.28);">
+        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:900;font-size:14px;color:${v.meta.text};">${hardSkinIconSVG(v.meta, 16, v.stacks > 0)} ${t.n || '目標'}</span>
+        <button type="button" onclick="document.getElementById('mob-hs-tip-modal').remove()" style="min-height:32px;min-width:32px;border-radius:6px;background:#1e293b;color:#cbd5e1;border:1px solid #475569;font-weight:800;">✕</button>
+      </div>
+      ${lines}
+    </div>`;
+    document.body.appendChild(modal);
+  };
 
   function _bootMobileUi() {
     _injectModeSwitchButtons();

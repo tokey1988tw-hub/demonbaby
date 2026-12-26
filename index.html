@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.61.24)</title>
+    <title>放置天堂 - 神話開端 (v4.62.0)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -40,10 +40,10 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.61.21">
+    <link rel="stylesheet" href="css/style.css?v=v4.62.0">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.61.24">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.62.0">
     <style>
       #boot-progress-overlay {
         position: fixed; inset: 0; z-index: 10500;
@@ -99,11 +99,10 @@
         <div id="login-title-layer" class="text-center">
             <h1 class="text-4xl font-bold text-yellow-400 mb-2">放置天堂 - 神話開端</h1>
             <ol id="login-update-notes" aria-label="本次更新說明">
-                <li>新增神話武器、黑龍／光龍／絕對的魔眼（修正魔眼圖示並重繪光龍聖白金光版）</li>
-                <li>主線劇情《亞丁編年史》第 1～4 章開放，新增特羅斯王子與實景頭目戰</li>
-                <li>變身系統升級：新增變身圖鑑與即時動作預覽，屠龍者／吉爾塔斯晉升唯一級</li>
-                <li>九大職業技能 1～10 階重整與稀有度排序，修正妖精四大屬性分類</li>
-                <li>支援手機／電腦雙介面切換，修復戰鬥遮擋、視窗層級與換角殘留問題</li>
+                <li>硬皮 2.0 改版：導入六階比值硬皮與頭目血條上方硬皮條／碎甲格顯示</li>
+                <li>全新碎甲機制：全隊共享破甲層數，疊滿 3 層可中斷頭目「鋼甲再生」</li>
+                <li>重鑄雙軌升級：重製「開天闢地」並新增「裂甲碎鋒」</li>
+                <li>戰鬥顯示精簡：魔物下方改為六階盾徽（點硬皮條可看詳情）並同步百科</li>
             </ol>
         </div>
 
@@ -119,7 +118,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.61.24-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.62.0-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -856,17 +855,18 @@
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/atlas-manifest.js?v=v4.53-webp-atlas-full"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.61.24"></script>
-<script src="js/01-drops-config.js?v=v4.61.17"></script>
-<script src="js/02-stats-recompute.js?v=v4.61.20"></script>
-    <script src="js/03-combat-core.js?v=v4.61.20"></script>
-    <script src="js/04-combat-attack.js?v=v4.61.20"></script>
-<script src="js/05-kill-progression.js?v=v4.61.16"></script>
-    <script src="js/06-status-allies.js?v=v4.61.20"></script>
-    <script src="js/07-skills-cast.js?v=v4.61.20"></script>
+    <script src="js/00-data.js?v=v4.62.0"></script>
+<script src="js/01-drops-config.js?v=v4.62.0"></script>
+<script src="js/51-hardskin-core.js?v=v4.62.0"></script>
+<script src="js/02-stats-recompute.js?v=v4.62.0"></script>
+    <script src="js/03-combat-core.js?v=v4.62.0"></script>
+    <script src="js/04-combat-attack.js?v=v4.62.0"></script>
+<script src="js/05-kill-progression.js?v=v4.62.0"></script>
+    <script src="js/06-status-allies.js?v=v4.62.0"></script>
+    <script src="js/07-skills-cast.js?v=v4.62.0"></script>
 <script src="js/08-items-equip.js?v=v4.61.22"></script>
-<script src="js/09-vfx-render.js?v=v4.61.10"></script>
-    <script src="js/10-ui-tabs.js?v=v4.61.21"></script>
+<script src="js/09-vfx-render.js?v=v4.62.0"></script>
+    <script src="js/10-ui-tabs.js?v=v4.62.0"></script>
     <script src="js/10b-quick-learn.js?v=v4.61.21"></script>
 <script src="js/11-world-map.js?v=v4.61.13"></script>
 <script src="js/12-npc-quests.js?v=v4.61.24"></script>
@@ -880,8 +880,8 @@
 <script src="js/19-equipment-window.js?v=v4.34-weight-relax"></script>
 <script src="js/20-warehouse-window.js?v=v3.5.100-audit-tail"></script>
 <script src="js/21-relic-book.js?v=v4.18u-qa-ui-fixes"></script>
-    <script src="js/23-summons.js?v=v4.59-attr500-balance"></script>
-    <script src="js/22-pets.js?v=v4.59-attr500-balance"></script>
+    <script src="js/23-summons.js?v=v4.62.0"></script>
+    <script src="js/22-pets.js?v=v4.62.0"></script>
     <script src="js/24-pandora-relic-market.js?v=v4.61.11"></script>
     <script src="js/25-clan-system.js?v=v5.2-lineage-r-creation"></script>
     <script src="js/26-world-channel.js?v=v4.59i-npc-polish"></script>
@@ -891,7 +891,7 @@
 <script src="js/30-siege-v2.js?v=v4.61.13"></script>
 <script src="js/31-castle-guards.js?v=v4.47-safe-opt-relic05"></script>
 <script src="js/32-threat.js?v=v3.8.35-runtime-cleanup"></script>
-<script src="js/33-reforge-system.js?v=v5.3-classic-desherine"></script>
+<script src="js/33-reforge-system.js?v=v4.62.0"></script>
 <script src="js/34-blood-altar.js?v=v5.3-classic-desherine"></script>
 <script src="js/35-quality-upgrade.js?v=v4.18s-buy-refund-fix"></script>
 <script src="js/36-relic-breakthrough.js?v=v4.18s-buy-refund-fix"></script>
@@ -901,16 +901,16 @@
 <script src="js/40-underground-temple.js?v=v4.33-poly-boss-overhaul"></script>
 <script src="js/41-classic-pack.js?v=v4.61.15"></script>
 <script src="js/42-antqueen-wyvernking.js?v=v4.33-poly-boss-overhaul"></script>
-<script src="js/43-lineage-r-skills.js?v=v4.61.20"></script>
+<script src="js/43-lineage-r-skills.js?v=v4.62.0"></script>
 <script src="js/skill-descs-data.js?v=v4.59g-wiki-skills"></script>
-<script src="js/44-relic-stones.js?v=v4.61.20"></script>
-<script src="js/45-endgame-affixes.js?v=v4.50-squad-relic-tier"></script>
+<script src="js/44-relic-stones.js?v=v4.62.0"></script>
+<script src="js/45-endgame-affixes.js?v=v4.62.0"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.59f-qa-fixes"></script>
 <script src="js/48-main-story.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/npc-descs-data.js?v=v4.59i-npc-polish"></script>
 <script src="js/49-backup-storage.js?v=v4.44-ios-offline"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
-<script src="js/47-mobile-ui.js?v=v4.61.12"></script>
-<script src="pwa-manager.js?v=v4.61.24"></script>
+<script src="js/47-mobile-ui.js?v=v4.62.0"></script>
+<script src="pwa-manager.js?v=v4.62.0"></script>
 </body>
 </html>
