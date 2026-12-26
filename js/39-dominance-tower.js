@@ -620,15 +620,23 @@ function domOnMobKilled(mob, slotIdx) {
     // 擊敗覺醒頭目：100% 必掉褪色覺醒殘渣 2~3 + 侵蝕的裂痕箱 ×1；頂樓另必掉死神的氣息 ×1~2
     player.domBossKills['aw_' + fk] = (player.domBossKills['aw_' + fk] || 0) + 1;
     let fadedCnt = 2 + Math.floor(Math.random() * 2);
+    let _isClsDom = !!(typeof player !== 'undefined' && player && player.classicMode);
+    let _allowRiftBox = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('item_dom_rift_box', !!mob._sherine, !!(mob._sherine && mob._sherineMad), _isClsDom);
     if (typeof gainItem === 'function') {
       gainItem('mat_faded_awaken_remnant', fadedCnt, true, true);
-      gainItem('item_dom_rift_box', 1, true, true);
+      if (_allowRiftBox) gainItem('item_dom_rift_box', 1, true, true);
+      else if (mob._sherine && !mob._sherineMad && DB.items['mat_awaken_remnant']) gainItem('mat_awaken_remnant', 1, true, true);
     }
-    let msg = `⚡【覺醒討伐必得】擊敗 <b class="text-rose-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×${fadedCnt}、【侵蝕的裂痕箱】×1`;
+    let msg = `⚡【覺醒討伐必得】擊敗 <b class="text-rose-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×${fadedCnt}` + (_allowRiftBox ? '、【侵蝕的裂痕箱】×1' : (mob._sherine ? '、【完整覺醒的殘渣】×1（開啟🔥瘋狂席琳必得【侵蝕的裂痕箱】）' : '（開啟🔮席琳可得完整殘渣、🔥瘋狂必得裂痕箱）'));
     if (cfg.isTop) {
-      let bCnt = 1 + (Math.random() < 0.5 ? 1 : 0);
-      if (typeof gainItem === 'function') gainItem('mat_reaper_breath', bCnt, true, true);
-      msg += `、【死神的氣息】×${bCnt}`;
+      let _allowBreath = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_reaper_breath', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode));
+      if (_allowBreath) {
+        let bCnt = 1 + (Math.random() < 0.5 ? 1 : 0);
+        if (typeof gainItem === 'function') gainItem('mat_reaper_breath', bCnt, true, true);
+        msg += `、【死神的氣息】×${bCnt}`;
+      } else {
+        msg += '（開啟🔥瘋狂席琳可獲得神話關鍵材料【死神的氣息】）';
+      }
     }
     logSys(`<span class="text-fuchsia-300 font-bold">${msg}！</span>`);
     return;
@@ -639,8 +647,13 @@ function domOnMobKilled(mob, slotIdx) {
   if (typeof gainItem === 'function') gainItem('mat_faded_awaken_remnant', 1, true, true);
   let baseMsg = `🗼【支配討伐】擊敗 <b class="text-purple-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×1`;
   if (cfg.isTop) {
-    if (typeof gainItem === 'function') gainItem('mat_reaper_breath', 1, true, true);
-    baseMsg += '、【死神的氣息】×1';
+    let _allowBreath = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_reaper_breath', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode));
+    if (_allowBreath) {
+      if (typeof gainItem === 'function') gainItem('mat_reaper_breath', 1, true, true);
+      baseMsg += '、【死神的氣息】×1';
+    } else {
+      baseMsg += '（開啟🔥瘋狂席琳可獲得神話關鍵材料【死神的氣息】）';
+    }
   }
   logSys(`<span class="text-purple-200 font-bold">${baseMsg}！</span>`);
 

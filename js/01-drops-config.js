@@ -3323,11 +3323,54 @@ function getWeaponGradeMaxQuality(item) {
     return meta ? meta.maxQualityTier : 4;
 }
 
+// 🌍 三大世界難度・神話掉落分流單一真相（v4.62.1）
+//   • 一般世界（normal）：過渡新手期，不掉神話製作材料／關鍵核心／神話成品裝備武器
+//   • 一般席琳（sherine）：開放神話製作材料（闇龍／光龍素材、席琳結晶等），不直接掉神話關鍵核心與成品神話裝
+//   • 瘋狂席琳（mad）：全面開放神話關鍵核心（遺物席琳結晶、哈爾巴斯之心、光龍之魂、死神氣息、吉爾塔斯思念）與神話成品武器／裝備
+//   • 經典模式（classic）：無席琳開關，僅維持原去席琳化規則（不鎖非席琳道具）
+const WORLD_MYTHIC_MAT_IDS = new Set([
+    'sherine_crystal',
+    'mat_halpas_scale', 'mat_halpas_essence', 'mat_halpas_claw', 'mat_halpas_obsession', 'mat_halpas_badge', 'totem_halpas',
+    'mat_aurakia_scale', 'mat_aurakia_essence', 'mat_aurakia_badge', 'item_aurakia_reward', 'armguard_aurakia'
+]);
+const WORLD_MYTHIC_KEY_MAT_IDS = new Set([
+    'sherine_crystal_relic',
+    'mat_halpas_heart', 'mat_aurakia_soul',
+    'mat_reaper_breath', 'mat_giltas_thought',
+    'item_dom_rift_box',
+    'scroll_mythic', 'item_r_skillbox_mythic'
+]);
+
+function worldMythicDropRequirement(itemId) {
+    if (!itemId) return 'normal';
+    if (WORLD_MYTHIC_KEY_MAT_IDS.has(itemId)) return 'mad';
+    let d = (typeof DB !== 'undefined' && DB && DB.items) ? DB.items[itemId] : null;
+    if (d) {
+        if (d.type === 'wpn' && (d.mythic || getWeaponGrade(itemId) === 'mythic')) return 'mad';
+        if (d.mythic && (d.type === 'arm' || d.type === 'acc')) return 'mad';
+    }
+    if (WORLD_MYTHIC_MAT_IDS.has(itemId)) return 'sherine';
+    return 'normal';
+}
+
+function isWorldDropAllowed(itemId, isSherine, isMad, isClassic) {
+    if (!itemId) return false;
+    if (isClassic) {
+        return itemId !== 'sherine_crystal' && itemId !== 'sherine_crystal_relic';
+    }
+    let req = worldMythicDropRequirement(itemId);
+    if (req === 'mad') return !!(isSherine && isMad);
+    if (req === 'sherine') return !!isSherine;
+    return true;
+}
+
 // 🌍 三大世界難度・武器掉寶倍率（僅作用於非遺物武器；遺物武器與其他道具恆為 1）
-function worldWeaponDropRateMult(itemId, isSherine, isMad) {
-    if (!isSherine && !isMad) return 1;
+function worldWeaponDropRateMult(itemId, isSherine, isMad, isClassic) {
     let g = getWeaponGrade(itemId);
     if (!g) return 1;
+    let classic = (isClassic != null) ? !!isClassic : (typeof player !== 'undefined' && player && !!player.classicMode);
+    if (g === 'mythic' && !classic && !(isSherine && isMad)) return 0;   // 🔥 神話成品武器僅限瘋狂席琳掉落（經典模式豁免）
+    if (!isSherine && !isMad) return 1;
     if (isMad) {
         if (g === 'hero' || g === 'legend') return 2.5;
         if (g === 'mythic') return 2.0;

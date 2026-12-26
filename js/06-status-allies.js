@@ -1127,7 +1127,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         }
         let _hsSub = _hsA.hsDeducted;
         let _hsFloorDmgA = (typeof hardSkinResidualFloor === 'function' && _hsA.hsInfo && _hsA.hsInfo.baseH > 0)
-            ? Math.max(1, Math.floor(Math.max(1, _preHsA) * (100 / (100 + hardSkinResidualFloor(_hsA.hsInfo.baseH)))))
+            ? Math.max(1, Math.floor(Math.max(1, _preHsA) * (100 / (100 + hardSkinResidualFloor(_hsA.hsInfo.baseH, t)))))
             : Math.max(1, _preHsA);
         let _hsRefundCapA = Math.max(0, Math.min(_hsSub, _hsFloorDmgA - _hsA.dmg));
         { let _unb = allyUnbonusBonus(ally, t); if (_unb) dmg += _unb; }   // 🔧 對不死/狼人加成 +1D20（與玩家一致；在看破/殺戮倍率前加入）

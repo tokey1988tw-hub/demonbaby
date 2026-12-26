@@ -1031,15 +1031,22 @@ function onClassicPackMobKill(mob, slotIdx) {
     // 🌑 v5.0.2 僅於真正擊殺二階滅世真身後才消耗今日入場次數（戰敗／撤退不扣次，可重新挑戰）
     cpClaimGiltasDailyAttempt(player);
     player.cpBeatGiltas = (player.cpBeatGiltas || 0) + 1;
-    let extraThought = 1 + Math.floor(Math.random() * 2);
     let extraTok = 4 + Math.floor(Math.random() * 3);
-    gainItem('mat_giltas_thought', extraThought, true, true);
+    let _allowThought = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_giltas_thought', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode));
+    let thoughtMsg = '';
+    if (_allowThought) {
+      let extraThought = 1 + Math.floor(Math.random() * 2);
+      gainItem('mat_giltas_thought', extraThought, true, true);
+      thoughtMsg = `【吉爾塔斯的思念】×${extraThought}、`;
+    } else {
+      thoughtMsg = '（開啟🔥瘋狂席琳可獲得神話關鍵材料【吉爾塔斯的思念】）';
+    }
     gainItem('mat_rasta_token', extraTok, true, true);
     // 🌑 v5.0 吉爾塔斯最終死亡瘋狂吶喊（無法接受被螻蟻殺死）＋ 6 秒後自動送返長老會議廳結束本日特殊副本
     cpGiltasSpeak(mob, 'p2_death');
     if (typeof state !== 'undefined' && state) state._giltasExitAt = (state.ticks || 0) + 60;
     if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
-    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得【吉爾塔斯的思念】×${extraThought}、【拉斯塔巴德的憑證】×${extraTok}！（已消耗今日入場次數，6 秒後返回長老會議廳）</span>`);
+    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得${thoughtMsg}【拉斯塔巴德的憑證】×${extraTok}！（已消耗今日入場次數，6 秒後返回長老會議廳）</span>`);
     if (typeof showAbyssBanner === 'function') {
       showAbyssBanner('吉爾塔斯・滅世真身 討伐成功！', `👑 第 ${player.cpBeatGiltas} 次 征 服 沉 默 王 座 👑`, '#e879f9');
     }

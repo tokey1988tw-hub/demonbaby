@@ -808,11 +808,11 @@ function egGrantSpecialMobDrops(mob) {
     } else if (tier <= 4) {
       dropSafe('item_dom_top_scroll', 1);
       if (Math.random() < 0.6) dropSafe('mat_torn_temple_shard', 2 + Math.floor(Math.random() * 3));
-      if (Math.random() < 0.45) dropSafe('item_dom_rift_box', 1);
+      if (Math.random() < 0.45 && (typeof isWorldDropAllowed !== 'function' || isWorldDropAllowed('item_dom_rift_box', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode)))) dropSafe('item_dom_rift_box', 1);
     } else {
       dropSafe(Math.random() < 0.55 ? 'item_ut_scroll' : 'item_dom_top_scroll', 1);
       dropSafe('mat_balrog_fort_shard', 1 + Math.floor(Math.random() * 2));
-      if (Math.random() < 0.6) dropSafe('item_dom_rift_box', 1);
+      if (Math.random() < 0.6 && (typeof isWorldDropAllowed !== 'function' || isWorldDropAllowed('item_dom_rift_box', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode)))) dropSafe('item_dom_rift_box', 1);
     }
     return;
   }

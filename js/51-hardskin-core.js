@@ -88,14 +88,52 @@ function _hs2Clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 function _hs2Round5(v) { return Math.round(v / 5) * 5; }
 function _hs2NowTick() { return (typeof state !== 'undefined' && state && typeof state.ticks === 'number') ? state.ticks : 0; }
 
+// 🌍 v4.62.1 世界三階單一真相（一般世界／一般席琳／瘋狂席琳／經典模式）
+//   • BOSS 硬皮以滿額 designH（瘋狂席琳基準）向下縮放；一般非頭目小怪維持 T1~T4 原值不掉色階
+//   • 強韌穿透底線、終局王防禦（DR／物魔雙減／MR／屬抗）與 BOSS 5 秒回血一律依世界分流
+const WORLD_TIER_CONFIG = Object.freeze({
+    classic: { key: 'classic', label: '🏛️經典模式', short: '經典', bossHsMult: 0.40,  mobHsAdd: 0,  floorPct: 0,    endDr: 20, endDrScale: 0.45, endPctDr: 25, endMr: 340, endResMain: 40, endResOther: 22, endStatusRes: 40, endRegen: 0.005 },
+    normal:  { key: 'normal',  label: '🌿一般世界', short: '一般', bossHsMult: 0.575, mobHsAdd: 0,  floorPct: 0,    endDr: 20, endDrScale: 0.45, endPctDr: 25, endMr: 340, endResMain: 40, endResOther: 22, endStatusRes: 40, endRegen: 0.005 },
+    sherine: { key: 'sherine', label: '🔮一般席琳', short: '席琳', bossHsMult: 0.80,  mobHsAdd: 10, floorPct: 0.05, endDr: 35, endDrScale: 0.75, endPctDr: 35, endMr: 480, endResMain: 60, endResOther: 34, endStatusRes: 58, endRegen: 0.012 },
+    mad:     { key: 'mad',     label: '🔥瘋狂席琳', short: '瘋狂', bossHsMult: 1.00,  mobHsAdd: 20, floorPct: 0.10, endDr: 60, endDrScale: 1.00, endPctDr: 50, endMr: 750, endResMain: 80, endResOther: 45, endStatusRes: 75, endRegen: 0.020 }
+});
+
+function getMobWorldTierKey(m, opts) {
+    if (opts && opts.worldKey && WORLD_TIER_CONFIG[opts.worldKey]) return opts.worldKey;
+    if (typeof m === 'string' && WORLD_TIER_CONFIG[m]) return m;
+    if (m && m._worldTierKey && WORLD_TIER_CONFIG[m._worldTierKey]) return m._worldTierKey;
+    let isClassic = (opts && opts.classicMode != null)
+        ? !!opts.classicMode
+        : (typeof player !== 'undefined' && player && !!player.classicMode);
+    if (isClassic) return 'classic';
+    let isSh = !!(m && (m._sherine || m.sherine));
+    let isMad = !!(m && (m._sherineMad || m.sherineMad));
+    if (isSh && isMad) return 'mad';
+    if (isSh) return 'sherine';
+    return 'normal';
+}
+
+function getMobWorldTierConfig(m, opts) {
+    return WORLD_TIER_CONFIG[getMobWorldTierKey(m, opts)] || WORLD_TIER_CONFIG.normal;
+}
+
 // ---------- 一、核心數學公式 ----------
 function softPen(p) {
     p = Math.max(0, Number(p) || 0);
     return p <= 100 ? p : 100 + 50 * (p - 100) / (p - 50);
 }
 
-function hardSkinResidualFloor(baseH) {
+function hardSkinResidualFloor(baseH, mobOrWorld) {
     let h = Math.max(0, Number(baseH) || 0);
+    if (!(h > 0)) return 0;
+    if (mobOrWorld !== undefined && mobOrWorld !== null) {
+        let cfg = getMobWorldTierConfig(mobOrWorld);
+        if (!(cfg.floorPct > 0)) return 0;   // 一般世界／經典模式：關閉強韌穿透底線
+        if (h >= 160) return Math.floor(h * cfg.floorPct);
+        if (h >= 110) return Math.floor(h * Math.min(0.05, cfg.floorPct));
+        return 0;
+    }
+    // 舊簽章相容（未傳目標／世界時）
     if (h >= 160) return Math.floor(h * 0.10);
     if (h >= 110) return Math.floor(h * 0.05);
     return 0;
@@ -110,6 +148,8 @@ function calcSunderCut(baseH, stacks) {
 
 function isMobHardSkinFortified(m) {
     if (!m) return false;
+    let wKey = getMobWorldTierKey(m);
+    if (wKey === 'normal' || wKey === 'classic') return false;   // 一般世界／經典模式不鎖強韌底線與碎甲層數
     return !!(m._hardSkinFortified || (m._hardSkinFloorPct > 0) || m.giltasPhase === 2);
 }
 
@@ -154,7 +194,7 @@ function calcHardSkinMult(opts) {
     let liveH = Math.max(0, topH - sunderCut);
     let effPen = softPen(o.persistentPen || 0);
     let actPen = _hs2Clamp(Number(o.activePen) || 0, 0, HS2.ACTIVE_CAP);
-    let floorVal = hardSkinResidualFloor(H);
+    let floorVal = hardSkinResidualFloor(H, o.mob !== undefined ? o.mob : o.worldKey);
     let residual = Math.max(floorVal, liveH - effPen - actPen);
     let mult = 100 / (100 + residual);
     let breach = Math.max(0, liveH - residual);   // 實際突破的硬皮點數（受強韌底線約束，不虛報穿透量）
@@ -171,6 +211,7 @@ function applyHardSkinToDmg(preHsDmg, target, penOpts) {
     let o = penOpts || {};
     let hsInfo = calcHardSkinMult({
         baseH: baseH,
+        mob: target,
         steelPlate: (target && target._steelPlate) || 0,
         sunderStacks: (target && target._sunderStacks) || 0,
         persistentPen: o.persistentPen || 0,
@@ -224,10 +265,17 @@ function assignHardSkinBase(m, opts) {
 
     if (opts && opts.ignoreWorldMods) return _hs2Clamp(Math.round(rawBase), 1, HS2.MAX_H);
 
-    // 席琳世界修正（上限夾 200，保留原階供名牌辨識）
+    // 🌍 v4.62.1 世界分階硬皮：
+    //   • BOSS（排除攻城建築與劇情王）：以滿額 designH（瘋狂席琳基準）依世界縮放（一般 ×0.575 / 席琳 ×0.80 / 瘋狂 ×1.00 / 經典 ×0.40）
+    //   • 一般非頭目硬皮怪：一般／經典保持 T1~T4 原值不掉色階，席琳 +10 / 瘋狂 +20
+    let wCfg = getMobWorldTierConfig(m, opts);
     let finalH = rawBase;
-    if (m._sherine) {
-        finalH = Math.min(HS2.MAX_H, finalH + (m._sherineMad ? 30 : 15));
+    let isSiegeObj = (m.race === '建築' || _HS2_SIEGE_IMMUNE_NAMES.has(n));
+    let isStoryBoss = /^【劇情】/.test(n);
+    if (m.boss && !isSiegeObj && !isStoryBoss) {
+        finalH = Math.round(rawBase * wCfg.bossHsMult);
+    } else if (!m.boss && !isSiegeObj) {
+        finalH = rawBase + (wCfg.mobHsAdd || 0);
     }
     return _hs2Clamp(Math.round(finalH), 1, HS2.MAX_H);
 }
@@ -248,6 +296,7 @@ function resetMobHardSkinState(m) {
 
 function initHardSkinV2(m) {
     if (!m || !m.hard) return;
+    m._worldTierKey = getMobWorldTierKey(m);
     let origBase = assignHardSkinBase(m, { ignoreWorldMods: true });
     let baseH = assignHardSkinBase(m);
     m._hsOrigBase = origBase;
@@ -573,8 +622,9 @@ function getSummonPetHardPen(owner) {
 function getMobHardSkinView(m, attackerPenOverride) {
     let baseH = getMobHardSkinBase(m);
     if (!(baseH > 0)) return null;
-    let displayTierH = (m && m._hsOrigBase > 0) ? m._hsOrigBase : baseH;
-    let meta = getHardSkinTier(displayTierH) || getHardSkinTier(baseH);
+    // 盾徽依「當前世界實際硬皮 baseH」動態變色（如吉爾塔斯：一般 115 金盾 → 席琳 160 紅盾 → 瘋狂 200 紅盾）
+    let meta = getHardSkinTier(baseH);
+    let wCfg = getMobWorldTierConfig(m);
     let stacks = (m && m._sunderStacks) || 0;
     let fort = isMobHardSkinFortified(m);
     let maxStacks = fort ? HS2.SUNDER_BASE_MAX_STACKS : Math.max(HS2.SUNDER_BASE_MAX_STACKS, (m && m._sunderMaxCap) || HS2.SUNDER_BASE_MAX_STACKS);
@@ -582,6 +632,7 @@ function getMobHardSkinView(m, attackerPenOverride) {
     let liveH = getMobHardSkinLive(m);
     let cut = canMobBeSundered(m) ? calcSunderCut(baseH, stacks) : 0;
     let floorH = fort ? Math.max(0, baseH - calcSunderCut(baseH, HS2.SUNDER_BASE_MAX_STACKS)) : 0;
+    let resFloor = hardSkinResidualFloor(baseH, m);
 
     let rawPen = (typeof attackerPenOverride === 'number')
         ? attackerPenOverride
@@ -589,7 +640,7 @@ function getMobHardSkinView(m, attackerPenOverride) {
 
     let isClassicBypass = !!(typeof player !== 'undefined' && player && player.classicMode && player.eq && player.eq.wpn && DB && DB.items && DB.items[player.eq.wpn.id] && DB.items[player.eq.wpn.id].ignHardSkin);
     let hsInfo = calcHardSkinMult({
-        baseH: baseH, steelPlate: plate, sunderStacks: stacks,
+        baseH: baseH, mob: m, steelPlate: plate, sunderStacks: stacks,
         persistentPen: rawPen, activePen: 0,
         canSunder: canMobBeSundered(m), classicBypass: isClassicBypass
     });
@@ -601,8 +652,8 @@ function getMobHardSkinView(m, attackerPenOverride) {
     let regenState = hasSteelRegen ? (stacks >= 3 ? 'cut' : (stacks >= 1 ? 'sup' : (plate > 0 ? 'on' : 'idle'))) : null;
 
     return {
-        meta: meta, baseH: baseH, liveH: liveH, cut: cut, plate: plate,
-        stacks: stacks, maxStacks: maxStacks, fort: fort, floorH: floorH,
+        meta: meta, wCfg: wCfg, baseH: baseH, liveH: liveH, cut: cut, plate: plate,
+        stacks: stacks, maxStacks: maxStacks, fort: fort, floorH: floorH, resFloor: resFloor,
         rawPen: rawPen, effPen: hsInfo.effPen, residual: hsInfo.residual,
         mult: hsInfo.mult, dmgRedPct: dmgRedPct, remSec: remSec,
         hasSteelRegen: hasSteelRegen, regenState: regenState,
@@ -613,8 +664,9 @@ function getMobHardSkinView(m, attackerPenOverride) {
 function buildHardSkinTooltipText(m, attackerPenOverride) {
     let v = getMobHardSkinView(m, attackerPenOverride);
     if (!v) return '';
+    let worldTag = (v.wCfg && m && m.boss && m.race !== '建築') ? `${v.wCfg.label} ｜ ` : '';
     let lines = [
-        `${v.meta.name}硬皮 ${v.liveH}（基礎 ${v.baseH}${v.plate > 0 ? `＋鋼甲${v.plate}` : ''}）`,
+        `${worldTag}${v.meta.name}硬皮 ${v.liveH}（基礎 ${v.baseH}${v.plate > 0 ? `＋鋼甲${v.plate}` : ''}）`,
         `你的有效穿透 ${v.effPen.toFixed(1)} → 剩餘硬皮 ${v.residual.toFixed(1)} → 物理傷害 -${v.dmgRedPct}%`,
         `魔法傷害不受硬皮影響`
     ];
@@ -622,9 +674,11 @@ function buildHardSkinTooltipText(m, attackerPenOverride) {
         lines.push(`🔨 碎甲 ${v.stacks}/${v.maxStacks}：硬皮 -${v.cut}${v.remSec ? `（${v.remSec}s 後開始消退）` : ''}`);
     }
     if (v.fort) {
-        lines.push(`◆ 強韌目標：碎甲上限鎖定 4 層（最低硬皮 ${v.floorH}）`);
+        lines.push(`◆ 強韌目標：碎甲上限 4 層（最低硬皮 ${v.floorH}，穿透底線 ${v.resFloor}）`);
     } else if (!v.canSunder) {
         lines.push(`🏰 建築目標：免疫碎甲`);
+    } else if (m && m.boss && v.wCfg && (v.wCfg.key === 'normal' || v.wCfg.key === 'classic')) {
+        lines.push(`🌿 ${v.wCfg.short}模式：無強韌底線，穿透與碎甲可完全破防`);
     }
     if (v.hasSteelRegen) {
         lines.push(`⚙ 鋼甲再生：碎甲達 3 層即可中斷再生並清除甲片`);
@@ -656,6 +710,16 @@ function renderHardSkinTierBadge(m, variant) {
     let fortCls = v.fort ? ' is-fort' : '';
 
     if (variant === 'wiki') {
+        let isBossWorldScaled = !!(m && m.boss && m.race !== '建築' && !_HS2_SIEGE_IMMUNE_NAMES.has(m.n || '') && !/^【劇情】/.test(m.n || ''));
+        if (isBossWorldScaled) {
+            let hNorm = assignHardSkinBase(m, { worldKey: 'normal' });
+            let hSh   = assignHardSkinBase(m, { worldKey: 'sherine' });
+            let hMad  = assignHardSkinBase(m, { worldKey: 'mad' });
+            let tMad  = getHardSkinTier(hMad) || t;
+            let wStyle = `--hs-t:${tMad.text};--hs-b:${tMad.border};--hs-bg:${tMad.bg};--hs-g:${tMad.glow};`;
+            let wTip = `世界分階硬皮：🌿一般 ${hNorm} ｜ 🔮席琳 ${hSh} ｜ 🔥瘋狂 ${hMad}（公式 100/(100+殘值)）`;
+            return `<span class="hs-tier-pill hs-wiki" style="${wStyle}" title="${wTip}">${hardSkinIconSVG(tMad, 12, false)}<b>${tMad.name} ${hNorm}~${hMad}</b></span>`;
+        }
         return `<span class="hs-tier-pill hs-wiki${fortCls}" style="${style}" title="${tip}">${hardSkinIconSVG(t, 12, false)}<b>${t.name} ${v.baseH}</b>${v.fort ? '<em>◆</em>' : ''}</span>`;
     }
     if (variant === 'mobile') {

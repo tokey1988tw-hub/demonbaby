@@ -2609,7 +2609,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     let _hsDeducted = _hsApplied.hsDeducted;
     // 🛡️ P0-3 防事後補傷繞過強韌底線與主動破甲上限：補回上限嚴格鎖死於「底線硬皮下傷害 - 實際傷害」
     let _hsFloorDmg = (typeof hardSkinResidualFloor === 'function' && _hsApplied.hsInfo && _hsApplied.hsInfo.baseH > 0)
-        ? Math.max(1, Math.floor(Math.max(1, _preHs) * (100 / (100 + hardSkinResidualFloor(_hsApplied.hsInfo.baseH)))))
+        ? Math.max(1, Math.floor(Math.max(1, _preHs) * (100 / (100 + hardSkinResidualFloor(_hsApplied.hsInfo.baseH, target)))))
         : Math.max(1, _preHs);
     let _hsRefundCap = Math.max(0, Math.min(_hsDeducted, _hsFloorDmg - inner));
     if (_cwInst && _cwInst.sunderAffix && _cwInst.sunderAffix.dmgPct > 0 && target && (target._sunderStacks || 0) > 0) {
@@ -2711,7 +2711,10 @@ function consumeHardSkinRefund(res, fullHardSkin, pct, readOnly) {
 function getBossRegenPct(m) {
     if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return 0;
     let isEnd = !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)));
-    if (isEnd) return 0.020;                       // 終局副本王（四大龍瘋狂／闇龍／光龍／真身／死神／支配8F+）2.0%
+    if (isEnd) {
+        if (typeof getMobWorldTierConfig === 'function') return getMobWorldTierConfig(m).endRegen;   // 🌍 v4.62.1 終局王回血依世界分階：一般/經典 0.5%、席琳 1.2%、瘋狂 2.0%
+        return (m._sherine && m._sherineMad) ? 0.020 : (m._sherine ? 0.012 : 0.005);
+    }
     if (m._sherine && m._sherineMad) return 0.015; // 瘋狂席林 BOSS 1.5%
     if (m._sherine) return 0.010;                  // 席林世界 BOSS 1.0%
     let lv = Math.max(1, Number(m.lv) || 1);
@@ -2720,7 +2723,7 @@ function getBossRegenPct(m) {
 }
 function isBossRegenRageEligible(m) {
     if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return false;
-    return !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)) || (m._sherine && m._sherineMad));
+    return !!(m._sherine && m._sherineMad);        // 🌍 v4.62.1 僅瘋狂席琳開啟低血量回血狂暴（一般／普通席琳不觸發狂暴牆）
 }
 function isBossRegenRageActive(m) {
     return isBossRegenRageEligible(m) && m.hp > 0 && m.curHp > 0 && m.curHp < m.hp * 0.30;

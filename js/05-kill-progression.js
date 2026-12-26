@@ -500,9 +500,15 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
         if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) return;
         let r = Number(rate);
         if (!Number.isFinite(r)) r = 0;
+        let wLbl = specialLbl || '';
+        if (!wLbl && !(typeof player !== 'undefined' && player && player.classicMode) && typeof worldMythicDropRequirement === 'function') {
+            let wReq = worldMythicDropRequirement(id);
+            if (wReq === 'mad') wLbl = '🔥瘋狂席琳限定';
+            else if (wReq === 'sherine') wLbl = '🔮席琳世界限定';
+        }
         let prev = map.get(id);
-        if (!prev || r > prev.rate || (specialLbl && !prev.specialLbl)) {
-            map.set(id, { rate: Math.max(prev ? prev.rate : 0, r), specialLbl: specialLbl || (prev ? prev.specialLbl : '') });
+        if (!prev || r > prev.rate || (wLbl && !prev.specialLbl)) {
+            map.set(id, { rate: Math.max(prev ? prev.rate : 0, r), specialLbl: wLbl || (prev ? prev.specialLbl : '') });
         }
     };
     let pushTbl = (tbl) => {
@@ -526,8 +532,8 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
     // ⛏️ 銀礦石已移入 MOB_DROPS（不再寫死 20% 固定）
     if (mobObj && mobObj.domBoss) {
         add('mat_faded_awaken_remnant', 100, '必得');
-        if (mobObj.domAwakened) add('item_dom_rift_box', 100, '必得');
-        if (mobObj.domFloor === 11) add('mat_reaper_breath', 100, '必得');
+        if (mobObj.domAwakened) add('item_dom_rift_box', 100, (typeof player !== 'undefined' && player && player.classicMode) ? '必得' : '🔥瘋狂席琳必得');
+        if (mobObj.domFloor === 11) add('mat_reaper_breath', 100, (typeof player !== 'undefined' && player && player.classicMode) ? '必得' : '🔥瘋狂席琳必得');
     }
     return map;
 }
@@ -1448,6 +1454,7 @@ function killMob(idx) {
             if(_organPoolSet && _organPoolSet.has(itemId)) return;   // 🐉 四大龍 7 種器官改由下方器官池統一抽出 1～3 個
             if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
             if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
+            if(typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 三世界神話掉落分流（一般過渡／席琳神話材料／瘋狂關鍵核心與神話成品）
             if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
             if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
             let _clMult = (mob.n === '卡瑞' && itemId === 'wpn_dragonslayer') ? 1 : trialItemDropMult(itemId);
@@ -1516,25 +1523,28 @@ function killMob(idx) {
     }
     // === 🔧 黑暗妖精武器掉落 ===
     { let _dwd = (typeof DARK_WEAPON_DROPS !== 'undefined') ? DARK_WEAPON_DROPS[mob.n] : null;
-      if (_dwd && !_kbNoReward) _dwd.forEach(e => { let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1; if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
+      if (_dwd && !_kbNoReward) _dwd.forEach(e => { if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return; let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1; if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
     // === 🔧 三階黑暗精靈水晶掉落 ===
     { let _dcd = (typeof DARK_CRYSTAL_DROPS !== 'undefined') ? DARK_CRYSTAL_DROPS[mob.n] : null;
       if (_dcd && !_kbNoReward) _dcd.forEach(e => { if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult, 1)) gainItem(e[0], 1); }); }
     // === 🐉 龍騎士掉落（任務道具／書板／鎖鏈劍）===
     { let _drd = (typeof DRAGON_DROPS !== 'undefined') ? DRAGON_DROPS[mob.n] : null;
       if (_drd && !_kbNoReward) _drd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropBase * trialItemDropMult(e[0]) * _wm, 1)) gainItem(e[0], 1); }); }
     // === ⚔️ 戰士技能印記掉落（全職可掉·僅戰士可學）===
     { let _wrd = (typeof WARRIOR_DROPS !== 'undefined') ? WARRIOR_DROPS[mob.n] : null;
       if (_wrd && !_kbNoReward) _wrd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
     // === ⚔️ 劍士之書／專屬劍／試煉道具掉落（全職可掉·試煉吃接取制閘門）===
     { let _fcd = (typeof FENCER_DROPS !== 'undefined') ? FENCER_DROPS[mob.n] : null;
       if (_fcd && !_kbNoReward) _fcd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
@@ -2713,16 +2723,36 @@ function applyMonsterDefenseRebalance(mob, mapId) {
     }
 
     if (isEndBoss) {
-        drAdd = Math.max(drAdd, isMad ? 60 : 45);
-        physDr = Math.max(physDr, isMad ? 50 : 45);
-        magDr  = Math.max(magDr,  isMad ? 50 : 45);
-        let endMrCap = isMad ? 850 : 750;
-        mob.mr = Math.min(endMrCap, Math.max(Number(mob.mr) || 0, isMad ? 750 : 650));
-        mainRes = Math.max(mainRes, 80);
-        otherRes = Math.max(otherRes, 45);
-        statusRes = Math.max(statusRes, 75);
-        mob._hardSkinFloorPct = 0.30;   // 🛡️ 終局王強韌硬皮標記（硬皮 2.0：鎖定碎甲上限 4 層＋殘餘硬皮底線）
-        mob._hardSkinFortified = true;
+        let _wCfg = (typeof getMobWorldTierConfig === 'function') ? getMobWorldTierConfig(mob) : null;
+        if (_wCfg) {
+            // 🌍 v4.62.1 終局王防禦依世界分階（避免一般世界打一般世界最終王撞上瘋狂席琳門檻）
+            let rawDr = Number(mob.dr) || 0;
+            if (_wCfg.endDrScale < 1 && rawDr > 0) mob.dr = Math.round(rawDr * _wCfg.endDrScale);
+            drAdd = _wCfg.endDr;
+            physDr = _wCfg.endPctDr;
+            magDr  = _wCfg.endPctDr;
+            if (_wCfg.key === 'mad') {
+                mob.mr = Math.min(850, Math.max(Number(mob.mr) || 0, _wCfg.endMr));
+            } else {
+                mob.mr = _wCfg.endMr;
+            }
+            mainRes = _wCfg.endResMain;
+            otherRes = _wCfg.endResOther;
+            statusRes = _wCfg.endStatusRes;
+            mob._hardSkinFortified = _wCfg.floorPct > 0;
+            mob._hardSkinFloorPct = _wCfg.floorPct > 0 ? 0.30 : 0;
+        } else {
+            drAdd = Math.max(drAdd, isMad ? 60 : 45);
+            physDr = Math.max(physDr, isMad ? 50 : 45);
+            magDr  = Math.max(magDr,  isMad ? 50 : 45);
+            let endMrCap = isMad ? 850 : 750;
+            mob.mr = Math.min(endMrCap, Math.max(Number(mob.mr) || 0, isMad ? 750 : 650));
+            mainRes = Math.max(mainRes, 80);
+            otherRes = Math.max(otherRes, 45);
+            statusRes = Math.max(statusRes, 75);
+            mob._hardSkinFloorPct = 0.30;
+            mob._hardSkinFortified = true;
+        }
     }
 
     mob.dr = (Number(mob.dr) || 0) + drAdd;

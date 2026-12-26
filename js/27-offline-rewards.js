@@ -1366,6 +1366,7 @@
             let id = entry && entry[0], d = id && DB.items[id];
             if (!d || _offlineTrialItem(id)) return;
             if (organPool && organPool.has(id)) return;   // 🐉 四大龍器官改走通關必抽池，離線表不得以 28.6% 顯示值獨立結算
+            if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 離線同步三世界神話掉落分流
             let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad)) : 1;
             let _rx2 = relicMult ? _offlineRelicDropMult(id) : 1;
             let chance = (typeof calcHardcoreGradedDropRate === 'function')
