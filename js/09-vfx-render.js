@@ -2153,10 +2153,11 @@ function _renderMobsImpl() {
             let _statRow = !_showMobStatus ? '' : `${(m.bleeds && m.bleeds.length) ? `<span class="mob-stat-pill text-[11px] font-bold text-rose-200" title="出血層數">🩸×${m.bleeds.length}</span>` : ''}${(m._burstPoison && m._burstPoison.left > 0) ? `<span class="mob-stat-pill text-[11px] font-bold" style="color:#bef264;" title="猛爆劇毒：每秒100固定傷害（5秒）">💥毒</span>` : ''}${(m._bluntShow && state.ticks < m._bluntShow) ? `<span class="mob-stat-pill text-[11px] font-bold text-amber-300" title="鈍擊：攻擊延遲中">🔨鈍</span>` : ''}${_hsPill}`;
 
             let _hpPct = Math.max(0, Math.min(100, Math.round((m.curHp / (m.hp || 1)) * 100)));
-            let _isHpBarMob = !!(m.boss || m._abyssElite || (Array.isArray(m._affixes) && m._affixes.length));
+            let _isHpBarMob = !!(m.boss || m._abyssElite || m._grace || (Array.isArray(m._affixes) && m._affixes.length));
             let _showThisHp = _showMobHp && _isHpBarMob;
             let _aliveCnt = (mapState && Array.isArray(mapState.mobs)) ? mapState.mobs.filter(x => x && x.curHp > 0 && !x._dead).length : 1;
-            let _hasBossHs = !!(_showMobStatus && m.boss && typeof renderBossHardSkinStack === 'function' && (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(m) > 0 : (m.hardSkin > 0)));
+            let _isHsBarTarget = (typeof isHardSkinBarMob === 'function') ? isHardSkinBarMob(m) : _isHpBarMob;
+            let _hasBossHs = !!(_showMobStatus && _isHsBarTarget && typeof renderBossHardSkinStack === 'function' && (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(m) > 0 : (m.hardSkin > 0)));
             let _bossHsHtml = _hasBossHs ? renderBossHardSkinStack(m, _aliveCnt >= 3) : '';
             let _bossHsSlot = _hasBossHs ? `<div class="mob-boss-hs-slot">${_bossHsHtml}</div>` : '';
             let _hpBar = !_showMobHp ? '' : (_showThisHp
