@@ -78,11 +78,30 @@ function whClearSearch(){ _whComposing = false; _whSearchDirty = false; whSetSea
 //    又因面板每次重繪都會換掉輸入框元素，直接掛在元素上會隨重繪失效 → 改在 document 委派一次（composition 事件會冒泡），永久有效。
 document.addEventListener('compositionstart', e => { if (e.target && e.target.id === 'wh-search-input') whSearchCompStart(); });
 document.addEventListener('compositionend', e => { if (e.target && e.target.id === 'wh-search-input') whSearchCompEnd(e.target.value, e.target.selectionStart); });
+function whIsMaterial(id){
+    let d = DB.items[id];
+    if(!d) return false;
+    if(d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
+    if(d.type === 'relicstone' || d.relicStone || d.eff === 'card' || d.type === 'skillbk') return false;
+    if(d.type === 'scroll' || /^scroll_/.test(id)) return false;
+    if(d.type === 'quest' || /^quest_/.test(id)) return false;
+    if(!_whCraftMatIds) _whBuildCraftMatIds();
+    return !!(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'etc' || d.type === 'mat' || d.type === 'gem' || id === 'item_relic_shard');
+}
+function whMaterialSubCat(id){
+    let d = DB.items[id];
+    if(!d) return 'etc';
+    if(d.type === 'gem' || /寶石|鑽石|紅寶石|藍寶石|綠寶石/.test(d.n || '')) return 'gem';
+    if(!_whCraftMatIds) _whBuildCraftMatIds();
+    if(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'mat' || id === 'item_relic_shard') return 'craft';
+    return 'etc';
+}
 function whCategory(id){
     let d = DB.items[id];
     if(!d) return 'item';
     if(d.type === 'wpn') return 'weapon';                       // 武器
     if(d.type === 'arm' || d.type === 'acc') return 'armor';    // 防具（含飾品）
+    if(whIsMaterial(id)) return 'material';                     // 材料（製作原料／寶石／etc）
     return 'item';                                              // 其餘皆道具
 }
 function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
@@ -144,11 +163,14 @@ function whItemSubCat(id){
     if(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'etc' || id === 'item_relic_shard') return 'craft';   // type:'etc' 幾乎全為製作材料(聖地遺物/黑血痕/黑魔法粉/遺物碎片等)
     return 'other';
 }
-// 子分類下拉選項（依主分類動態給）：武器/防具用圖鑑類型；道具用自訂七類（含遺物石）
+// 子分類下拉選項（依主分類動態給）：武器/防具用圖鑑類型；道具分六類；材料分製作原料/寶石/其他材料
 function whSubCatOptions(){
     if(_whFilter === 'item') return [
         { key:'relicstone', name:'遺物石' }, { key:'card', name:'卡片' }, { key:'skill', name:'技能' },
-        { key:'craft', name:'製作' }, { key:'quest', name:'任務' }, { key:'scroll', name:'卷軸' }, { key:'other', name:'其他' }
+        { key:'quest', name:'任務' }, { key:'scroll', name:'卷軸' }, { key:'other', name:'其他' }
+    ];
+    if(_whFilter === 'material') return [
+        { key:'craft', name:'製作原料' }, { key:'gem', name:'寶石' }, { key:'etc', name:'其他材料' }
     ];
     let grp = (_whFilter === 'weapon') ? ['武器'] : ['防具','飾品'];   // 防具主分類涵蓋圖鑑的「防具」+「飾品」部位
     let options = (typeof EQUIP_CATEGORIES !== 'undefined' ? EQUIP_CATEGORIES : []).filter(c => grp.indexOf(c.group) >= 0).map(c => ({ key:c.key, name:c.name }));
@@ -159,6 +181,9 @@ function whSubCatOptions(){
 function whMatchFilter(id){
     if(whCategory(id) !== _whFilter) return false;
     if(!_whSubFilter) return true;
+    if(_whFilter === 'material') {
+        return whMaterialSubCat(id) === _whSubFilter;
+    }
     if(_whFilter === 'item') {
         if (whItemSubCat(id) !== _whSubFilter) return false;
         if (_whSubFilter === 'relicstone' && (_whRelicTier !== 'all' || _whRelicSlot !== 'all')) {
@@ -853,9 +878,10 @@ function renderWarehouseNPC(div){
             </div>
             <div class="mob-wh-controls">
                 <div class="mob-wh-row">
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='weapon'?' active':''}" onclick="whSetFilter('weapon')">⚔️ 武器</button>
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='armor'?' active':''}" onclick="whSetFilter('armor')">🛡️ 防具</button>
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='item'?' active':''}" onclick="whSetFilter('item')">🧪 道具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='weapon'?' active':''}" onclick="whSetFilter('weapon')">⚔️武器</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='armor'?' active':''}" onclick="whSetFilter('armor')">🛡️防具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='item'?' active':''}" onclick="whSetFilter('item')">🧪道具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='material'?' active':''}" onclick="whSetFilter('material')">🧱材料</button>
                     <select onchange="whSetSubFilter(this.value)" class="mob-wh-subsel" aria-label="細分類">
                         <option value="">全分類</option>
                         ${subOptsHtml}
@@ -900,8 +926,9 @@ function renderWarehouseNPC(div){
                 <option value="weapon" ${_whFilter==='weapon'?'selected':''}>武器</option>
                 <option value="armor" ${_whFilter==='armor'?'selected':''}>防具</option>
                 <option value="item" ${_whFilter==='item'?'selected':''}>道具</option>
+                <option value="material" ${_whFilter==='material'?'selected':''}>材料</option>
             </select>
-            <select onchange="whSetSubFilter(this.value)" class="bg-slate-900 border border-slate-600 text-white rounded py-1 px-2 text-sm" title="細分類：武器/防具依圖鑑類型，道具分卡片/技能/製作/任務/卷軸/其他">
+            <select onchange="whSetSubFilter(this.value)" class="bg-slate-900 border border-slate-600 text-white rounded py-1 px-2 text-sm" title="細分類：武器/防具依圖鑑類型，道具分遺物石/卡片/技能/任務/卷軸/其他，材料分製作原料/寶石/其他材料">
                 <option value="">全部</option>
                 ${whSubCatOptions().map(o => `<option value="${o.key}" ${_whSubFilter===o.key?'selected':''}>${o.name}</option>`).join('')}
             </select>
