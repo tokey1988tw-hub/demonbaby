@@ -36,7 +36,7 @@ const WC_EMOTION_TRADE_REQ = 20;              // 好感 +20 解鎖私訊交易�
 const WC_EMOTION_FRIEND_REQ = 50;             // 好感 +50 好友：95 折＋解鎖 NPC 定期回禮
 const WC_EMOTION_CLOSE_REQ = 80;              // 好感 +80 密友：自動⭐保護鎖＋9 折＋解鎖英雄裝機率
 const WC_EMOTION_BOND_REQ = 100;              // 好感 +100 滿載摯友：85 折＋最高 1% T4 英雄裝機率
-const WC_PLAYER_GIFT_COOLDOWN_MS = 24 * 60 * 60 * 1000;   // 玩家送禮冷卻：單一 NPC 每 24 小時 1 次
+const WC_PLAYER_GIFT_COOLDOWN_MS = 10 * 60 * 1000;        // 玩家送禮冷卻：單一 NPC 每 10 分鐘 1 次
 const WC_RETURN_GIFT_COOLDOWN_MS = 24 * 60 * 60 * 1000;   // NPC 回禮／贈送冷卻：單一 NPC 每 24 小時 1 次
 const WC_DAILY_RETURN_GIFT_CAP = 5;                       // 全 NPC 合計每日最多領取 5 次回禮（00:00 重置）
 const WC_T4_HERO_CAP_CHANCE = 0.01;                       // 交易與 NPC 回禮的 T4 英雄裝出現機率硬上限：1%
@@ -3474,12 +3474,12 @@ function worldChannelPrivateSendGift(uid) {
     let npc = _wcNpcs[id];
     if (!npc || !uid || _wcPrivatePendingIds[id]) return false;
     if (npc.blocked) { worldChannelPrivateClose(); _wcBlockedNotice(); return false; }
-    // ⏱️ v4.38 玩家送禮冷卻：單一 NPC 每 24 小時 1 次（追殺賠罪除外）
+    // ⏱️ 玩家送禮冷卻：單一 NPC 每 10 分鐘 1 次（追殺賠罪除外）
     let now = Date.now();
     if (npc.privateEmotionOutcome !== 'chase') {
         let giftCd = (npc.lastPlayerGiftAt || 0) + WC_PLAYER_GIFT_COOLDOWN_MS - now;
         if (giftCd > 0) {
-            _wcPrivatePush(npc, 'system', `⏳ 送禮冷卻中（每位 NPC 每 24 小時限送 1 次），請於 ${_wcFormatCooldown(giftCd)} 後再送。`);
+            _wcPrivatePush(npc, 'system', `⏳ 送禮冷卻中（每位 NPC 每 10 分鐘限送 1 次），請於 ${_wcFormatCooldown(giftCd)} 後再送。`);
             _wcPrivateRender();
             return false;
         }
@@ -3566,7 +3566,7 @@ function worldChannelPrivateSendGift(uid) {
                         ? '・🤝 成為好友（交易 95 折＋解鎖每日回禮）！'
                         : ((beforeEmo < WC_EMOTION_TRADE_REQ && npc.privateEmotion >= WC_EMOTION_TRADE_REQ) ? '・🔓 已解鎖私訊交易！' : ''));
                 let statusHint = npc.privateEmotionOutcome === 'bond'
-                    ? '💖 滿載摯友關係穩固（已受⭐保護・下次送禮冷卻 24 小時）'
+                    ? '💖 滿載摯友關係穩固（已受⭐保護・下次送禮冷卻 10 分鐘）'
                     : `好感度 +${val.emotionGain}（目前 ${npc.privateEmotion}/${WC_EMOTION_MAX}）${mileNote}`;
                 _wcPrivatePush(npc, 'system', `🎁 已送出「${label}」・${statusHint}`);
             }
@@ -4069,8 +4069,8 @@ function _wcRenderGiftPanelHtml(npc) {
     let hint = npc.privateEmotionOutcome === 'chase'
         ? '<div class="wc-drawer-hint wc-drawer-warn">💀 對方追殺中：送出【貴重】或【珍稀】物品可立即賠罪解除追殺！（限英雄以下物品）</div>'
         : (giftCd > 0
-            ? `<div class="wc-drawer-hint wc-drawer-warn">⏳ 送禮冷卻中（單一 NPC 每 24 小時限送 1 次）：尚餘 <b>${_wcFormatCooldown(giftCd)}</b>。</div>`
-            : '<div class="wc-drawer-hint">🎁 選擇未上鎖【英雄以下】物品送出（每 24 小時 1 次）：+20 解鎖交易、+50 好友回禮、+80 密友保護、+100 滿載摯友！</div>');
+            ? `<div class="wc-drawer-hint wc-drawer-warn">⏳ 送禮冷卻中（單一 NPC 每 10 分鐘限送 1 次）：尚餘 <b>${_wcFormatCooldown(giftCd)}</b>。</div>`
+            : '<div class="wc-drawer-hint">🎁 選擇未上鎖【英雄以下】物品送出（每 10 分鐘 1 次）：+20 解鎖交易、+50 好友回禮、+80 密友保護、+100 滿載摯友！</div>');
     if (!items.length) {
         return `<div class="wc-private-drawer">${hint}<div class="wc-drawer-empty">背包沒有可送出的未上鎖（英雄以下）物品。</div></div>`;
     }
