@@ -1447,6 +1447,9 @@ d.mr += (baseMr + bonusMr);
 
 function calcStats() {   // 🔧 架構#4：對外介面不變（重算 + UI 刷新）
     recomputeStats();
+    if (!_recomputingAlly && typeof updateAllyBench === 'function') {
+        try { if (updateAllyBench()) recomputeStats(); } catch (e) {}
+    }
     applyElfBorder();
     updateUI();
     applyDollCursor();   // 🪆 魔法娃娃：依 eq.doll 更新滑鼠游標（裝/卸/載入都會經過 calcStats）

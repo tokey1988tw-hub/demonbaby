@@ -446,7 +446,130 @@ function allyActiveCap() {
 // 王族魅力只調整可帶傭兵數量，不再影響傭兵傷害、HP 或 MP。
 // 保留此相容函式供既有各傷害路徑呼叫；固定回傳 1 可一次停用所有舊魅力能力倍率。
 function royalAllyMult() { return 1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100); }   // 🎯 v4.59 魅力 101~500 超越紅利：傭兵傷害 +1%/10點（上限 +40%）
-function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && a._slot === String(slotN))); }
+function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && String(a._slot) === String(slotN))); }
+// 🛡️ 雙層超額防護（外部 API 審查版）：
+//   1) sanitizeAllies()：載入／匯入存檔時清理非法資料、僱到自己、重複槽位，並強制裁除超過職業硬上限（3 / 7）的尾部成員。
+//   2) updateAllyBench()：calcStats() 尾端依目前魅力上限標記 _benched（魅力暫時不足→待命不出手不吃經驗不給光環，恢復即自動歸隊）。
+function _normalizeAllySlot(raw) {
+    if (raw == null || raw === '') return null;
+    let s = String(raw).trim();
+    if (!/^\d+$/.test(s)) return null;
+    let n = parseInt(s, 10);
+    let maxSlots = (typeof MAX_SAVE_SLOTS !== 'undefined') ? MAX_SAVE_SLOTS : 12;
+    if (!Number.isFinite(n) || n < 1 || n > maxSlots) return null;
+    return String(n);
+}
+function activeAllies() {
+    if (!player || !Array.isArray(player.allies)) return [];
+    return player.allies.filter(a => a && !a._benched);
+}
+function sanitizeAllies() {
+    if (!player || !player.cls) return { changed: false, removed: 0 };
+    if (!Array.isArray(player.allies)) { player.allies = []; return { changed: false, removed: 0 }; }
+    let src = player.allies;
+    let hardCap = player.cls === 'royal' ? ROYAL_ALLY_ACTIVE_MAX : ALLY_ACTIVE_MAX;
+    let curSlotNorm = _normalizeAllySlot(typeof currentSlot !== 'undefined' ? currentSlot : null);
+    let seen = new Set(), keep = [], overflow = [];
+    for (let i = 0; i < src.length; i++) {
+        let a = src[i];
+        if (!a || typeof a !== 'object') continue;
+        let slot = _normalizeAllySlot(a._slot);
+        if (slot === null || (curSlotNorm !== null && slot === curSlotNorm) || seen.has(slot)) continue;
+        seen.add(slot);
+        a._slot = slot;
+        if (keep.length < hardCap) keep.push(a);
+        else overflow.push(a);
+    }
+    // 區分確定非法（移除不結算）、合法超額（建紀錄待單一提交點落地）、暫時讀檔失敗（保留尾部待命不丟經驗）
+    let retry = [], pendingRecs = [], settledAllies = [], settledNames = [];
+    let partyLabel = (player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?');
+    overflow.forEach(a => {
+        try {
+            let info = _mercReadVerifiedSaveDoc(a._slot);
+            if (!info.ok) {
+                if (info.empty) return;   // 來源存檔已不存在 → 確定非法，直接移除
+                retry.push(a);            // 讀檔／驗簽暫時失敗 → 保留尾部待命，不遺失經驗
+                return;
+            }
+            let sp = info.doc && info.doc.p;
+            if (!sp || !!sp.classicMode !== !!player.classicMode) return;
+            if (a.enSeed && sp.enSeed && a.enSeed !== sp.enSeed) return;
+            let rec = _buildMercSettlementRecord(a, partyLabel, 'dismiss');
+            if (rec) pendingRecs.push(rec);
+            settledAllies.push(a);
+            settledNames.push(a._allyName || a.name || ('存檔 ' + a._slot));
+        } catch (e) {
+            console.warn('ally overflow verify', e);
+            retry.push(a);
+        }
+    });
+    let finalList = keep.concat(retry);
+    let changed = (finalList.length !== src.length);
+    if (!changed) return { changed: false, removed: 0, overflowCount: overflow.length };
+
+    // Transactional Outbox 單一提交點：先寫主角存檔（含裁剪後 allies 與 pendingRecs 進 player.mercLedgerOutbox），成功後才 flush 帳本
+    let prevAllies = player.allies;
+    let prevOutbox = Array.isArray(player.mercLedgerOutbox) ? player.mercLedgerOutbox.slice() : [];
+    settledAllies.forEach(a => snapshotMercPrefs(a));
+    player.allies = finalList;
+    if (pendingRecs.length) {
+        if (!Array.isArray(player.mercLedgerOutbox)) player.mercLedgerOutbox = [];
+        let have = new Set(player.mercLedgerOutbox.map(r => r && r.uid));
+        pendingRecs.forEach(r => { if (!have.has(r.uid)) player.mercLedgerOutbox.push(r); });
+    }
+    let savedOk = true;
+    if (pendingRecs.length && typeof saveGame === 'function') {
+        try {
+            let ret = saveGame();
+            if (ret === false) savedOk = false;
+        } catch (e) {
+            console.warn('sanitizeAllies saveGame', e);
+            savedOk = false;
+        }
+    }
+    if (!savedOk) {
+        // 存檔失敗：把原本要結算的溢位成員保留在尾部待命（絕不 flush 帳本，防重載重複刷經驗或經驗蒸發）
+        player.allies = keep.concat(retry, settledAllies);
+        player.mercLedgerOutbox = prevOutbox;
+        return { changed: player.allies.length !== prevAllies.length, removed: prevAllies.length - player.allies.length, overflowCount: overflow.length, retryDeferred: true };
+    }
+    if (pendingRecs.length) {
+        try {
+            let haveMem = new Set(_mercLedgerOutbox.map(r => r && r.uid));
+            pendingRecs.forEach(r => { if (!haveMem.has(r.uid)) _mercLedgerOutbox.push(r); });
+            _mercLedgerFlush();
+        } catch (e) {}
+    }
+    try { syncMercenaryEmploymentRegistry(true); } catch (e) {}
+    if (typeof logSys === 'function') {
+        let extra = settledNames.length ? `（超額解散：${settledNames.map(_allyEscHtml).join('、')}，累積經驗已記入待領帳本）` : '';
+        logSys(`<span class="text-amber-300">🛡️ 載入時已清理異常或超過職業上限（${hardCap} 名）的傭兵資料${extra}。</span>`);
+    }
+    return { changed: true, removed: src.length - finalList.length, overflowCount: overflow.length };
+}
+function updateAllyBench() {
+    if (!player || !player.cls || !Array.isArray(player.allies) || !player.allies.length) return false;
+    if (!player.d || !Number.isFinite(player.d.cha)) return false;
+    let cap = allyActiveCap();
+    let changed = false, newlyBenched = [], newlyRestored = [];
+    player.allies.forEach((a, idx) => {
+        if (!a) return;
+        let shouldBench = idx >= cap;
+        let wasBench = !!a._benched;
+        a._benched = shouldBench;
+        if (shouldBench !== wasBench) {
+            changed = true;
+            let nm = a._allyName || a.name || ('存檔 ' + a._slot);
+            if (shouldBench) newlyBenched.push(nm);
+            else newlyRestored.push(nm);
+        }
+    });
+    if (changed && typeof logSys === 'function') {
+        if (newlyBenched.length) logSys(`<span class="text-amber-300">⏸ 目前魅力上限為 ${cap} 名，超出隊員（${newlyBenched.map(_allyEscHtml).join('、')}）已暫時轉為【待命中】（不出戰、不吃經驗；魅力恢復後自動歸隊）。</span>`);
+        if (newlyRestored.length) logSys(`<span class="text-emerald-300">▶ 魅力上限恢復，待命隊員（${newlyRestored.map(_allyEscHtml).join('、')}）已自動歸隊參戰！</span>`);
+    }
+    return changed;
+}
 // 🤝 v3.7.62 反向受僱索引：讓「被招募的來源角色」知道自己目前是別人的傭兵。
 // 完整角色存檔只在首次相容遷移或驗證僱主時讀取；平時 heartbeat 僅讀這個小型索引，避免多開時反覆解壓 8 份大存檔。
 const MERC_EMPLOYMENT_KEY_BASE = 'fb5_mercenary_employment_v1_';
@@ -742,15 +865,16 @@ function _migrateMercPoly(ally) {
 }
 // 傭兵可記憶的「喝水＋技能設定」欄位（跨解散/重新招募沿用；戰力快照仍每次重建，只有這些偏好還原）
 const MERC_PREF_FIELDS = ['_atkSkill', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
-// 解散/重新招募前呼叫：把該傭兵當前設定存入 player.mercPrefs（鍵＝enSeed·同一角色再次招募即還原）
-function snapshotMercPrefs(ally) {
+// 解散/重新招募前呼叫：把該傭兵當前設定存入 owner.mercPrefs（預設 player；鍵＝enSeed·同一角色再次招募即還原）
+function snapshotMercPrefs(ally, owner) {
     try {
-        if (!ally || !ally.enSeed) return;   // 無 enSeed（極舊快照）→ 無法可靠識別同一角色·不記憶
-        if (!player.mercPrefs || typeof player.mercPrefs !== 'object') player.mercPrefs = {};
+        let target = owner || player;
+        if (!target || !ally || !ally.enSeed) return;   // 無 enSeed（極舊快照）→ 無法可靠識別同一角色·不記憶
+        if (!target.mercPrefs || typeof target.mercPrefs !== 'object') target.mercPrefs = {};
         let pref = {};
         MERC_PREF_FIELDS.forEach(f => { if (ally[f] !== undefined && ally[f] !== null) pref[f] = ally[f]; });
         pref._autoBuff = (ally._autoBuff && typeof ally._autoBuff === 'object') ? JSON.parse(JSON.stringify(ally._autoBuff)) : {};   // 逐兵「自動維持」勾選
-        player.mercPrefs[ally.enSeed] = pref;
+        target.mercPrefs[ally.enSeed] = pref;
     } catch (e) {}
 }
 // buildAlly 尾呼叫：若有同一角色（enSeed）的記憶設定→套回（喝水門檻＋攻擊/治癒/轉換下拉＋各門檻＋自動維持勾選）
@@ -2352,7 +2476,7 @@ function _allyStrikeWithIllu(ally, mob, opts) {
 function allyReactCounter(mob, blocked) {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally || !ally.eq || !ally.eq.wpn) return;
+        if (!ally || ally._benched || ally._downed || !ally.eq || !ally.eq.wpn) return;
         if (ally.classicMode) return;   // 🎮 經典模式：傭兵停用反擊
         if (!mob || mob._dead || mob.curHp <= 0) return;   // 攻擊者已被前一位傭兵反殺則停止
         if (!(getWeaponTags(ally.eq.wpn.id).includes('單手劍') || (ally.buffs && ally.buffs.sk_counter_barrier > 0 && DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].w2h))) return;   // 🛡️ v2.6.22 反擊屏障：雙手武器亦可發動反擊（鏡像玩家 js/04:796）
@@ -2371,7 +2495,7 @@ function allyReactCounter(mob, blocked) {
 function allyReactIai(mob) {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally || !ally.eq || !ally.eq.wpn || (ally.eq.shield && !_isArmguard(ally.eq.shield))) return;
+        if (!ally || ally._benched || ally._downed || !ally.eq || !ally.eq.wpn || (ally.eq.shield && !_isArmguard(ally.eq.shield))) return;
         if (ally.classicMode) return;   // 🎮 經典模式：傭兵停用居合
         if (!mob || mob._dead || mob.curHp <= 0) return;
         if (!getWeaponTags(ally.eq.wpn.id).includes('武士刀')) return;
@@ -3421,7 +3545,7 @@ function allyAspdOverclock(ally, isOffhand) {
 function alliesTick() {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally) return;
+        if (!ally || ally._benched) return;
         let _needsLegacyRecompute = false;
         if (_migrateMercPoly(ally)) _needsLegacyRecompute = true;   // 舊存檔傭兵：一次性補回來源角色仍在生效的變身
         if (!ally._mercPermanentPotions) { ally._mercPermanentPotions = true; _needsLegacyRecompute = true; }   // 舊存檔既有傭兵補上常駐職業藥水效果
@@ -3884,26 +4008,41 @@ function mercLedgerPurgeSlot(slotN) {
         });
     } catch (e) {}
 }
+// 🤝 無副作用純函式：建立單筆待領結算紀錄（供 _settleAllyExp 與跨檔解散 dissolvePartyOfSlot 共用）
+function _buildMercSettlementRecord(ally, partyLabel, reason) {
+    if (!ally) return null;
+    let banked = Math.max(0, Math.floor(Number(ally._expGained) || 0));
+    let alignmentDelta = Math.trunc(Number(ally._alignmentDelta) || 0);
+    let questLoot = [];
+    if (ally._questLoot && typeof ally._questLoot === 'object') {
+        Object.keys(ally._questLoot).forEach(id => {
+            let cnt = Math.max(0, Math.floor(Number(ally._questLoot[id]) || 0));
+            if (id && cnt > 0) questLoot.push([id, cnt]);
+        });
+    }
+    if (banked <= 0 && !alignmentDelta && !questLoot.length) return null;
+    let rec = {
+        uid: 'MX' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e9).toString(36),
+        party: partyLabel || ((player && player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?')),
+        slot: String(ally._slot), cls: ally.cls, name: ally.name || '', enSeed: ally.enSeed || '',
+        exp: banked, alignmentDelta: alignmentDelta, ts: Date.now(), reason: reason || 'dismiss', claimed: false
+    };
+    if (questLoot.length) rec.questLoot = questLoot;
+    return rec;
+}
 // 🤝 結算＝建立一筆待領紀錄（解散 reason='dismiss'／隊長回村 reason='town'）。只歸零 _expGained 計數，不動來源存檔、不動戰力快照；
 //    回村結算後傭兵留在隊上繼續累積下一筆。回傳 logSys 訊息片段（無累積經驗→''）。
 function _settleAllyExp(ally, reason) {
     try {
-        if (!ally) return '';
-        let banked = Math.floor(ally._expGained || 0);
-        let alignmentDelta = Math.trunc(Number(ally._alignmentDelta) || 0);
-        if (banked <= 0 && !alignmentDelta) return '';
-        let rec = {
-            uid: 'MX' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e9).toString(36),                            // 唯一編號
-            party: (player && player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?'),   // 來源隊伍（隊長名@存檔位）
-            slot: String(ally._slot), cls: ally.cls, name: ally.name || '', enSeed: ally.enSeed || '',                     // 傭兵存檔身分（領取時比對；enSeed＝唯一角色識別·防同存檔位重新創角誤領）
-            exp: banked, alignmentDelta: alignmentDelta, ts: Date.now(), reason: reason || 'dismiss', claimed: false
-        };
+        let rec = _buildMercSettlementRecord(ally, null, reason);
+        if (!rec) return '';
         ally._expGained = 0;
         ally._alignmentDelta = 0;
+        if (ally._questLoot) delete ally._questLoot;
         _mercLedgerOutbox.push(rec); _mercSyncPlayerOutbox(); _mercLedgerFlush();   // 🛡️ 審計#8：先鏡像進 player 再 flush（flush 失敗時 saveGame 會把待寫紀錄帶進存檔）
         let parts = [];
-        if (banked > 0) parts.push(`${banked.toLocaleString()} 經驗`);
-        if (alignmentDelta) parts.push(`性向 ${alignmentDelta > 0 ? '+' : ''}${alignmentDelta.toLocaleString()}`);
+        if (rec.exp > 0) parts.push(`${rec.exp.toLocaleString()} 經驗`);
+        if (rec.alignmentDelta) parts.push(`性向 ${rec.alignmentDelta > 0 ? '+' : ''}${rec.alignmentDelta.toLocaleString()}`);
         return `<span class="text-emerald-300">${ally._allyName} 累積的 ${parts.join('、')}已記入待領帳本（該角色下次載入或回村時領取）。</span>`;
     } catch (e) { return ''; }
 }
@@ -4005,6 +4144,139 @@ function _setAllyGuildNotice(type, text) {
     window._allyGuildNotice = text ? { type: type || 'err', text: String(text), at: Date.now() } : null;
 }
 
+// 🛡️ 鏈式僱傭與雙向死鎖防護：唯讀驗證存檔、安全跨檔解散子隊伍（Transactional Outbox 單一提交點）
+let _mercDissolveBusy = false;
+function _mercReadVerifiedSaveDoc(slotN) {
+    try {
+        let key = 'lineage_idle_save_' + String(slotN);
+        let raw = _lzGet(key);
+        if (!raw) return { ok: false, empty: true, key: key, raw: null, doc: null };
+        let stored = _saveUnwrap(raw);
+        if (!stored || !stored.payload || (stored.signed && !stored.ok)) return { ok: false, empty: false, key: key, raw: raw, doc: null };
+        let doc = JSON.parse(stored.payload);
+        if (!doc || !doc.p || !doc.p.cls) return { ok: false, empty: false, key: key, raw: raw, doc: null };
+        return { ok: true, empty: false, key: key, raw: raw, doc: doc };
+    } catch (e) {
+        return { ok: false, empty: false, key: 'lineage_idle_save_' + String(slotN), raw: null, doc: null };
+    }
+}
+function _mercSlotLedAllies(slotN) {
+    let info = _mercReadVerifiedSaveDoc(slotN);
+    if (!info.ok) return { ok: false, empty: !!info.empty, allies: [], leaderName: '' };
+    let list = Array.isArray(info.doc.p.allies) ? info.doc.p.allies.filter(Boolean) : [];
+    return { ok: true, empty: false, allies: list, leaderName: info.doc.p.name || ('存檔 ' + slotN) };
+}
+// 安全跨檔解散 slotB 的隊伍（招募前與解除既有關聯共用）。
+// 唯一提交點＝寫回 slotB 存檔（清空 allies＋寫入 slotB 的 mercLedgerOutbox＋寫入 slotB 的 mercPrefs）並讀回比對一致。
+function dissolvePartyOfSlot(slotB, opts) {
+    slotB = String(slotB);
+    opts = opts || {};
+    if (_mercDissolveBusy) return { ok: false, reason: 'busy', msg: '正在處理隊伍解除中，請稍候。' };
+    if (typeof currentSlot !== 'undefined' && String(currentSlot) === slotB) {
+        return { ok: false, reason: 'self', msg: '無法以此方式解除當前角色自己的隊伍。' };
+    }
+    if (_allySourceOpenElsewhere(slotB)) {
+        return { ok: false, reason: 'open_elsewhere', msg: `存檔 ${slotB} 正在另一個遊戲分頁中，為避免存檔互相覆蓋，請先關閉該分頁再試。` };
+    }
+    let first = _mercReadVerifiedSaveDoc(slotB);
+    if (!first.ok) {
+        return { ok: false, reason: 'corrupt', msg: `存檔 ${slotB} 讀取或簽章驗證失敗，已中止操作以保護存檔。` };
+    }
+    let team = Array.isArray(first.doc.p.allies) ? first.doc.p.allies.filter(Boolean) : [];
+    if (!team.length) {
+        // 若存檔已無隊員，順手清理可能殘留的衍生快取，防舊索引卡死
+        try { _mercEmployerBucketWrite(!!first.doc.p.classicMode, slotB, first.doc.p); } catch (e) {}
+        try { _mercEmployerCache.at = 0; _mercRoleLockMemo.at = 0; } catch (e) {}
+        return { ok: true, dissolved: 0, releasedSlots: [] };
+    }
+
+    let leaderName = first.doc.p.name || ('存檔 ' + slotB);
+    let memberNames = team.map(c => c._allyName || c.name || ('存檔 ' + c._slot));
+    let includesMe = (typeof currentSlot !== 'undefined') && team.some(c => String(c._slot) === String(currentSlot));
+    if (opts.skipConfirm !== true) {
+        let confirmText = opts.confirmText || (includesMe
+            ? `「${leaderName}」目前正僱用著包含你在內的 ${team.length} 名傭兵（${memberNames.join('、')}）。\n\n確定要解散「${leaderName}」的隊伍，讓所有隊員恢復自由嗎？\n（累積經驗將安全記入待領帳本，不會遺失）`
+            : (opts.mode === 'release'
+                ? `「${leaderName}」目前名下仍僱著 ${team.length} 名角色（${memberNames.join('、')}）。\n\n確定要解散該子隊伍並釋放這些角色嗎？\n（累積經驗將安全記入待領帳本，不會遺失）`
+                : `「${leaderName}」目前正率領 ${team.length} 名傭兵（${memberNames.join('、')}）。\n\n招募「${leaderName}」將會自動解散該隊伍，其隊員的累積經驗會安全記入待領帳本並恢復自由身。\n確定要繼續嗎？`));
+        if (typeof confirm === 'function' && !confirm(confirmText)) {
+            return { ok: false, reason: 'cancelled', msg: '' };
+        }
+    }
+
+    _mercDissolveBusy = true;
+    try {
+        // confirm 後重新驗證：防停留期間他分頁開啟或修改 slotB
+        if (_allySourceOpenElsewhere(slotB)) {
+            return { ok: false, reason: 'open_elsewhere', msg: `確認期間偵測到存檔 ${slotB} 在其他分頁開啟，已中止操作。` };
+        }
+        if (_lzGet(first.key) !== first.raw) {
+            return { ok: false, reason: 'stale', msg: `確認期間存檔 ${slotB} 資料已變動，請重新操作。` };
+        }
+        let doc = first.doc, srcP = doc.p;
+        let classicMode = !!srcP.classicMode;
+        let partyLabel = leaderName + '@' + slotB;
+        let recs = [];
+        let releasedSlots = [];
+        team.forEach(c => {
+            snapshotMercPrefs(c, srcP);
+            let rec = _buildMercSettlementRecord(c, partyLabel, 'dismiss');
+            if (rec) recs.push(rec);
+            if (c._slot != null) releasedSlots.push(String(c._slot));
+        });
+        // Transactional Outbox：清空 allies 與寫入 slotB 自己的 mercLedgerOutbox 包在同一次寫入
+        if (recs.length) {
+            if (!Array.isArray(srcP.mercLedgerOutbox)) srcP.mercLedgerOutbox = [];
+            let existingUids = new Set(srcP.mercLedgerOutbox.map(r => r && r.uid));
+            recs.forEach(r => { if (!existingUids.has(r.uid)) srcP.mercLedgerOutbox.push(r); });
+        }
+        srcP.allies = [];
+        let out = _saveWrap(JSON.stringify(doc));
+        let wrote = false;
+        try { wrote = !!_lzSet(first.key, out); } catch (e) { wrote = false; }
+        if (!wrote || _lzGet(first.key) !== out) {
+            return { ok: false, reason: 'write_failed', msg: `寫入存檔 ${slotB} 失敗（可能儲存空間不足），已中止操作，原資料未變動。` };
+        }
+        // 提交點已成功：衍生動作（帳本 flush、bucket 快取、舊索引清理）失敗不回滾，可自癒
+        try {
+            if (recs.length) {
+                let haveMem = new Set(_mercLedgerOutbox.map(r => r && r.uid));
+                recs.forEach(r => { if (!haveMem.has(r.uid)) _mercLedgerOutbox.push(r); });
+                _mercLedgerFlush();
+            }
+        } catch (e) {}
+        try { _mercEmployerBucketWrite(classicMode, slotB, srcP); } catch (e) {}
+        try {
+            let rows = _mercEmploymentRead(classicMode).filter(r => !(String(r.employerSlot) === slotB));
+            _mercEmploymentWrite(classicMode, rows);
+        } catch (e) {}
+        try { _mercEmployerCache.at = 0; _mercRoleLockMemo.at = 0; } catch (e) {}
+        if (includesMe) {
+            try { mercExpClaimPending(); } catch (e) {}
+        }
+        return { ok: true, dissolved: team.length, leaderName: leaderName, memberNames: memberNames, releasedSlots: releasedSlots, recs: recs };
+    } finally {
+        _mercDissolveBusy = false;
+    }
+}
+function resolveChainedMercenaryParty(slotB) {
+    let res = dissolvePartyOfSlot(slotB, { mode: 'release' });
+    if (!res.ok) {
+        if (res.msg) {
+            _setAllyGuildNotice('err', res.msg);
+            if (typeof logSys === 'function') logSys(`<span class="text-red-400">${_allyEscHtml(res.msg)}</span>`);
+        }
+    } else if (res.dissolved > 0) {
+        let okMsg = `已解除「${res.leaderName}」名下的 ${res.dissolved} 名傭兵（${res.memberNames.join('、')}），累積經驗已安全記入待領帳本。`;
+        _setAllyGuildNotice('ok', okMsg);
+        if (typeof logSys === 'function') logSys(`<span class="text-emerald-300 font-bold">🔓 ${_allyEscHtml(okMsg)}</span>`);
+        try { syncMercenaryEmploymentRegistry(true); } catch (e) {}
+        try { updateUI(); } catch (e) {}
+    }
+    let _c = document.getElementById('interaction-content'); if (_c) renderAllyNPC(_c);
+    return res.ok;
+}
+
 function toggleAlly(slotN) {
     slotN = String(slotN);
     if (!player.allies) player.allies = [];
@@ -4016,6 +4288,15 @@ function toggleAlly(slotN) {
         player.allies = player.allies.filter(a => a && a._slot !== slotN);
         logSys(`協力傭兵（存檔 ${slotN}）已解散。${_expMsg}`);
     } else {
+        // 🛡️ 受僱中防線：自己目前正擔任別人的傭兵時禁止再招募他人（杜絕鏈式僱傭與 A↔B 死鎖）
+        let _myEmployer = currentRoleMercenaryEmployer();
+        if (_myEmployer) {
+            let _msg = `你目前擔任「${_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot)}」的傭兵，無法再招募其他隊員；請先由僱主解散，或使用上方「解除對方僱用」按鈕。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
+            let _c1 = document.getElementById('interaction-content'); if (_c1) renderAllyNPC(_c1);
+            return;
+        }
         let _allyCap = allyActiveCap();
         if ((player.allies.length || 0) >= _allyCap) {   // 非王族固定 3；王族為 3＋floor(魅力/15)，封頂 7。
             let _msg = `協力傭兵最多同時上場 ${_allyCap} 名，請先解除一名再招募。`;
@@ -4048,6 +4329,29 @@ function toggleAlly(slotN) {
             logSys(`<span class="text-red-400">${_msg}</span>`);
         }
         else {   // 💰 v3.7.87 用戶指定取消雇用費用：allyCost／金幣檢查／扣款全數移除（招募一律免費）
+            // 🛡️ 鏈式僱傭防線：所有前置檢查皆通過後，才檢查候選角色是否正率領子隊伍
+            let _led = _mercSlotLedAllies(slotN);
+            if (!_led.ok) {
+                let _msg = `存檔 ${slotN} 無法通過安全驗證，為保護存檔已中止招募。`;
+                _setAllyGuildNotice('err', _msg);
+                logSys(`<span class="text-red-400">${_msg}</span>`);
+                let _c3 = document.getElementById('interaction-content'); if (_c3) renderAllyNPC(_c3);
+                return;
+            }
+            if (_led.allies.length > 0) {
+                let _dres = dissolvePartyOfSlot(slotN);
+                if (!_dres.ok) {
+                    if (_dres.msg) {
+                        _setAllyGuildNotice('err', _dres.msg);
+                        logSys(`<span class="text-red-400">${_dres.msg}</span>`);
+                    }
+                    let _c4 = document.getElementById('interaction-content'); if (_c4) renderAllyNPC(_c4);
+                    return;
+                }
+                if (_dres.dissolved > 0) {
+                    logSys(`<span class="text-amber-200">🔓 已自動解散「${_dres.leaderName}」原有的 ${_dres.dissolved} 名隊員（${_dres.memberNames.join('、')}），經驗已記入待領帳本。</span>`);
+                }
+            }
             let a = buildAlly(slotN);
             if (!a) {
                 let _msg = `存檔 ${slotN} 沒有可用的角色。`;
@@ -4235,11 +4539,14 @@ function _allyCanEquipLeaderItem(source, item) {
 }
 function openAllyEquipmentManager(slotN) {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyEquipmentManager(div, slotN);
+    if (div) {
+        _allyGuildSaveScroll(div, slotN);
+        renderAllyEquipmentManager(div, slotN);
+    }
 }
 function closeAllyEquipmentManager() {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyNPC(div);
+    if (div) renderAllyNPC(div, { restoreScroll: true });
 }
 function allyEquipItem(slotN, encodedUid) {
     let itemUid = decodeURIComponent(String(encodedUid || ''));
@@ -4345,11 +4652,14 @@ function _saveManagedAllyQuest(slotN, mutate) {
 }
 function openAllyQuestManager(slotN) {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyQuestManager(div, slotN);
+    if (div) {
+        _allyGuildSaveScroll(div, slotN);
+        renderAllyQuestManager(div, slotN);
+    }
 }
 function closeAllyQuestManager() {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyNPC(div);
+    if (div) renderAllyNPC(div, { restoreScroll: true });
 }
 function allyAcceptTrialQuest(slotN, key) {
     let cfg = typeof TRIAL_Q === 'undefined' ? null : TRIAL_Q[key];
@@ -4476,64 +4786,435 @@ function renderAllyQuestManager(div, slotN) {
     }
     div.innerHTML = `<div class="flex flex-col gap-3 p-1"><div class="flex items-center justify-between gap-2"><div><div class="text-amber-300 font-bold">${ctx.ally._allyName || source.name || ('存檔 ' + ctx.slotN)} 的專屬任務</div><div class="text-xs text-slate-400">達到等級即可由隊長接取；試煉道具與完成獎勵都會放進隊長背包。</div></div><button onclick="closeAllyQuestManager()" class="btn py-1 px-3 text-xs bg-slate-700 border-slate-500 text-slate-100">返回</button></div><div class="flex flex-col gap-2">${rows}${fifty}</div></div>`;
 }
-function renderAllyNPC(div) {
+// ===== 🏛️ 傭兵公會重製 UI 狀態、試煉角標（唯讀）、編隊記憶 1/2/3 =====
+const _allyGuildUiState = {
+    rulesOpen: false,
+    presetsOpen: false,
+    blockedOpen: false,
+    emptyOpen: false,
+    scrollTop: 0,
+    focusSlot: ''
+};
+const _ALLY_CLS_ACCENT = {
+    royal: '#fbbf24', knight: '#38bdf8', elf: '#34d399', mage: '#a78bfa',
+    dark: '#f472b6', dragon: '#fb923c', illusion: '#22d3ee', warrior: '#f87171', fencer: '#f59e0b'
+};
+function _allyEscHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function _allyGuildSaveScroll(div, slotN) {
+    try {
+        let sc = div && (div.closest ? div.closest('#interaction-modal .overflow-y-auto, [style*="overflow-y"]') : null) || div;
+        _allyGuildUiState.scrollTop = sc ? (sc.scrollTop || 0) : 0;
+        _allyGuildUiState.focusSlot = slotN != null ? String(slotN) : '';
+    } catch (e) {}
+}
+function _allyGuildToggle(field) {
+    if (field in _allyGuildUiState) _allyGuildUiState[field] = !_allyGuildUiState[field];
+    let div = document.getElementById('interaction-content');
+    if (div) renderAllyNPC(div);
+}
+// 唯讀試煉任務角標：絕不修改任何存檔或觸發接取/交付（可傳入單次渲染共用的 verifiedInfo 避免重複解壓）
+function _allyTrialBadgeReadOnly(ally, slotN, verifiedInfo) {
+    try {
+        if (!ally) return null;
+        let info = verifiedInfo || _mercReadVerifiedSaveDoc(slotN);
+        if (!info.ok || !info.doc || !info.doc.p) return null;
+        let source = info.doc.p;
+        if (ally.enSeed && source.enSeed && ally.enSeed !== source.enSeed) return null;
+        let hasTurnIn = false, hasAccept = false;
+        if (typeof TRIAL_Q !== 'undefined' && typeof trialQStateFor === 'function') {
+            Object.keys(TRIAL_Q).forEach(key => {
+                let cfg = TRIAL_Q[key];
+                if (!cfg || cfg.cls !== source.cls) return;
+                let st = trialQStateFor(source, key);
+                if (st === 1 && typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, cfg.reqs)) hasTurnIn = true;
+                else if (st === 0 && (source.lv || 1) >= cfg.lv) hasAccept = true;
+            });
+        }
+        if (typeof TRIAL_50_CFG !== 'undefined' && TRIAL_50_CFG[source.cls]) {
+            let cfg50 = TRIAL_50_CFG[source.cls];
+            let st50 = Math.floor(Number(source.trialStage) || 0);
+            if (st50 === 0 && (source.lv || 1) >= 50) hasAccept = true;
+            else if (st50 >= 1 && st50 <= cfg50.stages.length) {
+                let stage = cfg50.stages[st50 - 1];
+                if (typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, [[stage.id, stage.cnt]])) hasTurnIn = true;
+            } else if (st50 === cfg50.stages.length + 1) {
+                let need = Math.max(1, Math.floor(Number(cfg50.exMatCnt) || 1));
+                if (typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, [[cfg50.exMat, need]])) hasTurnIn = true;
+            }
+        }
+        if (hasTurnIn) return { kind: 'turnin', label: '可交' };
+        if (hasAccept) return { kind: 'accept', label: '可接' };
+        return null;
+    } catch (e) { return null; }
+}
+// 編隊記憶（1/2/3）：存在獨立 localStorage 鍵，不寫入角色存檔或帳本
+let _mercPresetBusy = false;
+function _mercPresetsKey() {
+    let slot = (typeof currentSlot !== 'undefined' && currentSlot != null) ? String(currentSlot) : '0';
+    let id = (player && player.cls) ? _mercRoleIdentity(player) : 'none';
+    return 'fb5_merc_presets_v1_' + slot + '_' + id;
+}
+function _mercPresetsRead() {
+    try {
+        let raw = _lsGet(_mercPresetsKey());
+        let obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+}
+function _mercPresetsWrite(obj) {
+    try { return _lsSet(_mercPresetsKey(), JSON.stringify(obj || {})); } catch (e) { return false; }
+}
+function saveMercPreset(idx) {
+    idx = String(idx);
+    let allies = (player && Array.isArray(player.allies)) ? player.allies.filter(Boolean) : [];
+    if (!allies.length) {
+        _setAllyGuildNotice('err', '目前沒有出戰中的傭兵，無法儲存為編隊記憶。');
+        let c0 = document.getElementById('interaction-content'); if (c0) renderAllyNPC(c0);
+        return false;
+    }
+    let map = _mercPresetsRead();
+    map[idx] = {
+        savedAt: Date.now(),
+        members: allies.map(a => ({ slot: String(a._slot), name: a._allyName || a.name || ('存檔 ' + a._slot), cls: a.cls || '', enSeed: a.enSeed || '' }))
+    };
+    let savedOk = _mercPresetsWrite(map);
+    if (savedOk) _setAllyGuildNotice('ok', `已將目前 ${allies.length} 名隊員儲存至「編隊 ${idx}」。`);
+    else _setAllyGuildNotice('err', '儲存編隊記憶失敗（可能瀏覽器儲存空間不足）。');
+    let c = document.getElementById('interaction-content'); if (c) renderAllyNPC(c);
+    return savedOk;
+}
+function clearMercPreset(idx) {
+    idx = String(idx);
+    let map = _mercPresetsRead();
+    if (!map[idx]) return;
+    if (!confirm(`確定要清除「編隊 ${idx}」的記憶嗎？`)) return;
+    delete map[idx];
+    _mercPresetsWrite(map);
+    let c = document.getElementById('interaction-content'); if (c) renderAllyNPC(c);
+}
+function applyMercPreset(idx) {
+    idx = String(idx);
+    if (_mercPresetBusy) return false;
+    let map = _mercPresetsRead();
+    let preset = map[idx];
+    if (!preset || !Array.isArray(preset.members) || !preset.members.length) {
+        _setAllyGuildNotice('err', `編隊 ${idx} 尚未儲存任何隊員。`);
+        let c0 = document.getElementById('interaction-content'); if (c0) renderAllyNPC(c0);
+        return false;
+    }
+    if (currentRoleMercenaryEmployer()) {
+        _setAllyGuildNotice('err', '你目前正擔任別人的傭兵，無法套用編隊。');
+        let c1 = document.getElementById('interaction-content'); if (c1) renderAllyNPC(c1);
+        return false;
+    }
+    let hiredMap = mercEmploymentMap();
+    let cap = allyActiveCap();
+    let curAllies = (player.allies || []).filter(Boolean);
+    let curSlots = new Set(curAllies.map(a => String(a._slot)));
+    let validTargets = [], skipped = [];
+    preset.members.forEach(m => {
+        let s = String(m.slot);
+        if (s === String(currentSlot)) { skipped.push(`${m.name}（為目前角色）`); return; }
+        let sum = slotSummary(s);
+        if (!sum) { skipped.push(`${m.name}（存檔已空）`); return; }
+        if (m.enSeed && sum.enSeed && m.enSeed !== sum.enSeed) { skipped.push(`${m.name}（該存檔已更換角色）`); return; }
+        if (!!sum.classic !== !!player.classicMode) { skipped.push(`${sum.name}（不同模式）`); return; }
+        if (!curSlots.has(s) && hiredMap[s]) { skipped.push(`${sum.name}（已受僱於 ${hiredMap[s].employerName}）`); return; }
+        if (typeof antharasHelperSlots === 'function' && antharasHelperSlots().includes(s)) { skipped.push(`${sum.name}（安塔瑞斯助戰中）`); return; }
+        if (validTargets.length >= cap) { skipped.push(`${sum.name}（超過目前名額 ${cap}）`); return; }
+        validTargets.push({ slot: s, name: sum.name || m.name });
+    });
+    if (!validTargets.length) {
+        _setAllyGuildNotice('err', `編隊 ${idx} 中沒有任何可召喚的成員（${skipped.join('、') || '無有效成員'}），已中止套用，目前隊伍未變動。`);
+        let c1b = document.getElementById('interaction-content'); if (c1b) renderAllyNPC(c1b);
+        return false;
+    }
+    let targetSet = new Set(validTargets.map(x => x.slot));
+    let toDismiss = curAllies.filter(a => !targetSet.has(String(a._slot)));
+    let toSummon = validTargets.filter(x => !curSlots.has(x.slot));
+    if (!toDismiss.length && !toSummon.length) {
+        _setAllyGuildNotice('ok', skipped.length ? `目前隊伍已與「編隊 ${idx}」可用成員一致（略過：${skipped.join('、')}）。` : `目前隊伍已與「編隊 ${idx}」一致。`);
+        let c2 = document.getElementById('interaction-content'); if (c2) renderAllyNPC(c2);
+        return true;
+    }
+    // 預先檢查待召喚成員是否有子隊伍，全部納入同一份確認清單（絕不先解散舊隊伍才發現要取消）
+    let subDissolves = [];
+    for (let i = 0; i < toSummon.length; i++) {
+        let x = toSummon[i];
+        let led = _mercSlotLedAllies(x.slot);
+        if (!led.ok) {
+            _setAllyGuildNotice('err', `存檔 ${x.slot}（${x.name}）無法通過安全驗證，已中止套用編隊。`);
+            let c2b = document.getElementById('interaction-content'); if (c2b) renderAllyNPC(c2b);
+            return false;
+        }
+        if (led.allies.length > 0) {
+            subDissolves.push({ slot: x.slot, name: x.name, members: led.allies.map(a => a._allyName || a.name || ('存檔' + a._slot)) });
+        }
+    }
+    let lines = [`確定要套用「編隊 ${idx}」嗎？`];
+    if (toDismiss.length) lines.push(`• 將解散：${toDismiss.map(a => a._allyName || a.name).join('、')}`);
+    if (toSummon.length) lines.push(`• 將召喚：${toSummon.map(x => x.name).join('、')}`);
+    if (subDissolves.length) lines.push(`• 將先自動解散子隊伍：${subDissolves.map(s => `${s.name}（${s.members.join('、')}）`).join('；')}`);
+    if (skipped.length) lines.push(`• 將略過：${skipped.join('、')}`);
+    if (!confirm(lines.join('\n'))) return false;
+
+    _mercPresetBusy = true;
+    let failedSummon = [];
+    try {
+        // 先處理需要解散的子隊伍；若有任一失敗立即中止，不解散原本隊員
+        for (let i = 0; i < subDissolves.length; i++) {
+            let sd = subDissolves[i];
+            let dres = dissolvePartyOfSlot(sd.slot, { skipConfirm: true });
+            if (!dres.ok) {
+                _setAllyGuildNotice('err', dres.msg || `無法解除「${sd.name}」的子隊伍，已中止套用編隊。`);
+                let cErr = document.getElementById('interaction-content'); if (cErr) renderAllyNPC(cErr);
+                return false;
+            }
+        }
+        toDismiss.forEach(a => { toggleAlly(a._slot); });
+        toSummon.forEach(x => {
+            toggleAlly(x.slot);
+            if (!isAllyActive(x.slot)) failedSummon.push(x.name);
+        });
+    } finally {
+        _mercPresetBusy = false;
+    }
+    if (failedSummon.length) {
+        _setAllyGuildNotice('err', `已套用「編隊 ${idx}」，但以下成員召喚失敗：${failedSummon.join('、')}。`);
+    } else {
+        _setAllyGuildNotice('ok', `已成功套用「編隊 ${idx}」${skipped.length ? `（略過：${skipped.join('、')}）` : ''}。`);
+    }
+    let c3 = document.getElementById('interaction-content'); if (c3) renderAllyNPC(c3);
+    return !failedSummon.length;
+}
+
+function renderAllyNPC(div, opts) {
+    opts = opts || {};
     const _activeCap = allyActiveCap();
     const _royalCha = Math.max(0, Math.floor((player.d && player.d.cha) || 0));
+    const _alliesNow = (player.allies || []).filter(Boolean);
+    const _activeCnt = _alliesNow.length;
+    const _isFull = _activeCnt >= _activeCap;
+    const _myEmployer = currentRoleMercenaryEmployer();
+    const _hiredMap = mercEmploymentMap();   // 🧑‍🤝‍🧑 v3.7.93 一次掃完全部存檔位
+
     const _capHint = player.cls === 'royal'
         ? `<br><span class="text-amber-300">王族魅力不影響傭兵能力；每滿 15 點魅力可多帶 1 名。目前魅力 ${_royalCha}，可同時帶 ${_activeCap}/7 名。</span>`
         : `<br><span class="text-slate-400">目前可同時帶 ${_activeCap} 名傭兵。</span>`;
-    const _hiredMap = mercEmploymentMap();   // 🧑‍🤝‍🧑 v3.7.93 一次掃完全部存檔位；逐列各查一次會變成 7×7 次解壓
-    let rows = allySlotList().map(n => {
+    const _nextCha = (player.cls === 'royal' && _activeCap < ROYAL_ALLY_ACTIVE_MAX) ? ((_activeCap - ALLY_ACTIVE_MAX + 1) * 15) : 0;
+    const _statusRight = player.cls === 'royal'
+        ? (_nextCha ? `魅力 ${_royalCha}（下1名需 ${_nextCha}）` : `魅力 ${_royalCha}（已滿編 7 名）`)
+        : `上限 ${_activeCap} 名`;
+
+    let activeCards = [], recruitCards = [], blockedCards = [], emptySlots = [];
+    let chainedWarnings = [];
+    const _docCache = Object.create(null);   // 單次渲染區域快取：避免同一存檔重複解壓與驗簽
+
+    allySlotList().forEach(n => {
         let sum = slotSummary(n);
         let active = isAllyActive(n);
-        if (!sum) return `<div class="w-full text-left py-2 px-3 text-sm bg-slate-900/60 border border-slate-700 rounded opacity-60">存檔 ${n}：<span class="text-slate-500">（空）</span></div>`;
-        let _classic = !!sum.classic;                                  // 🎮 經典模式存檔
-        let _modeMatch = (_classic === !!player.classicMode);          // 🎮 只能招募與自己同模式（一般/經典）的存檔（🏛️v3.0.83 傳統已取消）
-        let _tag = _classic ? '<span style="color:#fbbf24;font-weight:bold;">⚔經典</span> ' : '';
-        let _nameStyle = _classic ? 'style="color:#fbbf24;"' : 'class="text-amber-300"';
-        let _hired = active ? null : (_hiredMap[n] || null);   // 🧑‍🤝‍🧑 v3.7.93 已受僱於別的角色→本列不給招募
-        // 🔄 v3.7.87 用戶指定移除「重新招募」按鈕（改為進安全區自動刷新）；召喚不再顯示費用（已取消收費）
-        let _btn = active
-            ? `<div class="flex flex-wrap justify-end gap-1.5 shrink-0">
-                    <button onclick="openAllyEquipmentManager('${n}')" class="btn py-1 px-3 text-sm font-bold bg-sky-950 border-sky-700 text-sky-100" title="在安全區使用隊長背包管理此隊員的裝備">裝備</button>
-                    <button onclick="openAllyQuestManager('${n}')" class="btn py-1 px-3 text-sm font-bold bg-amber-950 border-amber-700 text-amber-100" title="在安全區替符合等級的隊員接取專屬試煉">任務</button>
-                    <button onclick="dismissAlly('${n}')" class="btn py-1 px-3 text-sm font-bold bg-red-950 border-red-700 text-red-200" title="只解散這名協力傭兵（累積經驗會記入待領帳本）">解散</button>
-               </div>`
-            : (!_modeMatch
-                ? `<span class="text-xs text-slate-500 px-2 text-right">非同模式存檔<br>不可招募</span>`
-                : _hired
-                    ? `<span class="text-xs px-2 text-right" style="color:#fbbf24;" title="同一個角色同時只能受僱於一位僱主；請先由現任僱主解散。">已受僱於 ${_hired.employerName}<br>不可重複招募</span>`
-                    : `<button onclick="toggleAlly('${n}')" class="btn py-1 px-4 text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200">召喚</button>`);
-        // 🔋 出戰中傭兵剩餘資源：騎士/戰士(純物理)不顯示；龍騎士以 HP 為資源(技能吃HP)；其餘職業顯示 MP
-        let _res = '';
+        if (!sum && !active) { emptySlots.push(n); return; }
+        let _la = active ? _alliesNow.find(a => a && String(a._slot) === String(n)) : null;
+        if (!sum && active && _la) {
+            sum = { cls: _la.cls || '未知', rawCls: _la.cls || '', lv: _la.lv || 1, name: _la._allyName || _la.name || ('存檔 ' + n), classic: !!player.classicMode, _missingSource: true };
+        }
+        let _classic = !!sum.classic;
+        let _modeMatch = (_classic === !!player.classicMode);
+        let _tag = _classic ? '<span style="color:#fbbf24;font-weight:700;font-size:11px;margin-right:4px;">⚔經典</span>' : '';
+        let _accent = _ALLY_CLS_ACCENT[sum.rawCls] || '#64748b';
+        let _vInfo = _docCache[n] || (_docCache[n] = _mercReadVerifiedSaveDoc(n));
+        let _ledList = (_vInfo.ok && Array.isArray(_vInfo.doc.p.allies)) ? _vInfo.doc.p.allies.filter(Boolean) : [];
+        let _ledCount = _ledList.length;
+        let _ledNames = _ledCount ? _ledList.map(x => _allyEscHtml(x._allyName || x.name || ('存檔' + x._slot))).join('、') : '';
+        let _isFocused = (_allyGuildUiState.focusSlot && String(_allyGuildUiState.focusSlot) === String(n));
+        let _cardStyle = `background:rgba(30,41,59,0.72);border:1px solid ${_isFocused ? '#fbbf24' : (_classic ? 'rgba(217,119,6,0.7)' : '#475569')};border-left:4px solid ${_accent};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;${_isFocused ? 'box-shadow:0 0 0 1px rgba(251,191,36,0.5);' : ''}`;
+
         if (active) {
-            let _la = (player.allies || []).find(a => a && String(a._slot) === String(n));
+            let _statParts = [];
+            if (sum._missingSource) _statParts.push('<span style="color:#fca5a5;">⚠️ 來源存檔已不存在，建議解散此隊員</span>');
             if (_la) {
-                if (_la.cls === 'dragon') _res = `　<span class="text-rose-300 font-bold">HP ${Math.max(0, Math.floor(_la.curHp||0))}/${Math.floor(_la.mhp||0)}</span>`;
-                else if (_la.cls !== 'knight' && _la.cls !== 'warrior') _res = `　<span class="text-sky-300 font-bold">MP ${Math.max(0, Math.floor(_la.mp||0))}/${Math.floor(_la.mmp||0)}</span>`;
-                let _questBucket = _allyQuestLootBucket(_la), _quest = Object.keys(_questBucket).filter(id => (_questBucket[id] || 0) > 0).map(id => `${(DB.items[id] || {}).n || id}×${_questBucket[id]}`);
-                if (_quest.length) _res += `<br><span class="text-emerald-300 text-xs">任務進度：${_quest.join('、')}</span>`;
+                let hpTxt = `HP ${Math.max(0, Math.floor(_la.curHp || 0))}/${Math.floor(_la.mhp || 0)}`;
+                _statParts.push(`<span style="color:${_la.cls === 'dragon' ? '#fda4af;font-weight:700' : '#fca5a5'};">${hpTxt}</span>`);
+                if (_la.cls !== 'knight' && _la.cls !== 'warrior' && _la.cls !== 'dragon') {
+                    _statParts.push(`<span style="color:#7dd3fc;">MP ${Math.max(0, Math.floor(_la.mp || 0))}/${Math.floor(_la.mmp || 0)}</span>`);
+                }
+                let wpnId = _la.eq && _la.eq.wpn && _la.eq.wpn.id;
+                let wpnDef = wpnId && DB.items[wpnId];
+                let wpnEn = _la.eq && _la.eq.wpn && _la.eq.wpn.en ? `+${_la.eq.wpn.en}` : '';
+                if (wpnDef) _statParts.push(`<span style="color:#cbd5e1;">⚔ ${_allyEscHtml(wpnEn + wpnDef.n)}</span>`);
+                else if (_la.d && _la.d.ac != null) _statParts.push(`<span style="color:#cbd5e1;">AC ${_la.d.ac}</span>`);
+            }
+            let _questLine = '';
+            if (_la) {
+                let _qb = _allyQuestLootBucket(_la), _ql = Object.keys(_qb).filter(id => (_qb[id] || 0) > 0).map(id => `${(DB.items[id] || {}).n || id}×${_qb[id]}`);
+                if (_ql.length) _questLine = `<div style="font-size:11px;color:#6ee7b7;">📦 任務進度：${_allyEscHtml(_ql.join('、'))}</div>`;
+            }
+            let _badge = sum._missingSource ? null : _allyTrialBadgeReadOnly(_la, n, _vInfo);
+            let _badgeHtml = _badge
+                ? `<span style="margin-left:4px;font-size:10px;padding:1px 5px;border-radius:999px;background:${_badge.kind === 'turnin' ? '#059669' : '#d97706'};color:#fff;font-weight:700;">●${_badge.label}</span>`
+                : '';
+            let _chainBar = '';
+            if (_ledCount > 0) {
+                chainedWarnings.push({ slot: n, name: sum.name, count: _ledCount, members: _ledNames });
+                _chainBar = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(120,53,15,0.45);border:1px solid rgba(245,158,11,0.6);border-radius:6px;padding:6px 8px;font-size:12px;color:#fde68a;">
+                    <span>⚠️ 此隊員名下仍僱著 ${_ledCount} 名角色（${_ledNames}）</span>
+                    <button type="button" onclick="resolveChainedMercenaryParty('${n}')" style="min-height:32px;padding:4px 10px;border-radius:6px;background:#b45309;border:1px solid #f59e0b;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;flex-shrink:0;">🔓 釋放</button>
+                </div>`;
+            }
+            activeCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
+                    <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:${(_la && _la._benched) ? 'rgba(180,83,9,0.35)' : 'rgba(16,185,129,0.2)'};border:1px solid ${(_la && _la._benched) ? 'rgba(245,158,11,0.75)' : 'rgba(16,185,129,0.5)'};color:${(_la && _la._benched) ? '#fde68a' : '#6ee7b7'};font-weight:700;">${(_la && _la._benched) ? '⏸ 待命中(魅力不足)' : '出戰中'}</span>
+                </div>
+                <div style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${_statParts.join(' <span style="color:#475569;">·</span> ') || '<span style="color:#94a3b8;">—</span>'}</div>
+                ${_questLine}${_chainBar}
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                    <button type="button" onclick="openAllyEquipmentManager('${n}')" class="btn text-sm font-bold bg-sky-950 border-sky-700 text-sky-100" style="min-height:40px;padding:6px 4px;" title="在安全區使用隊長背包管理此隊員的裝備">裝備</button>
+                    <button type="button" onclick="openAllyQuestManager('${n}')" class="btn text-sm font-bold bg-amber-950 border-amber-700 text-amber-100" style="min-height:40px;padding:6px 4px;display:flex;align-items:center;justify-content:center;" title="在安全區替符合等級的隊員接取專屬試煉">任務${_badgeHtml}</button>
+                    <button type="button" onclick="dismissAlly('${n}')" class="btn text-sm font-bold bg-red-950 border-red-700 text-red-200" style="min-height:40px;padding:6px 4px;" title="只解散這名協力傭兵（累積經驗會記入待領帳本）">解散</button>
+                </div>
+            </div>`);
+        } else {
+            let _hired = _hiredMap[n] || null;
+            let _isAntharas = (typeof antharasHelperSlots === 'function' && antharasHelperSlots().includes(String(n)));
+            if (!_modeMatch || _hired || _isAntharas) {
+                let _reason = !_modeMatch ? '非同模式存檔不可招募'
+                    : _isAntharas ? '安塔瑞斯助戰中不可招募'
+                    : `已受僱於 ${_allyEscHtml(_hired.employerName)} 不可重複招募`;
+                blockedCards.push(`<div style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-left:4px solid #475569;border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:0.8;">
+                    <div style="font-size:13px;color:#cbd5e1;">${_tag}<span style="color:#64748b;font-size:12px;">存檔 ${n}</span> · <b>${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> ${_allyEscHtml(sum.name)}</div>
+                    <span style="font-size:11px;color:${_hired ? '#fbbf24' : '#94a3b8'};text-align:right;flex-shrink:0;">${_reason}</span>
+                </div>`);
+            } else {
+                let _subHint = _ledCount > 0
+                    ? `<div style="font-size:11px;color:#fcd34d;">⚠️ 目前率領 ${_ledCount} 名隊員（${_ledNames}），召喚時將提示一併解散並釋放</div>`
+                    : '';
+                let _btnDisabled = (_isFull || !!_myEmployer);
+                let _btnLabel = _myEmployer ? '受僱中' : (_isFull ? '名額已滿' : '召喚出戰');
+                recruitCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
+                        <button type="button" onclick="toggleAlly('${n}')" ${_btnDisabled ? 'disabled' : ''} class="btn text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200" style="min-height:40px;padding:6px 16px;${_btnDisabled ? 'opacity:0.45;cursor:not-allowed;' : ''}">${_btnLabel}</button>
+                    </div>
+                    ${_subHint}
+                </div>`);
             }
         }
-        return `<div class="flex items-center justify-between gap-2 bg-slate-800/60 border ${_classic ? 'border-amber-600/70' : 'border-slate-600'} rounded p-3 text-sm">
-            <span>${_tag}存檔 ${n}：<b ${_nameStyle}>${sum.cls} Lv.${sum.lv}</b>　${sum.name}${_res}</span>
-            ${_btn}
-        </div>`;
-    }).join('');
+    });
+
+    // 頂部即時通知
     let _guildNoticeHtml = '';
     if (window._allyGuildNotice && window._allyGuildNotice.text && (Date.now() - (window._allyGuildNotice.at || 0)) < 15000) {
         let _gn = window._allyGuildNotice;
-        let _gnEsc = String(_gn.text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-        _guildNoticeHtml = `<div id="ally-guild-notice" class="rounded-lg border border-red-500/80 bg-red-950/85 px-3 py-2 text-sm text-red-200 font-bold flex items-center justify-between gap-2"><span>⚠️ ${_gnEsc}</span><button type="button" class="text-xs px-2 py-0.5 rounded bg-red-900/80 border border-red-700 text-red-100 shrink-0" onclick="window._allyGuildNotice=null;var el=document.getElementById('ally-guild-notice');if(el)el.remove();">知道了</button></div>`;
+        let _isOk = _gn.type === 'ok';
+        _guildNoticeHtml = `<div id="ally-guild-notice" style="border-radius:8px;border:1px solid ${_isOk ? 'rgba(16,185,129,0.7)' : 'rgba(239,68,68,0.8)'};background:${_isOk ? 'rgba(6,78,59,0.8)' : 'rgba(127,29,29,0.85)'};padding:8px 10px;font-size:13px;color:${_isOk ? '#d1fae5' : '#fecaca'};font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>${_isOk ? '✅' : '⚠️'} ${_allyEscHtml(_gn.text)}</span>
+            <button type="button" style="font-size:11px;padding:3px 8px;border-radius:6px;background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.25);color:#fff;flex-shrink:0;" onclick="window._allyGuildNotice=null;var el=document.getElementById('ally-guild-notice');if(el)el.remove();">知道了</button>
+        </div>`;
     }
-    div.innerHTML = `<div class="flex flex-col gap-3 p-1">
-        ${_guildNoticeHtml}
-        <div class="text-slate-300 text-sm leading-relaxed">招募其他存檔位的角色一起作戰，<b class="text-emerald-300">完全免費</b>。協力傭兵若於戰鬥中倒地，15 秒後會自動消耗復活卷軸復活（亦可用返生術／回村免費復活）；<b class="text-emerald-300">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。支援全職業（含劍士）依各自武器與設定出手。<br><span class="text-amber-300">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span class="text-slate-400">提示：<b class="text-sky-300">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——優先直寫結算經驗至來源角色（或記入待領帳本）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>
-        ${(player.allies||[]).length ? `<div class="flex items-center justify-end gap-2">
-            <button onclick="dismissAllAllies()" class="btn py-1 px-3 text-xs font-bold bg-red-950 border-red-700 text-red-200" title="解除目前全部協力傭兵（含異常卡住、找不到對應存檔的傭兵）">⚠ 全員退出（${(player.allies||[]).length}）</button>
-        </div>` : ''}
-        ${rows}
+
+    // 受僱中 / 雙向死鎖顯性解除橫幅（唯讀偵測，玩家點擊才動作）
+    let _employerBannerHtml = '';
+    if (_myEmployer) {
+        let _empName = _allyEscHtml(_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot));
+        _employerBannerHtml = `<div style="border-radius:8px;border:1px solid rgba(245,158,11,0.8);background:rgba(120,53,15,0.55);padding:10px;font-size:13px;color:#fef3c7;display:flex;flex-direction:column;gap:8px;">
+            <div>🔒 你目前正擔任 <b>${_empName}</b>（存檔 ${_allyEscHtml(_myEmployer.employerSlot)}）的傭兵，受僱期間無法另行招募其他隊員。</div>
+            <div style="display:flex;justify-content:flex-end;">
+                <button type="button" onclick="resolveChainedMercenaryParty('${_allyEscHtml(_myEmployer.employerSlot)}')" style="min-height:38px;padding:6px 12px;border-radius:6px;background:#b45309;border:1px solid #fbbf24;color:#fff;font-size:12px;font-weight:700;">🔓 解除 ${_empName} 的隊伍僱用</button>
+            </div>
+        </div>`;
+    }
+
+    // 收折式規則說明（保留原文一字不刪）
+    let _rulesHtml = _allyGuildUiState.rulesOpen
+        ? `<div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:8px;padding:10px;font-size:12px;line-height:1.65;color:#cbd5e1;">招募其他存檔位的角色一起作戰，<b style="color:#6ee7b7;">完全免費</b>。協力傭兵若於戰鬥中倒地，15 秒後會自動消耗復活卷軸復活（亦可用返生術／回村免費復活）；<b style="color:#6ee7b7;">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。支援全職業（含劍士）依各自武器與設定出手。<br><span style="color:#fcd34d;">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span style="color:#94a3b8;">提示：<b style="color:#7dd3fc;">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——優先直寫結算經驗至來源角色（或記入待領帳本）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>`
+        : '';
+
+    // 編隊記憶 1 / 2 / 3 面板
+    let _presetsHtml = '';
+    if (_allyGuildUiState.presetsOpen) {
+        let pMap = _mercPresetsRead();
+        let pRows = ['1', '2', '3'].map(idx => {
+            let p = pMap[idx];
+            let desc = (p && Array.isArray(p.members) && p.members.length)
+                ? p.members.map(m => _allyEscHtml(m.name)).join('、')
+                : '<span style="color:#64748b;">（尚未儲存）</span>';
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(30,41,59,0.7);border:1px solid #334155;border-radius:6px;padding:6px 8px;flex-wrap:wrap;">
+                <div style="font-size:12px;color:#e2e8f0;min-width:0;flex:1 1 140px;"><b style="color:#fbbf24;">編隊 ${idx}</b>：${desc}</div>
+                <div style="display:flex;gap:4px;flex-shrink:0;">
+                    <button type="button" onclick="saveMercPreset('${idx}')" style="min-height:34px;padding:4px 8px;border-radius:6px;background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe;font-size:12px;font-weight:700;">儲存目前</button>
+                    <button type="button" onclick="applyMercPreset('${idx}')" ${(!p || !p.members || !p.members.length || _myEmployer) ? 'disabled' : ''} style="min-height:34px;padding:4px 8px;border-radius:6px;background:#065f46;border:1px solid #10b981;color:#d1fae5;font-size:12px;font-weight:700;${(!p || !p.members || !p.members.length || _myEmployer) ? 'opacity:0.4;cursor:not-allowed;' : ''}">套用</button>
+                    ${p ? `<button type="button" onclick="clearMercPreset('${idx}')" style="min-height:34px;padding:4px 7px;border-radius:6px;background:#334155;border:1px solid #475569;color:#cbd5e1;font-size:12px;">✕</button>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+        _presetsHtml = `<div style="background:rgba(15,23,42,0.8);border:1px solid #475569;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:12px;color:#94a3b8;">📋 儲存常用班底（僅存本機瀏覽器，不影響角色存檔與經驗帳本），一鍵切換練功／王戰隊伍：</div>
+            ${pRows}
+        </div>`;
+    }
+
+    // 頂部精簡狀態列
+    let _headerBar = `<div style="background:rgba(15,23,42,0.85);border:1px solid #334155;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:14px;font-weight:700;color:#f8fafc;">出戰 <span style="color:${_isFull ? '#fbbf24' : '#34d399'};">${_activeCnt}/${_activeCap}</span></div>
+            <div style="font-size:12px;color:#cbd5e1;">${_statusRight}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <button type="button" onclick="_allyGuildToggle('rulesOpen')" style="min-height:38px;padding:4px 6px;border-radius:6px;background:${_allyGuildUiState.rulesOpen ? '#334155' : '#1e293b'};border:1px solid ${_allyGuildUiState.rulesOpen ? '#94a3b8' : '#475569'};color:#e2e8f0;font-size:12px;font-weight:700;">${_allyGuildUiState.rulesOpen ? '▾ 隱藏規則' : '? 規則說明'}</button>
+            <button type="button" onclick="_allyGuildToggle('presetsOpen')" style="min-height:38px;padding:4px 6px;border-radius:6px;background:${_allyGuildUiState.presetsOpen ? '#1e3a8a' : '#1e293b'};border:1px solid ${_allyGuildUiState.presetsOpen ? '#60a5fa' : '#475569'};color:#e2e8f0;font-size:12px;font-weight:700;">📋 編隊記憶</button>
+            <button type="button" onclick="dismissAllAllies()" ${_activeCnt ? '' : 'disabled'} style="min-height:38px;padding:4px 6px;border-radius:6px;background:rgba(127,29,29,0.8);border:1px solid #b91c1c;color:#fecaca;font-size:12px;font-weight:700;${_activeCnt ? '' : 'opacity:0.4;cursor:not-allowed;'}" title="解除目前全部協力傭兵">⚠ 全員退出(${_activeCnt})</button>
+        </div>
     </div>`;
+
+    let _secActive = `<div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:12px;font-weight:700;color:#6ee7b7;letter-spacing:0.5px;">① 出戰中（${activeCards.length}）</div>
+        ${activeCards.length ? activeCards.join('') : '<div style="font-size:12px;color:#64748b;background:rgba(15,23,42,0.5);border:1px dashed #334155;border-radius:8px;padding:10px;text-align:center;">目前尚未召喚任何協力傭兵，可從下方「可招募」名單選擇出戰。</div>'}
+    </div>`;
+
+    let _secRecruit = recruitCards.length ? `<div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:12px;font-weight:700;color:#fcd34d;letter-spacing:0.5px;">② 可招募（${recruitCards.length}）</div>
+        ${recruitCards.join('')}
+    </div>` : '';
+
+    let _secBlocked = blockedCards.length ? `<div style="display:flex;flex-direction:column;gap:6px;">
+        <button type="button" onclick="_allyGuildToggle('blockedOpen')" style="width:100%;text-align:left;min-height:36px;padding:6px 10px;border-radius:6px;background:rgba(15,23,42,0.7);border:1px solid #334155;color:#94a3b8;font-size:12px;font-weight:700;">${_allyGuildUiState.blockedOpen ? '▾' : '▸'} 不可招募（受僱中／不同模式）（${blockedCards.length}）</button>
+        ${_allyGuildUiState.blockedOpen ? blockedCards.join('') : ''}
+    </div>` : '';
+
+    let _secEmpty = emptySlots.length ? `<div style="display:flex;flex-direction:column;gap:6px;">
+        <button type="button" onclick="_allyGuildToggle('emptyOpen')" style="width:100%;text-align:left;min-height:36px;padding:6px 10px;border-radius:6px;background:rgba(15,23,42,0.5);border:1px solid #1e293b;color:#64748b;font-size:12px;">${_allyGuildUiState.emptyOpen ? '▾' : '▸'} 空存檔（${emptySlots.length}）：存檔 ${emptySlots.join('、')}</button>
+        ${_allyGuildUiState.emptyOpen ? emptySlots.map(n => `<div style="padding:6px 10px;font-size:12px;background:rgba(15,23,42,0.45);border:1px solid #1e293b;border-radius:6px;color:#64748b;">存檔 ${n}：（空）</div>`).join('') : ''}
+    </div>` : '';
+
+    div.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;padding:2px;">
+        ${_guildNoticeHtml}
+        ${_employerBannerHtml}
+        ${_headerBar}
+        ${_rulesHtml}
+        ${_presetsHtml}
+        ${_secActive}
+        ${_secRecruit}
+        ${_secBlocked}
+        ${_secEmpty}
+    </div>`;
+
+    if (opts.restoreScroll) {
+        try {
+            let sc = (div.closest ? div.closest('#interaction-modal .overflow-y-auto, [style*="overflow-y"]') : null) || div;
+            if (sc) sc.scrollTop = _allyGuildUiState.scrollTop || 0;
+            if (_allyGuildUiState.focusSlot) {
+                let fSlot = _allyGuildUiState.focusSlot;
+                setTimeout(() => {
+                    if (_allyGuildUiState.focusSlot === fSlot) _allyGuildUiState.focusSlot = '';
+                    let card = div.querySelector(`[data-ally-card="${fSlot}"]`);
+                    if (card) card.style.boxShadow = '';
+                }, 1400);
+            }
+        } catch (e) {}
+    }
 }
 // 🔧 全員退出：無條件清空 player.allies（含 _slot 對不到任何存檔列、卡在場上無法解除的傭兵）。player.allies 是傭兵唯一真相（isAllyActive/alliesTick 皆讀它），清空即完全脫困。
 function dismissAllAllies() {

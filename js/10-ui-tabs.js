@@ -3917,7 +3917,7 @@ function renderSquadPanel() {
     let _guards = (typeof guardV2List === 'function' && player && player.cls) ? guardV2List() : [];   // 🏰 城堡護衛（可招募的協同角色）
     if (!allies.length && !_pets.length && !_summonVisible && !_guards.length) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
-    let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a.lv || 1)).join('|');
+    let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
     let sigTeam = _sigAllies
         + '||P:' + _pets.map(p => p.uid + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + Math.round(p.hp / Math.max(1, p.mhp) * 20) + ':' + Math.round(p.mp / Math.max(1, p.mmp) * 20) + ':' + Math.round((p.exp || 0) / Math.max(1, petExpReq(p.lv)) * 20) + ':' + (p.potPct || 0) + ':' + Math.ceil((p._reviveCd || 0) / 10)).join('|')
         + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')   // team 分頁：名單/倒地/等級＋寵物/召喚血量(5%階)變動才重建
@@ -3935,26 +3935,35 @@ function renderSquadPanel() {
         _squadSigTeam = sigTeam;
         document.getElementById('squad-tab-team').innerHTML = allies.map(a => {
             let s = a._slot;
+            let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+            let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
+            if (a._benched) {
+                return `<div class="bg-slate-900/70 border border-amber-800/70 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.75;border-left:3px solid #f59e0b;">
+                    <div class="text-sm"><span class="font-bold text-slate-300">${safeName}</span> <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span> <span class="text-amber-300 text-xs font-bold">【待命中・魅力不足】</span></div>
+                </div>`;
+            }
             if (a._downed) {   // 🤝 Phase 3：倒地→灰顯卡片。返生術＝手動鈕（消耗MP·無冷卻立即）；復活卷軸＝v2.6.6 改自動（15秒冷卻結束身上有卷軸即自動使用），此處只顯示狀態文字（不可點）。每幀更新。
-                return `<div class="bg-slate-900/70 border border-red-900 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.85;">
-                    <div class="text-sm"><span class="font-bold text-slate-400">${a._allyName}</span> <span class="text-slate-600 text-xs">Lv.${a.lv || 1}</span> <span class="text-red-400 font-bold">【倒地】</span></div>
+                return `<div class="bg-slate-900/70 border border-red-900 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.9;border-left:3px solid #ef4444;background:rgba(69,10,10,0.55);">
+                    <div class="text-sm"><span class="font-bold text-slate-300">${safeName}</span> <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span> <span class="text-red-400 font-bold">【倒地】</span></div>
                     <div class="flex items-center gap-1 shrink-0">
-                        <button id="squad-rez-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#1e3a8a;border-color:#3b82f6;color:#bfdbfe;" onclick="reviveMercenary('${s}','rez')">返生術</button>
+                        <button id="squad-rez-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#1e3a8a;border-color:#3b82f6;color:#bfdbfe;min-height:28px;" onclick="reviveMercenary('${s}','rez')">返生術</button>
                         <span id="squad-revive-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#3f1d1d;border-color:#7f1d1d;color:#fca5a5;cursor:default;" title="倒地 15 秒後，若身上有復活卷軸將自動使用。">卷軸</span>
                     </div>
                 </div>`;
             }
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1 ally-compact-card">
-                <div class="ally-compact-head text-sm">
-                    <span class="font-bold text-amber-200 ally-compact-name">${a._allyName}</span>
-                    <span class="text-slate-400 text-xs whitespace-nowrap">Lv.${a.lv || 1}</span>
-                    <div class="bar-bg ally-exp-bar"><div id="squad-exp-${s}" class="bar-fill bg-yellow-500" style="width:0%"></div><div id="squad-exp-txt-${s}" class="bar-text text-white">0%</div></div>
+            return `<div id="squad-card-${s}" class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1 ally-compact-card" style="border-left:3px solid ${accent};transition:border-color 0.2s;">
+                <div class="ally-compact-head text-sm" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                        <span class="font-bold text-amber-200 ally-compact-name">${safeName}</span>
+                        <span class="text-slate-400 text-xs whitespace-nowrap">Lv.${a.lv || 1}</span>
+                    </div>
+                    <div id="squad-status-${s}" class="text-xs" style="color:#fca5a5;line-height:1.2;min-height:14px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
                 </div>
-                <div id="squad-status-${s}" class="text-xs" style="color:#fca5a5;line-height:1.2;"></div>
-                <div class="compact-dual-vitals">
-                    <div class="bar-bg compact-team-bar" title="HP"><div id="squad-hp-${s}" class="bar-fill bg-red-600" style="width:100%"></div><div id="squad-hp-txt-${s}" class="bar-text text-white">0/0</div></div>
-                    <div class="bar-bg compact-team-bar" title="MP"><div id="squad-mp-${s}" class="bar-fill bg-blue-600" style="width:100%"></div><div id="squad-mp-txt-${s}" class="bar-text text-white">0/0</div></div>
+                <div class="compact-dual-vitals" style="display:flex;flex-direction:column;gap:3px;">
+                    <div class="bar-bg compact-team-bar" style="height:15px;" title="HP"><div id="squad-hp-${s}" class="bar-fill bg-red-600" style="width:100%"></div><div id="squad-hp-txt-${s}" class="bar-text text-white" style="font-size:11px;font-weight:700;">0/0</div></div>
+                    <div class="bar-bg compact-team-bar" style="height:11px;" title="MP"><div id="squad-mp-${s}" class="bar-fill bg-blue-600" style="width:100%"></div><div id="squad-mp-txt-${s}" class="bar-text text-white" style="font-size:10px;">0/0</div></div>
                 </div>
+                <div class="bar-bg ally-exp-bar" style="height:7px;margin-top:1px;" title="累積經驗"><div id="squad-exp-${s}" class="bar-fill bg-yellow-500" style="width:0%"></div><div id="squad-exp-txt-${s}" class="bar-text text-white" style="font-size:9px;line-height:7px;">0%</div></div>
             </div>`;
         }).join('')
             + ((typeof renderPetTeamHTML === 'function') ? renderPetTeamHTML() : '')
@@ -3965,16 +3974,40 @@ function renderSquadPanel() {
     }
     if (sigSkill !== _squadSigSkill) {
         _squadSigSkill = sigSkill;
-        document.getElementById('squad-tab-skill').innerHTML = allies.map(a => {
+        let _bulkBar = allies.length ? `<div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:6px;padding:6px;margin-bottom:6px;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span style="font-size:11px;color:#cbd5e1;font-weight:700;">⚡ 全隊快捷門檻（僅調 4 項門檻・不改已選技能）</span>
+                ${(_squadPresetUndo && _squadPresetUndo.owner === _squadUndoOwnerKey()) ? `<button type="button" onclick="undoSquadSkillPreset()" style="font-size:11px;padding:2px 7px;border-radius:4px;background:#334155;border:1px solid #64748b;color:#f1f5f9;">↩ 復原</button>` : ''}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
+                    let pr = SQUAD_SKILL_PRESETS[k];
+                    return `<button type="button" onclick="applySquadSkillPresetAll('${k}')" style="min-height:30px;padding:3px 4px;border-radius:5px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;font-size:11px;font-weight:700;" title="${pr.tip}">${pr.label}</button>`;
+                }).join('')}
+            </div>
+        </div>` : '';
+        document.getElementById('squad-tab-skill').innerHTML = _bulkBar + allies.map(a => {
             let s = a._slot;
             let hpPct = (a._healHpPct != null) ? a._healHpPct : 70;
             let potPct = (a._potHpPct != null) ? a._potHpPct : ((a._hpSafePct != null) ? a._hpSafePct : 0);
             let skillPct = (a._hpSkillPct != null) ? a._hpSkillPct : ((a._hpSafePct != null) ? a._hpSafePct : 0);
             let mpPct = (a._castMpPct != null) ? a._castMpPct : 0;   // 🆕 v2.6.27 施法MP門檻
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1">
-                <div class="text-sm font-bold text-amber-200">${a._allyName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+            let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+            let curPreset = _detectAllySkillPreset(mpPct, hpPct, potPct, skillPct);
+            let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
+            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1" style="border-left:3px solid ${accent};">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div class="text-sm font-bold text-amber-200">${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+                        ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
+                            let pr = SQUAD_SKILL_PRESETS[k], on = (curPreset === k);
+                            return `<button type="button" onclick="applySquadSkillPresetOne('${s}','${k}')" style="font-size:10px;padding:2px 6px;border-radius:4px;background:${on ? '#b45309' : '#0f172a'};border:1px solid ${on ? '#fbbf24' : '#334155'};color:${on ? '#fff' : '#94a3b8'};font-weight:${on ? '700' : '400'};" title="${pr.tip}">${pr.short}</button>`;
+                        }).join('')}
+                        ${!curPreset ? '<span style="font-size:10px;color:#64748b;padding:0 2px;">自訂</span>' : ''}
+                    </div>
+                </div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-cyan-400 font-bold shrink-0" style="width:3rem;">攻擊技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value)">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
-                <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" title="HP％ 低於此值才施放治癒。">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
+                <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" style="${a._healSkill ? '' : 'opacity:0.55;'}" title="${a._healSkill ? 'HP％ 低於此值才施放治癒。' : '尚未選擇治癒魔法，此門檻暫無作用。'}">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-purple-400 font-bold shrink-0" style="width:3rem;">轉換技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-purple-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyConvertSkill('${s}', this.value)">${_allySkillOptions(a, 'convert', a._convertSkill || '')}</select></div>
                 <div class="flex items-stretch gap-1 text-xs">
                     <span class="flex-1 flex items-center justify-center gap-0.5 text-amber-400 bg-slate-900/40 border border-amber-800 rounded py-0.5" title="低於此％時，喝隊長設定的藥水回血。0 = 關閉。">HP&lt;<input type="number" min="0" max="100" value="${potPct}" class="w-10 bg-slate-900 border border-amber-700 text-center text-white rounded" onchange="setAllyPotHp('${s}', this.value)">%喝水</span>
@@ -3989,6 +4022,7 @@ function renderSquadPanel() {
     // 每幀更新血/魔/經驗條（不重建 DOM）
     allies.forEach(a => {
         let s = a._slot, el;
+        if (a._benched) return;
         if (a._downed) {   // 🤝 倒地卡：更新兩種復活鈕（返生術=學會+MP夠即可立即；卷軸=死亡15秒後+持有）
             let rb = document.getElementById('squad-rez-' + s);
             if (rb) {
@@ -4010,8 +4044,14 @@ function renderSquadPanel() {
         }
         if ((el = document.getElementById('squad-hp-' + s))) {
             let mhp = Math.max(1, Math.floor(a.mhp || 1)), cur = Math.max(0, Math.floor(a.curHp || 0));
-            el.style.width = Math.max(0, (cur / mhp) * 100) + '%';
+            let hpRatio = Math.max(0, (cur / mhp) * 100);
+            el.style.width = hpRatio + '%';
             let t = document.getElementById('squad-hp-txt-' + s); if (t) t.innerText = cur + '/' + mhp;
+            let card = document.getElementById('squad-card-' + s);
+            if (card) {
+                let c = (hpRatio > 0 && hpRatio < 35) ? '#ef4444' : '#475569';
+                card.style.borderTopColor = card.style.borderRightColor = card.style.borderBottomColor = c;
+            }
         }
         if ((el = document.getElementById('squad-mp-' + s))) {
             let mmp = Math.max(1, Math.floor(a.mmp || 1)), cur = Math.max(0, Math.floor(a.mp || 0));
@@ -4046,14 +4086,83 @@ function switchSquadTab(t) {
     });
 }
 
+// ⚡ 隊伍技能分頁一鍵快捷預設（僅寫既有 4 項門檻欄位，零新存檔欄位）
+const SQUAD_SKILL_PRESETS = {
+    eco:     { label: '省水', short: '省水', mp: 70, heal: 70, pot: 35, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<35%喝水・HP<60%停耗血技' },
+    balance: { label: '平衡', short: '平衡', mp: 40, heal: 60, pot: 60, hpSkill: 40, tip: 'MP>40%攻擊・HP<60%治癒・HP<60%喝水・HP<40%停耗血技' },
+    boss:    { label: '王戰', short: '王戰', mp: 10, heal: 70, pot: 70, hpSkill: 30, tip: 'MP>10%攻擊・HP<70%治癒・HP<70%喝水・HP<30%停耗血技' },
+    safe:    { label: '保命', short: '保命', mp: 60, heal: 80, pot: 80, hpSkill: 70, tip: 'MP>60%攻擊・HP<80%治癒・HP<80%喝水・HP<70%停耗血技' }
+};
+let _squadPresetUndo = null;
+function _squadUndoOwnerKey() {
+    let slot = (typeof currentSlot !== 'undefined' && currentSlot != null) ? String(currentSlot) : '0';
+    let id = (typeof _mercRoleIdentity === 'function' && player && player.cls) ? _mercRoleIdentity(player) : String((player && (player.enSeed || player.name)) || '');
+    return slot + '|' + id;
+}
+function _detectAllySkillPreset(mp, heal, pot, hpSkill) {
+    for (let k in SQUAD_SKILL_PRESETS) {
+        let p = SQUAD_SKILL_PRESETS[k];
+        if (mp === p.mp && heal === p.heal && pot === p.pot && hpSkill === p.hpSkill) return k;
+    }
+    return '';
+}
+function applySquadSkillPresetOne(slot, key) {
+    let a = _findAlly(slot), pr = SQUAD_SKILL_PRESETS[key];
+    if (!a || !pr) return;
+    _squadPresetUndo = null;
+    a._castMpPct = pr.mp; a._healHpPct = pr.heal; a._potHpPct = pr.pot; a._hpSkillPct = pr.hpSkill;
+    if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+function applySquadSkillPresetAll(key) {
+    let pr = SQUAD_SKILL_PRESETS[key];
+    let allies = (player && Array.isArray(player.allies)) ? player.allies.filter(Boolean) : [];
+    if (!pr || !allies.length) return;
+    _squadPresetUndo = {
+        owner: _squadUndoOwnerKey(),
+        items: allies.map(a => ({
+            slot: String(a._slot), enSeed: a.enSeed || '',
+            _castMpPct: a._castMpPct, _healHpPct: a._healHpPct, _potHpPct: a._potHpPct, _hpSkillPct: a._hpSkillPct
+        }))
+    };
+    allies.forEach(a => {
+        a._castMpPct = pr.mp; a._healHpPct = pr.heal; a._potHpPct = pr.pot; a._hpSkillPct = pr.hpSkill;
+        if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    });
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+function undoSquadSkillPreset() {
+    if (!_squadPresetUndo || _squadPresetUndo.owner !== _squadUndoOwnerKey() || !Array.isArray(_squadPresetUndo.items)) {
+        _squadPresetUndo = null;
+        _squadSigSkill = '';
+        try { renderSquadPanel(); } catch (e) {}
+        return;
+    }
+    _squadPresetUndo.items.forEach(u => {
+        let a = _findAlly(u.slot);
+        if (!a) return;
+        if (u.enSeed && a.enSeed && u.enSeed !== a.enSeed) return;
+        a._castMpPct = u._castMpPct; a._healHpPct = u._healHpPct; a._potHpPct = u._potHpPct; a._hpSkillPct = u._hpSkillPct;
+        if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    });
+    _squadPresetUndo = null;
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+
 function _findAlly(slot) { return (player.allies || []).find(a => a && String(a._slot) === String(slot)); }
-function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
-function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; saveGame(); } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
-function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
-function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }
-function setAllyPotHp(slot, val) { let a = _findAlly(slot); if (a) { a._potHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🍶 v2.6.4 喝藥水門檻（獨立·低於此%→喝隊長藥水；0=關閉）
-function setAllyHpSkill(slot, val) { let a = _findAlly(slot); if (a) { a._hpSkillPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🛡️ v2.6.4 停耗HP技門檻（獨立·低於此%→暫停龍騎HP技/轉換技/立方和諧；0=關閉）
-function setAllyCastMp(slot, val) { let a = _findAlly(slot); if (a) { a._castMpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🆕 v2.6.27 施法MP門檻（MP% 高於此才施放攻擊技·0=不限·allyActWithSkillGate 讀 allyCastMpPct）
+function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
+function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
+function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
+function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }
+function setAllyPotHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._potHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🍶 v2.6.4 喝藥水門檻（獨立·低於此%→喝隊長藥水；0=關閉）
+function setAllyHpSkill(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._hpSkillPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🛡️ v2.6.4 停耗HP技門檻（獨立·低於此%→暫停龍騎HP技/轉換技/立方和諧；0=關閉）
+function setAllyCastMp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._castMpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🆕 v2.6.27 施法MP門檻（MP% 高於此才施放攻擊技·0=不限·allyActWithSkillGate 讀 allyCastMpPct）
 // 🆕 v3.0.97 逐兵「自動維持」開關（覆寫 _mercAutoOn·存 ally._autoBuff·隨存檔）。關閉 self-buff→立即結束該 buff 並重算（比照玩家取消打勾立即結束）；召喚/HoT/淨化/立方 屬即時或全隊·僅停止再施放不強制解除。
 function setAllyAutoBuff(slot, sid, on) {
     let a = _findAlly(slot); if (!a || !sid) return;

@@ -2964,6 +2964,7 @@ function loadGame() {
             }
         });
         syncShahaArrow();   // 🏝️ 沙哈之弓：載入時校正無限箭狀態
+        try { if (typeof sanitizeAllies === 'function') sanitizeAllies(); } catch (e) { console.warn('sanitizeAllies', e); }   // 🛡️ 載入清理：移除非法/重複/僱到自己/超職業硬上限的傭兵
         calcStats();
         try { if (typeof _petEnforceCarry === 'function') { _petEnforceCarry(); if (_petRosterDirty) petRosterSave(); } } catch (e) { console.warn('pet carry enforcement', e); }
         applySherineTheme();   // 🔮 還原席琳的世界視覺主題

@@ -1190,7 +1190,7 @@ function fragileMult(t) {
     let _pp = null;
     if (typeof player !== 'undefined' && player) {
         if (player.buffs && player.buffs.sk_royal_precise > 0) _pp = player;
-        else if (player.allies) { for (let _a of player.allies) { if (_a && !_a._downed && _a.buffs && _a.buffs.sk_royal_precise > 0) { _pp = _a; break; } } }
+        else if (player.allies) { for (let _a of player.allies) { if (_a && !_a._downed && !_a._benched && _a.buffs && _a.buffs.sk_royal_precise > 0) { _pp = _a; break; } } }
     }
     if (_pp) { let _div = (_pp.mastery === 'k_royal_pledge') ? 10 : 15; m *= (1 + (1 + (_pp.lv || 1) / _div) / 100); }
     return m;
@@ -1614,7 +1614,7 @@ function petGearBonus(p) {
         for (let _k in c.eq) { let _e = c.eq[_k]; if (!_e) continue; let _dd = DB.items[_e.id]; if (_dd && _dd.petDmgAll) _allDmg += _dd.petDmgAll; if (_dd && _dd.petHitAll) _allHit += _dd.petHitAll; }
         if (typeof rsGetNum === 'function') { _allDmg += rsGetNum(c, 'petDmgAll', 0); _allHit += rsGetNum(c, 'petHitAll', 0); }
     };
-    _scanPA(player); (player.allies || []).forEach(function (a) { if (a && !a._downed) _scanPA(a); });
+    _scanPA(player); (player.allies || []).forEach(function (a) { if (a && !a._downed && !a._benched) _scanPA(a); });
     let inst = p && p.eq && p.eq.wpn;
     let d = inst ? DB.items[inst.id] : null;
     if(!inst || !d) return { dmg:_allDmg, hit:_collHit + _allHit };
@@ -2392,7 +2392,7 @@ function _relicPetSkillMult() {
             for (let k in c.eq) { let e = c.eq[k]; if (!e) continue; let dd = DB.items[e.id]; if (dd && dd.petSkillDmgMult) m = Math.max(m, dd.petSkillDmgMult); }
             if (typeof rsGetMultNum === 'function') m = Math.max(m, rsGetMultNum(c, 'petSkillDmgMult', 1));
         };
-        if (typeof player !== 'undefined' && player) { _scan(player); (player.allies || []).forEach(function (a) { if (a && !a._downed) _scan(a); }); }
+        if (typeof player !== 'undefined' && player) { _scan(player); (player.allies || []).forEach(function (a) { if (a && !a._downed && !a._benched) _scan(a); }); }
     } catch (e) {}
     return m;
 }

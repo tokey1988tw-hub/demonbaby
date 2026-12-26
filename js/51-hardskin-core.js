@@ -729,13 +729,13 @@ function renderHardSkinTierBadge(m, variant) {
     return `<span class="hs-tier-pill hs-desktop${sunCls}${fortCls}" style="${style}" title="${tip}">${hardSkinIconSVG(t, 11, v.stacks > 0)}<b>${t.name}</b></span>`;
 }
 
-// 僅 BOSS 與精英怪（深淵菁英／詞綴菁英／恩賜菁英）才在血量條上方顯示硬皮質條；一般硬皮怪只顯示腳下盾徽
+// 僅 BOSS 才在血量條上方顯示硬皮質條；一般／精英硬皮怪只顯示腳下盾徽
 function isHardSkinBarMob(m) {
     if (!m) return false;
-    return !!(m.boss || m._abyssElite || m._grace || (Array.isArray(m._affixes) && m._affixes.length > 0));
+    return !!m.boss;
 }
 
-// 2) Desktop BOSS／精英怪血條正上方：硬皮條 ＋ 破甲層數列（由 09-vfx-render.js 直接插在血條上方）
+// 2) Desktop BOSS 血條正上方：硬皮條 ＋ 破甲層數列（由 09-vfx-render.js 直接插在血條上方）
 function renderBossHardSkinStack(m, compact) {
     if (!isHardSkinBarMob(m)) return '';
     let v = getMobHardSkinView(m);
@@ -775,7 +775,7 @@ function renderBossHardSkinStack(m, compact) {
     </div>`;
 }
 
-// 3) Mobile 390×844 #mob-target-hud 血條正上方：僅 BOSS 與精英怪顯示硬皮條 ＋ 破甲層數列
+// 3) Mobile 390×844 #mob-target-hud 血條正上方：僅 BOSS 顯示硬皮條 ＋ 破甲層數列
 function renderMobTargetHudHardSkin(m) {
     if (!isHardSkinBarMob(m)) return '';
     let v = getMobHardSkinView(m);

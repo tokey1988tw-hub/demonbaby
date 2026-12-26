@@ -1012,7 +1012,7 @@ setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || 
 function classicDropMult() { return 1; }
 function trialItemDropMult(id) { return 1; }
 // 🤝 v3.7.62 有效隊伍人數＝主玩家＋未倒地傭兵，最高 8 人。寵物各拿完整經驗，但不佔掉落／金幣倍率名額。
-function partyActiveMemberCount() { return Math.min(8, 1 + ((player.allies || []).filter(a => a && !a._downed).length)); }
+function partyActiveMemberCount() { return Math.min(8, 1 + ((player.allies || []).filter(a => a && !a._downed && !a._benched).length)); }
 function partyExpShareCount() { return partyActiveMemberCount(); }   // 相容 native-preview／舊外部呼叫；不再作為除數
 function partyRewardMult() { return 1; }   // 🚫 組隊掉寶／金幣倍增已全部移除（單人＝組隊）
 function partyDropRate(rate) { return Math.min(1, Math.max(0, Number(rate) || 0)); }
@@ -1298,7 +1298,7 @@ function killMob(idx) {
     // 🤝 協力傭兵各得完整份額（以自身等級計 getExpGainMult·滿等歸0·不減其他人）。
     if (player.allies && player.allies.length && mob.exp) {
         player.allies.forEach(a => {
-            if (!a || a._downed) return;
+            if (!a || a._downed || a._benched) return;
             let _aGrowth = (a.skills && a.skills.includes('sk_fencer_growth')) ? 1.10 : 1;
             let _aPlunderExp = (!player.classicMode && !a.classicMode && a._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5（傭兵）：狩獵經驗值 +20%
             let _gain = Math.floor(_expEach * _aGrowth * _aPlunderExp * getExpGainMult(a.lv || 1));

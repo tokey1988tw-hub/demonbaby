@@ -117,7 +117,7 @@ function ironGuardTauntTarget(m) {
     let taunt = _ironGuardTauntState(m);
     if (!taunt || typeof player === 'undefined' || !player) return null;
     if (taunt.key === 'P') return !player.dead && (player.hp || 0) > 0 ? player : null;
-    return (player.allies || []).find(a => a && !a._downed && (a.curHp || 0) > 0 && threatKey(a) === taunt.key) || null;
+    return (player.allies || []).find(a => a && !a._downed && !a._benched && (a.curHp || 0) > 0 && threatKey(a) === taunt.key) || null;
 }
 function ironGuardTauntWeakensAttack(m) { return !!_ironGuardTauntState(m); }
 

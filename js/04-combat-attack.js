@@ -2699,7 +2699,7 @@ function aggroVictimPool(allies) {
 function enemyAttackChooseVictim(mob, idx) {
     try { if (typeof playMobAttack === 'function') playMobAttack(mob); } catch (e) {}   // 🔊 怪物一般攻擊音（每次普攻動作一次·不分打玩家/傭兵·查無對應則靜音）
     if (player.dead) { enemyPhysicalAttack(mob, idx, 0, null, null, true); return; }   // 玩家已死：照舊（enemyPhysicalAttack 內部即 return）
-    let allies = (player.allies || []).filter(a => a && !a._downed && (a.curHp || 0) > 0);
+    let allies = (player.allies || []).filter(a => a && !a._downed && !a._benched && (a.curHp || 0) > 0);
     let ironTarget = (typeof ironGuardTauntTarget === 'function') ? ironGuardTauntTarget(mob) : null;
     if (ironTarget === player) { enemyPhysicalAttack(mob, idx, 0, null, null, true); return; }
     if (ironTarget) { enemyAttackAlly(mob, ironTarget, true); return; }
@@ -3312,7 +3312,7 @@ function castMobMagic(mob, sk) {
     }
     let redirectable = !!sk.dmg || ['stone', 'paralyze', 'silence', 'magicseal', 'freeze', 'sleep', 'scald', 'stun', 'slowatk', 'poison', 'burn', 'bleed', 'frost_breath', 'weaken', 'disease', 'potionfrost', 'foulwater'].includes(sk.type);   // 🌊 v3.6.20 汙濁之水：單體·依仇恨權重打玩家或某傭兵（寵物中招走 js/22）
     if (!redirectable) { applyMobMagic(mob, sk); return; }
-    let allies = (player.allies || []).filter(a => a && !a._downed && (a.curHp || 0) > 0);
+    let allies = (player.allies || []).filter(a => a && !a._downed && !a._benched && (a.curHp || 0) > 0);
     let pets = (typeof petsOutList === 'function') ? petsOutList().filter(p => p && !p._downed && (p.hp || 0) > 0) : [];
     let sums = (typeof summonV2List === 'function') ? summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0) : [];   // 🧙 v3.2.82 召喚物加入魔法受害者池
     if (typeof necroSkeletonList === 'function') sums = sums.concat(necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0));   // 🏺 v3.8.12 骷髏復生實體
