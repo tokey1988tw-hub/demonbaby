@@ -1121,8 +1121,8 @@ const TRIAL_ITEM_CLASS = {
     'item_demon_search': 'dragon', 'item_demon_spy': 'dragon', 'item_yeti_heart': 'dragon', 'item_soulfire_ash': 'dragon',
     // === ⚔️ 戰士試煉（多文兌換道具：僅戰士擊殺才掉、才顯示於掉落表）===
     'new_item_207': 'warrior', 'new_item_226': 'warrior', 'new_item_225': 'warrior', 'new_item_219': 'warrior', 'item_cyclops_blood': 'warrior', 'new_item_234': 'warrior',
-    // === 👑 王族試煉（甘特：村民的遺物／馬沙：失去光明的靈魂／迪嘉勒廷 50 試煉：炎魔之心 → 黃金權杖）===
-    'new_item_197': 'royal', 'new_item_211': 'royal', 'item_lost_soul': 'royal', 'mat_flame_heart': 'royal',   // 🔧 v3.0.80 搜索狀(new_item_197)＝王族15試煉道具（黑騎士搜索隊掉·接取制）
+    // === 👑 王族試煉（甘特：村民的遺物／馬沙：失去光明的靈魂／迪嘉勒廷 50 試煉：炎魔之心 → 黃金權杖；炎魔之心兼作古代魔神製作與強化終局材料，開放全職業掉落）===
+    'new_item_197': 'royal', 'new_item_211': 'royal', 'item_lost_soul': 'royal',   // 🔧 v3.0.80 搜索狀(new_item_197)＝王族15試煉道具（黑騎士搜索隊掉·接取制）
     // === ⚔️ 劍士試煉（甘特兌換道具：僅劍士擊殺才掉、才顯示於掉落表）===
     'item_fencer_emblem': 'fencer', 'item_fencer_crest': 'fencer', 'item_fencer_oath': 'fencer'
 };
