@@ -651,7 +651,12 @@ function _roleSaveAllowed(){
     let guards = _roleReadObject(ROLE_DELETED_GUARD_KEY);
     if(guards[fp]) return false;
     let strict = (typeof _itemTransaction !== 'undefined' && !!_itemTransaction);
-    let meta = _roleReadSaveMeta(currentSlot, strict);
+    let meta;
+    try { meta = _roleReadSaveMeta(currentSlot, strict); }
+    catch(e){
+        if(strict) throw e;
+        return true;   // 🛡️ F-2：非 strict 路徑維持舊 _roleReadSavePlayer 語意，避免簽章器例外中斷戰鬥迴圈，交由寫入端 try/catch 回報
+    }
     return !meta.exists || !meta.validPlayer || meta.fp === fp;
 }
 setInterval(_roleSessionHeartbeat, 2000);
@@ -682,14 +687,20 @@ setInterval(function(){
 //    不繞過＝最終進度不落地）。旗標名沿用 v3.7.31，由此處設定與清除。
 let _lastFlushSaveOkAt = 0;
 let _lastFlushSaveSlot = null;
+let _lastFlushSaveTick = -1;
+function _resetFlushSaveDedupe(){
+    _lastFlushSaveOkAt = 0;
+    _lastFlushSaveTick = -1;
+}
 function _flushSaveNow(force){
     let gs = typeof document !== 'undefined' ? document.getElementById('game-screen') : null;
     if(!gs || gs.classList.contains('hidden')) return false; // 🛡️ 選角畫面不觸發存檔刷新，避免抹除離線快照
     if(typeof player === 'undefined' || !player || !player.cls || typeof saveGame !== 'function') return false;
     let now = Date.now();
     let slotKey = (typeof currentSlot !== 'undefined') ? currentSlot : 1;
-    // 🚀 v4.63.2 (B-2)：僅於前次 flush 存檔成功時 1 秒內免重寫（避免 visibilitychange → beforeunload → pagehide 同秒連寫 2~3 次），絕不略過呼叫端的 _roleSessionForget()
-    if(!force && _lastFlushSaveOkAt > 0 && _lastFlushSaveSlot === slotKey && now >= _lastFlushSaveOkAt && (now - _lastFlushSaveOkAt) <= 1000) return true;
+    let curTick = (typeof state !== 'undefined' && state && typeof state.ticks === 'number') ? state.ticks : -1;
+    // 🚀 v4.63.2 (B-2 / F-1)：僅於同一次隱藏連發（前次 flush 成功、1 秒內、同槽位且遊戲 tick 未前進）免重寫；切回前景即清空去重狀態，絕不漏存新進度亦絕不略過 _roleSessionForget()
+    if(!force && _lastFlushSaveOkAt > 0 && _lastFlushSaveSlot === slotKey && _lastFlushSaveTick === curTick && now >= _lastFlushSaveOkAt && (now - _lastFlushSaveOkAt) <= 1000) return true;
     if(typeof window !== 'undefined') window.__fb5CloseFlush = true;
     let ok = false;
     try { ok = (saveGame() === true); } catch(e) { ok = false; }
@@ -697,13 +708,15 @@ function _flushSaveNow(force){
     if(ok) {
         _lastFlushSaveOkAt = now;
         _lastFlushSaveSlot = slotKey;
+        _lastFlushSaveTick = curTick;
         // 🚀 關頁／切背景存檔後立刻派發待壓縮明文到 Worker（不枯等 10 秒防抖），若瀏覽器仍強殺則由下次開機 _recompressIdlePlaintextSaves 補壓
         try { if(typeof _flushPendingLzCompressions === 'function') _flushPendingLzCompressions(); } catch(e) {}
     }
     return ok;
 }
 if(typeof document !== 'undefined' && document.addEventListener)
-    document.addEventListener('visibilitychange', function(){ if(document.hidden) _flushSaveNow(); });
+    document.addEventListener('visibilitychange', function(){ if(document.hidden) _flushSaveNow(); else _resetFlushSaveDedupe(); });
+if(typeof window !== 'undefined') window.addEventListener('pageshow', _resetFlushSaveDedupe);
 if(typeof window !== 'undefined') window.addEventListener('beforeunload', function(){ _flushSaveNow(); _roleSessionForget(); });
 if(typeof window !== 'undefined') window.addEventListener('pagehide', function(){ _flushSaveNow(); _roleSessionForget(); });   // beforeunload 在背景分頁被關閉時常不觸發；bfcache 還原後心跳 2 秒內自動重新註冊
 
@@ -2789,10 +2802,20 @@ function saveGameAfterDeath() {
                 window.SaveShadow.recordSlot(currentSlot, { name: player.name, cls: player.cls, lv: player.lv, gold: player.gold });
             }
         } catch (_shErr) {}
+        // 🛡️ F-3：死亡安全快照落盤成功時同步提交補跑還原憑證，防強殺重開重複入帳
+        try {
+            if (typeof window !== 'undefined' && typeof window.offlineCatchupSaveCommitted === 'function') {
+                window.offlineCatchupSaveCommitted();
+            }
+        } catch (_ocErr) {}
         _saveFailureNotified = false;
         return true;
     } catch (e) {
         try { console.error('[saveGameAfterDeath] failed', e); } catch (_e) {}
+        if (!_saveFailureNotified && typeof logSys === 'function') {
+            _saveFailureNotified = true;
+            logSys('<span class="text-red-400 font-bold">⚠ 死亡結算存檔失敗，本次進度未寫入。復活後請手動確認存檔或先匯出備份。</span>');
+        }
         return false;
     }
 }

@@ -525,10 +525,28 @@ function _isLzManagedStorageKey(key) {
     key.startsWith('lineage_idle_relicdex') ||
     key.startsWith('fb5_pet_roster');
 }
+function _hasOtherActiveTabSession() {
+  try {
+    var raw = _lsGet('fb5_active_role_sessions_v1');
+    if (!raw) return false;
+    var reg = JSON.parse(raw);
+    if (!reg || typeof reg !== 'object' || Array.isArray(reg)) return false;
+    var selfId = (typeof _roleSessionId === 'string') ? _roleSessionId : '';
+    var now = Date.now();
+    for (var id in reg) {
+      if (id === selfId) continue;
+      var rec = reg[id];
+      if (rec && (now - (Number(rec.ts) || 0)) <= 90000) return true;
+    }
+  } catch (e) {}
+  return false;
+}
 function _recompressIdlePlaintextSaves() {
   if (_FS || typeof localStorage === 'undefined') return 0;
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return 0;
   if (typeof _itemCanWriteStorage === 'function' && !_itemCanWriteStorage()) return 0;
   if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return 0;
+  if (_hasOtherActiveTabSession()) return 0; // 🛡️ L-1：偵測到其他活躍分頁時略過背景補壓，避免與他頁寫入共用桶競態
   var queued = 0;
   try {
     var keys = [];
