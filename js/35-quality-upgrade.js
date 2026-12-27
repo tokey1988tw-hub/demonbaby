@@ -120,20 +120,27 @@ function buyQualityProtectTalisman(qty) {
     if (typeof alertSysMsg === 'function') alertSysMsg(`金幣不足！購買 ${qty} 張侏儒守護符需要 ${total.toLocaleString()} 金幣。`);
     return false;
   }
-  player.gold -= total;
-  let _gi = (typeof gainItem === 'function') ? gainItem(QUALITY_PROTECT_ITEM_ID, qty, false, true) : null;
-  if (!_gi) {
-    player.gold += total;
-    if (typeof alertSysMsg === 'function') alertSysMsg(`購買失敗（可能已達持有上限），已退回 ${total.toLocaleString()} 金幣。`);
+  const _run = () => {
+    if ((player.gold || 0) < total) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，購買已取消。');
+      return false;
+    }
+    player.gold -= total;
+    let _gi = (typeof gainItem === 'function') ? gainItem(QUALITY_PROTECT_ITEM_ID, qty, false, true) : null;
+    if (!_gi) {
+      player.gold += total;
+      if (typeof alertSysMsg === 'function') alertSysMsg(`購買失敗（可能已達持有上限），已退回 ${total.toLocaleString()} 金幣。`);
+      if (typeof updateUI === 'function') updateUI();
+      return false;
+    }
+    if (typeof logSys === 'function') logSys(`<span class="text-amber-300">🛡️ 花費 ${total.toLocaleString()} 金幣購買了【侏儒守護符】×${qty}。</span>`);
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs(true);
     if (typeof updateUI === 'function') updateUI();
-    return false;
-  }
-  if (typeof logSys === 'function') logSys(`<span class="text-amber-300">🛡️ 花費 ${total.toLocaleString()} 金幣購買了【侏儒守護符】×${qty}。</span>`);
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof renderTabs === 'function') renderTabs(true);
-  if (typeof updateUI === 'function') updateUI();
-  renderQualityUpgradeUI();
-  return true;
+    renderQualityUpgradeUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('購買侏儒守護符', _run) : _run();
 }
 
 // ⚔️ v5.1 非遺物武器依天堂R 階級限制品質上限（白1優良/綠2精良/藍3完美/紫金紅4大師；遺物與防具飾品皆為4大師）
@@ -181,41 +188,60 @@ function executeQualityUpgrade() {
     }
   }
 
-  // 扣費（不論成功失敗，材料金幣一律照扣不退還）
-  player.gold -= step.gold;
-  for (let mat of stepMats) { if (typeof consumePlayerItem === 'function') consumePlayerItem(mat.id, mat.count); }
-  if (wantProtect && typeof consumePlayerItem === 'function') consumePlayerItem(QUALITY_PROTECT_ITEM_ID, 1);
-
-  let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
-  let success = forcedSuccess || (Math.random() < step.successRate);
-  if (success) {
-    item.qualityTier = tier + 1;
-    if (forcedSuccess) player.qualityPityCounter = 0;   // 🔒 只有保底觸發的必成才歸零，自然成功不洗掉累計保底
-    let msg = forcedSuccess
-      ? `⚒️ 保底發動！${itemName} 必定升階成功，品質提升為【${QUALITY_TIER_NAMES[tier + 1]}】！（本次免耗守護符）`
-      : `⚒️ 升階成功！${itemName} 品質提升為【${QUALITY_TIER_NAMES[tier + 1]}】！`;
-    if (typeof logSys === 'function') logSys(`<span style="color:${QUALITY_TIER_COLORS[tier + 1]};font-weight:bold;">${msg}</span>`);
-  } else {
-    player.qualityPityCounter += 1;
-    if (wantProtect) {
-      item.qualityTier = tier;   // 🛡️ 守護符防降階：維持原品質不降階
-      if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">🛡️ 升階失敗，但【侏儒守護符】發動防護！${itemName} 維持【${QUALITY_TIER_NAMES[tier]}】品質不降階。（保底進度 ${player.qualityPityCounter}/${QUALITY_PITY_THRESHOLD}）</span>`);
-    } else {
-      let newTier = Math.max(0, tier - 1);   // 🔒 失敗降一階，普通(0)是地板
-      item.qualityTier = newTier;
-      if (typeof logSys === 'function') logSys(`<span class="text-red-400 font-bold">⚒️ 升階失敗……${itemName} 的品質從【${QUALITY_TIER_NAMES[tier]}】跌落為【${QUALITY_TIER_NAMES[newTier]}】。（保底進度 ${player.qualityPityCounter}/${QUALITY_PITY_THRESHOLD}）</span>`);
+  const _run = () => {
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊使用過期 tier 或保底狀態覆蓋剛升階結果
+    if (getQualityTargetItem() !== item || (item.qualityTier || 0) !== tier ||
+        ((player.qualityPityCounter || 0) >= QUALITY_PITY_THRESHOLD) !== forcedSuccess) return false;
+    // 🔒 v4.63.0 (N-3)：全數包入 runItemTransaction，任一扣料或儲存失敗即完整回滾金幣、倉庫與裝備品質
+    if ((player.gold || 0) < step.gold) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，品質升階已取消。');
+      return false;
     }
-  }
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof renderTabs === 'function') renderTabs();
-  if (typeof updateUI === 'function') updateUI();
-  renderQualityUpgradeUI();
-  return success;
+    player.gold -= step.gold;
+    for (let mat of stepMats) {
+      if (typeof consumePlayerItem !== 'function' || !consumePlayerItem(mat.id, mat.count)) {
+        if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('材料扣除失敗，品質升階已取消。');
+        return false;
+      }
+    }
+    if (wantProtect && (typeof consumePlayerItem !== 'function' || !consumePlayerItem(QUALITY_PROTECT_ITEM_ID, 1))) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('守護符扣除失敗，品質升階已取消。');
+      return false;
+    }
+
+    let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
+    let success = forcedSuccess || (Math.random() < step.successRate);
+    if (success) {
+      item.qualityTier = tier + 1;
+      if (forcedSuccess) player.qualityPityCounter = 0;   // 🔒 只有保底觸發的必成才歸零，自然成功不洗掉累計保底
+      let msg = forcedSuccess
+        ? `⚒️ 保底發動！${itemName} 必定升階成功，品質提升為【${QUALITY_TIER_NAMES[tier + 1]}】！（本次免耗守護符）`
+        : `⚒️ 升階成功！${itemName} 品質提升為【${QUALITY_TIER_NAMES[tier + 1]}】！`;
+      if (typeof logSys === 'function') logSys(`<span style="color:${QUALITY_TIER_COLORS[tier + 1]};font-weight:bold;">${msg}</span>`);
+    } else {
+      player.qualityPityCounter += 1;
+      if (wantProtect) {
+        item.qualityTier = tier;   // 🛡️ 守護符防降階：維持原品質不降階
+        if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">🛡️ 升階失敗，但【侏儒守護符】發動防護！${itemName} 維持【${QUALITY_TIER_NAMES[tier]}】品質不降階。（保底進度 ${player.qualityPityCounter}/${QUALITY_PITY_THRESHOLD}）</span>`);
+      } else {
+        let newTier = Math.max(0, tier - 1);   // 🔒 失敗降一階，普通(0)是地板
+        item.qualityTier = newTier;
+        if (typeof logSys === 'function') logSys(`<span class="text-red-400 font-bold">⚒️ 升階失敗……${itemName} 的品質從【${QUALITY_TIER_NAMES[tier]}】跌落為【${QUALITY_TIER_NAMES[newTier]}】。（保底進度 ${player.qualityPityCounter}/${QUALITY_PITY_THRESHOLD}）</span>`);
+      }
+    }
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs();
+    if (typeof updateUI === 'function') updateUI();
+    renderQualityUpgradeUI();
+    return success;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('品質升階', _run) : _run();
 }
 
 // ---------- 三、渲染 UI ----------
 function renderQualityUpgradeUI(targetContainer) {
+  if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderQualityUpgradeUI, arguments)) return;
   let cont = targetContainer || document.getElementById('interaction-content') || document.getElementById('town-interaction-container');
   if (!cont) return;
   if (typeof player === 'undefined' || !player) return;

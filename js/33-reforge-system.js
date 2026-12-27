@@ -630,7 +630,7 @@ function countPlayerItem(itemId, altId) {
 }
 
 function consumePlayerItem(itemId, count, altId) {
-  if (!player || count <= 0) return false;
+  if (!player || !Number.isFinite(count) || count <= 0) return false;
   let remaining = count;
   function consumeFromInv(id) {
     if (remaining <= 0 || !player.inv) return;
@@ -639,7 +639,8 @@ function consumePlayerItem(itemId, count, altId) {
     let gone = new Set();
     for (let st of stacks) {
       if (remaining <= 0) break;
-      let c = Number(st.cnt) || 1;
+      let c = (st.cnt == null) ? 1 : Number(st.cnt);
+      if (!Number.isFinite(c) || c <= 0) continue;
       let d = Math.min(c, remaining);
       st.cnt = c - d;
       remaining -= d;
@@ -647,13 +648,30 @@ function consumePlayerItem(itemId, count, altId) {
     }
     if (gone.size) player.inv = player.inv.filter(i => !(i && gone.has(i.uid)));
   }
+  function consumeFromWh(id) {
+    if (remaining <= 0 || typeof whConsumeId !== 'function') return;
+    let whAvail = (typeof whCountId === 'function') ? Math.max(0, Number(whCountId(id)) || 0) : remaining;
+    let whTake = Math.min(remaining, whAvail);
+    if (whTake <= 0) return;
+    let taken = whConsumeId(id, whTake);
+    if (taken < whTake && typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+      _itemTransactionAbort('倉庫材料扣除失敗，操作已取消。');
+    }
+    remaining -= taken;
+  }
   consumeFromInv(itemId);
-  if (remaining > 0 && typeof whConsumeId === 'function') remaining -= whConsumeId(itemId, remaining);
+  consumeFromWh(itemId);
   if (remaining > 0 && altId) {
     consumeFromInv(altId);
-    if (remaining > 0 && typeof whConsumeId === 'function') remaining -= whConsumeId(altId, remaining);
+    consumeFromWh(altId);
   }
-  return remaining <= 0;
+  if (remaining > 0) {
+    if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+      _itemTransactionAbort('材料不足或扣除失敗，操作已取消。');
+    }
+    return false;
+  }
+  return true;
 }
 
 function rollReforgeAffixTier(cfg) {
@@ -739,13 +757,39 @@ function _reforgeCheckResources(tierCfg, costMultiplier) {
   return { ok: true, gold: requiredGold };
 }
 
-function _reforgeDeductResources(tierCfg, costMultiplier) {
-  let requiredGold = tierCfg.gold * costMultiplier;
+function _reforgeDeductResources(tierCfg, costMultiplier, rollsCount) {
+  let runs = Math.max(1, Math.floor(Number(rollsCount) || 1));
+  let requiredGold = tierCfg.gold * costMultiplier * runs;
+  if ((player.gold || 0) < requiredGold) {
+    if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，重鑄已取消。');
+    return 0;
+  }
   player.gold -= requiredGold;
   for (let mat of _reforgeTierMaterials(tierCfg)) {
-    consumePlayerItem(mat.id, mat.count * costMultiplier, mat.altId);
+    let need = mat.count * costMultiplier * runs;
+    if (!consumePlayerItem(mat.id, need, mat.altId)) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('材料扣除失敗，重鑄已取消。');
+      return 0;
+    }
   }
   return requiredGold;
+}
+
+function _reforgeCalcMaxAffordableRolls(tierCfg, costMultiplier, maxRolls) {
+  let limit = Math.max(0, Math.floor(Number(maxRolls) || 0));
+  if (limit <= 0) return 0;
+  let goldPerRoll = tierCfg.gold * costMultiplier;
+  if (goldPerRoll > 0) {
+    limit = Math.min(limit, Math.floor((player.gold || 0) / goldPerRoll));
+  }
+  for (let mat of _reforgeTierMaterials(tierCfg)) {
+    let needPerRoll = mat.count * costMultiplier;
+    if (needPerRoll > 0) {
+      let have = countPlayerItem(mat.id, mat.altId);
+      limit = Math.min(limit, Math.floor(have / needPerRoll));
+    }
+  }
+  return Math.max(0, limit);
 }
 
 function _buildAffixObj(chosen, rolledTier) {
@@ -817,41 +861,100 @@ function _reforgeRollCandidate(item, itemType, tierCfg) {
   return newAffixes;
 }
 
-function getReforgePending() {
-  let item = getReforgeTargetItem();
-  if (!_reforgePending || !item) return null;
+// 💾 v4.63.0 (N-4)：待確認重鑄結果改存 player.reforgePending（隨存檔與交易快照同步持久化／回滾）
+function _getReforgePendingRaw() {
+  if (typeof player === 'undefined' || !player) return null;
+  let p = player.reforgePending;
+  if (!p || typeof p !== 'object' || !p.uid || !Array.isArray(p.newAffixes) || p.newAffixes.length === 0) return null;
+  return p;
+}
+
+function _setReforgePending(pendingObj) {
+  _reforgePending = pendingObj || null;
+  if (typeof player === 'undefined' || !player) return;
+  if (pendingObj) player.reforgePending = pendingObj;
+  else delete player.reforgePending;
+}
+
+function _reforgePendingHasRare(pending) {
+  if (!pending || !Array.isArray(pending.newAffixes)) return false;
+  let locked = (pending.lockedIndices && typeof pending.lockedIndices === 'object') ? pending.lockedIndices : {};
+  let rareMin = _reforgeTierRank('mythic');
+  for (let i = 0; i < pending.newAffixes.length; i++) {
+    if (locked[i]) continue;
+    let a = pending.newAffixes[i];
+    if (a && _reforgeTierRank(a.tier) >= rareMin) return true;
+  }
+  return false;
+}
+
+function _confirmOverwriteRarePending(currentItemUid) {
+  let curPending = _getReforgePendingRaw();
+  if (!curPending || !_reforgePendingHasRare(curPending)) return true;
+  if (typeof confirm !== 'function') return true;
+  let sameItem = curPending.uid === currentItemUid;
+  let msg = sameItem
+    ? '此裝備尚有未套用的【神話／創世】待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？'
+    : '另一件裝備（含已卸下裝備）尚有未套用的【神話／創世】待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？';
+  return !!confirm(msg);
+}
+
+function getReforgePending(targetItem) {
+  let item = targetItem || getReforgeTargetItem();
+  let p = _getReforgePendingRaw();
+  _reforgePending = p;
+  if (!p || !item) return null;
   let uid = item.uid || item.id;
-  return _reforgePending.uid === uid ? _reforgePending : null;
+  if (p.uid !== uid) return null;
+  if (p.itemId && p.itemId !== item.id) return null;
+  return p;
 }
 
 function applyPendingReforge() {
   let item = getReforgeTargetItem();
-  let pending = getReforgePending();
+  let pending = getReforgePending(item);
   if (!item || !pending) return false;
-  item.reforgeAffixes = pending.newAffixes.map(a => Object.assign({}, a));
-  _reforgePending = null;
-  try { if (typeof playSfx === 'function') playSfx('enchant'); } catch (e) {}
-  if (typeof logSys === 'function') {
-    let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
-    let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
-    let res = getReforgeResonance(item.reforgeAffixes);
-    logSys('<span class="text-emerald-300 font-bold">✅【奇岩黑市重鑄所】</span>已套用【' + full + '】的新詞綴！' + (res.level > 0 ? ` <span style="color:${res.color};font-weight:bold;">${res.label}</span>` : ''));
-  }
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof updateUI === 'function') updateUI();
-  if (typeof saveGame === 'function') saveGame();
-  renderReforgeMasterUI();
-  return true;
+  const _run = () => {
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pending) return false;
+    item.reforgeAffixes = pending.newAffixes.map(a => Object.assign({}, a));
+    _setReforgePending(null);
+    if (typeof playSfx === 'function') {
+      if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+        try { playSfx('enchant'); } catch (e) {}
+      }
+    }
+    if (typeof logSys === 'function') {
+      let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+      let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
+      let res = getReforgeResonance(item.reforgeAffixes);
+      logSys('<span class="text-emerald-300 font-bold">✅【奇岩黑市重鑄所】</span>已套用【' + full + '】的新詞綴！' + (res.level > 0 ? ` <span style="color:${res.color};font-weight:bold;">${res.label}</span>` : ''));
+    }
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('套用重鑄詞綴', _run) : _run();
 }
 
 function discardPendingReforge() {
-  if (!_reforgePending) return false;
-  _reforgePending = null;
-  if (typeof logSys === 'function') {
-    logSys('<span class="text-slate-300">↩【奇岩黑市重鑄所】已放棄新詞綴，保留原有詞綴不變。</span>');
+  let pending = getReforgePending();
+  if (!pending) return false;
+  if (_reforgePendingHasRare(pending) && typeof confirm === 'function') {
+    if (!confirm('待確認結果包含【神話／創世】詞綴，確定要放棄並保留原詞綴嗎？')) return false;
   }
-  renderReforgeMasterUI();
-  return true;
+  const _run = () => {
+    if (_getReforgePendingRaw() !== pending) return false;
+    _setReforgePending(null);
+    if (typeof logSys === 'function') {
+      logSys('<span class="text-slate-300">↩【奇岩黑市重鑄所】已放棄新詞綴，保留原有詞綴不變。</span>');
+    }
+    if (typeof saveGame === 'function') saveGame();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('放棄待確認詞綴', _run) : _run();
 }
 
 function setReforgeAutoTarget(tierKey) {
@@ -886,6 +989,10 @@ function executeReforgingAction() {
     if (typeof alertSysMsg === 'function') alertSysMsg('此裝備無法重鑄！僅武器、防具、飾品可進行重鑄。');
     return false;
   }
+  let itemUid = item.uid || item.id;
+  let pendingAtClick = _getReforgePendingRaw();
+  if (!_confirmOverwriteRarePending(itemUid)) return false;
+
   let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier1;
   let costMultiplier = _reforgeLockMultiplier(item);
   let chk = _reforgeCheckResources(tierCfg, costMultiplier);
@@ -894,43 +1001,60 @@ function executeReforgingAction() {
     return false;
   }
 
-  _reforgeDeductResources(tierCfg, costMultiplier);
+  const _run = () => {
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending 或鎖定倍率執行
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier) return false;
+    // 🔒 v4.63.0 (N-3)：扣費與重鑄結果包入 runItemTransaction，儲存或倉庫異常時完整回滾
+    let spent = _reforgeDeductResources(tierCfg, costMultiplier, 1);
+    if (!spent && tierCfg.gold * costMultiplier > 0) return false;
 
-  let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
-  let newAffixes = _reforgeRollCandidate(item, itemType, tierCfg);
-  let pityHit = !!newAffixes._pityTriggered;
-  let cleanAffixes = newAffixes.map(a => Object.assign({}, a));
-  let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
-  let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
+    let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
+    let newAffixes = _reforgeRollCandidate(item, itemType, tierCfg);
+    let pityHit = !!newAffixes._pityTriggered;
+    let cleanAffixes = newAffixes.map(a => Object.assign({}, a));
+    let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+    let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
 
-  if (hadOld) {
-    _reforgePending = {
-      uid: item.uid || item.id,
-      newAffixes: cleanAffixes,
-      rollsCount: 1,
-      hitTarget: pityHit,
-      targetTier: pityHit ? tierCfg.pityTier : null,
-      tierKey: tierCfg.id,
-      pityTriggered: pityHit
-    };
-    try { if (typeof playSfx === 'function') playSfx('enchant'); } catch (e) {}
-    if (typeof logSys === 'function') {
-      logSys('<span class="text-amber-300 font-bold">✨【奇岩黑市重鑄所】</span>已為【' + full + '】洗出新詞綴' + (pityHit ? '（<b class="text-pink-300">🔥 觸發保底！</b>）' : '') + '，請於下方選擇「套用新詞綴」或「保留原詞綴」。');
+    if (hadOld) {
+      _setReforgePending({
+        uid: itemUid,
+        itemId: item.id,
+        newAffixes: cleanAffixes,
+        lockedIndices: Object.assign({}, _reforgeLockedIndices),
+        rollsCount: 1,
+        hitTarget: pityHit,
+        targetTier: pityHit ? tierCfg.pityTier : null,
+        tierKey: tierCfg.id,
+        pityTriggered: pityHit
+      });
+      if (typeof playSfx === 'function') {
+        if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+          try { playSfx('enchant'); } catch (e) {}
+        }
+      }
+      if (typeof logSys === 'function') {
+        logSys('<span class="text-amber-300 font-bold">✨【奇岩黑市重鑄所】</span>已為【' + full + '】洗出新詞綴' + (pityHit ? '（<b class="text-pink-300">🔥 觸發保底！</b>）' : '') + '，請於下方選擇「套用新詞綴」或「保留原詞綴」。');
+      }
+    } else {
+      item.reforgeAffixes = cleanAffixes;
+      _setReforgePending(null);
+      if (typeof playSfx === 'function') {
+        if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+          try { playSfx('enchant'); } catch (e) {}
+        }
+      }
+      if (typeof logSys === 'function') {
+        logSys('<span class="text-amber-300 font-bold">✨【奇岩黑市重鑄所】</span>成功為【' + full + '】重鑄了 ' + cleanAffixes.length + ' 條詞綴！' + (pityHit ? '（<b class="text-pink-300">🔥 觸發保底！</b>）' : ''));
+      }
     }
-  } else {
-    item.reforgeAffixes = cleanAffixes;
-    _reforgePending = null;
-    try { if (typeof playSfx === 'function') playSfx('enchant'); } catch (e) {}
-    if (typeof logSys === 'function') {
-      logSys('<span class="text-amber-300 font-bold">✨【奇岩黑市重鑄所】</span>成功為【' + full + '】重鑄了 ' + cleanAffixes.length + ' 條詞綴！' + (pityHit ? '（<b class="text-pink-300">🔥 觸發保底！</b>）' : ''));
-    }
-  }
 
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof updateUI === 'function') updateUI();
-  if (typeof saveGame === 'function') saveGame();
-  renderReforgeMasterUI();
-  return true;
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('黑市重鑄', _run) : _run();
 }
 
 function executeAutoReforgeAction() {
@@ -952,6 +1076,10 @@ function executeAutoReforgeAction() {
     return false;
   }
 
+  let itemUid = item.uid || item.id;
+  let pendingAtClick = _getReforgePendingRaw();
+  if (!_confirmOverwriteRarePending(itemUid)) return false;
+
   let costMultiplier = _reforgeLockMultiplier(item);
   let firstChk = _reforgeCheckResources(tierCfg, costMultiplier);
   if (!firstChk.ok) {
@@ -960,69 +1088,86 @@ function executeAutoReforgeAction() {
   }
 
   let maxRolls = Math.max(1, Math.min(100, Math.floor(Number(_reforgeAutoMaxRolls) || 20)));
-  let rollsDone = 0;
-  let totalGoldSpent = 0;
-  let hit = false;
-  let pityHit = false;
-  let lastAffixes = null;
-  let stopReason = '已達上限次數';
 
-  for (let r = 0; r < maxRolls; r++) {
-    let chk = _reforgeCheckResources(tierCfg, costMultiplier);
-    if (!chk.ok) { stopReason = '金幣或材料耗盡'; break; }
-    totalGoldSpent += _reforgeDeductResources(tierCfg, costMultiplier);
-    rollsDone++;
-    lastAffixes = _reforgeRollCandidate(item, itemType, tierCfg);
-    if (lastAffixes._pityTriggered) pityHit = true;
-    if (_reforgeHitTarget(lastAffixes, targetTier)) {
-      hit = true;
-      stopReason = '命中目標品階';
-      break;
+  const _run = () => {
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending 或鎖定倍率執行
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier) return false;
+    // 🚀 v4.63.0 (N-7 + N-3)：先計可負擔上限並於記憶體跑完連洗，再一次性批次扣金幣／倉庫並透過 runItemTransaction 原子落盤
+    let affordableRolls = _reforgeCalcMaxAffordableRolls(tierCfg, costMultiplier, maxRolls);
+    if (affordableRolls <= 0) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣或材料不足，自動連洗已取消。');
+      return false;
     }
-  }
 
-  if (!lastAffixes || rollsDone <= 0) return false;
-  let cleanAffixes = lastAffixes.map(a => Object.assign({}, a));
+    let rollsDone = 0;
+    let hit = false;
+    let pityHit = false;
+    let lastAffixes = null;
+    let stopReason = (affordableRolls < maxRolls) ? '金幣或材料耗盡' : '已達上限次數';
 
-  let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
-  let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
-  let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
-  let targetBadge = REFORGE_TIER_META[targetTier].badge;
+    for (let r = 0; r < affordableRolls; r++) {
+      rollsDone++;
+      lastAffixes = _reforgeRollCandidate(item, itemType, tierCfg);
+      if (lastAffixes._pityTriggered) pityHit = true;
+      if (_reforgeHitTarget(lastAffixes, targetTier)) {
+        hit = true;
+        stopReason = '命中目標品階';
+        break;
+      }
+    }
 
-  if (hadOld) {
-    _reforgePending = {
-      uid: item.uid || item.id,
-      newAffixes: cleanAffixes,
-      rollsCount: rollsDone,
-      hitTarget: hit,
-      targetTier: targetTier,
-      tierKey: tierCfg.id,
-      pityTriggered: pityHit
-    };
-  } else {
-    item.reforgeAffixes = cleanAffixes;
-    _reforgePending = null;
-  }
+    if (!lastAffixes || rollsDone <= 0) return false;
+    let totalGoldSpent = _reforgeDeductResources(tierCfg, costMultiplier, rollsDone);
+    if (!totalGoldSpent && tierCfg.gold * costMultiplier * rollsDone > 0) return false;
 
-  try { if (typeof playSfx === 'function') playSfx('enchant'); } catch (e) {}
-  if (typeof logSys === 'function') {
-    let outcome = hit
-      ? `<span class="text-emerald-300 font-bold">成功命中 ${targetBadge} 以上詞綴！</span>${hadOld ? '請於下方確認是否套用。' : ''}`
-      : `<span class="text-slate-300">${stopReason}，未命中 ${targetBadge} 以上詞綴。</span>${hadOld ? '已保留原詞綴並顯示最後一次結果供確認。' : ''}`;
-    logSys(`<span class="text-amber-300 font-bold">⚡【奇岩黑市自動連洗】</span>【${full}】共執行 ${rollsDone} 次（消耗 ${totalGoldSpent.toLocaleString()} 金幣）：${outcome}`);
-  }
+    let cleanAffixes = lastAffixes.map(a => Object.assign({}, a));
+    let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
+    let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+    let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
+    let targetBadge = REFORGE_TIER_META[targetTier].badge;
 
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof updateUI === 'function') updateUI();
-  if (typeof saveGame === 'function') saveGame();
-  renderReforgeMasterUI();
-  return { rollsDone: rollsDone, hit: hit, totalGoldSpent: totalGoldSpent };
+    if (hadOld) {
+      _setReforgePending({
+        uid: itemUid,
+        itemId: item.id,
+        newAffixes: cleanAffixes,
+        lockedIndices: Object.assign({}, _reforgeLockedIndices),
+        rollsCount: rollsDone,
+        hitTarget: hit,
+        targetTier: targetTier,
+        tierKey: tierCfg.id,
+        pityTriggered: pityHit
+      });
+    } else {
+      item.reforgeAffixes = cleanAffixes;
+      _setReforgePending(null);
+    }
+
+    if (typeof playSfx === 'function') {
+      if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+        try { playSfx('enchant'); } catch (e) {}
+      }
+    }
+    if (typeof logSys === 'function') {
+      let outcome = hit
+        ? `<span class="text-emerald-300 font-bold">成功命中 ${targetBadge} 以上詞綴！</span>${hadOld ? '請於下方確認是否套用。' : ''}`
+        : `<span class="text-slate-300">${stopReason}，未命中 ${targetBadge} 以上詞綴。</span>${hadOld ? '已保留原詞綴並顯示最後一次結果供確認。' : ''}`;
+      logSys(`<span class="text-amber-300 font-bold">⚡【奇岩黑市自動連洗】</span>【${full}】共執行 ${rollsDone} 次（消耗 ${totalGoldSpent.toLocaleString()} 金幣）：${outcome}`);
+    }
+
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return { rollsDone: rollsDone, hit: hit, totalGoldSpent: totalGoldSpent };
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('黑市自動連洗', _run) : _run();
 }
 
 function selectReforgeItem(uid) {
   _reforgeSelectedUid = uid;
   _reforgeLockedIndices = {};
-  _reforgePending = null;
+  // 💾 v4.63.0 (N-4)：切換裝備瀏覽不再直接清空 player.reforgePending，避免誤切點掉未套用的神話／創世詞綴
   _reforgeWeaponFocus = null;   // 切換裝備時依該武器自動重置最佳路線
   renderReforgeMasterUI();
 }
@@ -1054,6 +1199,7 @@ function toggleReforgeLock(slotIndex) {
 }
 
 function renderReforgeMasterUI(targetContainer) {
+  if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderReforgeMasterUI, arguments)) return;
   let cont = targetContainer || document.getElementById('interaction-content') || document.getElementById('town-interaction-container');
   if (!cont) return;
 
@@ -1067,8 +1213,10 @@ function renderReforgeMasterUI(targetContainer) {
     }
   }
 
+  let savedPending = _getReforgePendingRaw();
   if (!_reforgeSelectedUid && playerGears.length > 0) {
-    _reforgeSelectedUid = playerGears[0].uid || playerGears[0].id;
+    let pendingMatch = savedPending && playerGears.find(g => (g.uid || g.id) === savedPending.uid);
+    _reforgeSelectedUid = pendingMatch ? (pendingMatch.uid || pendingMatch.id) : (playerGears[0].uid || playerGears[0].id);
   }
 
   let selectedItem = getReforgeTargetItem();
@@ -1118,6 +1266,7 @@ function renderReforgeMasterUI(targetContainer) {
     let d = (typeof DB !== 'undefined' && DB.items && DB.items[g.id]) || {};
     let uid = g.uid || g.id;
     let isSel = (uid === _reforgeSelectedUid);
+    let hasPendingHere = !!(savedPending && savedPending.uid === uid);
     let affs = Array.isArray(g.reforgeAffixes) ? g.reforgeAffixes : [];
     let affCount = affs.length;
     let gSlots = getReforgeMaxSlots(g);
@@ -1129,12 +1278,12 @@ function renderReforgeMasterUI(targetContainer) {
     });
     let res = getReforgeResonance(affs);
     html += `
-      <div onclick="selectReforgeItem('${uid}')" style="padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid ${isSel ? '#f59e0b' : (d.mythic ? 'rgba(244,114,182,0.45)' : (gMeta ? gMeta.borderColor + '55' : '#374151'))};background:${isSel ? 'rgba(245,158,11,0.18)' : 'rgba(31,41,55,0.5)'};">
+      <div onclick="selectReforgeItem('${uid}')" style="padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid ${isSel ? '#f59e0b' : (hasPendingHere ? '#10b981' : (d.mythic ? 'rgba(244,114,182,0.45)' : (gMeta ? gMeta.borderColor + '55' : '#374151')))};background:${isSel ? 'rgba(245,158,11,0.18)' : (hasPendingHere ? 'rgba(16,185,129,0.12)' : 'rgba(31,41,55,0.5)')};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
           <div style="font-size:12px;color:${isSel ? '#fbbf24' : (d.mythic ? '#fda4af' : (gMeta ? gMeta.color : '#e5e7eb'))};font-weight:${isSel || d.mythic || (gMeta && gMeta.rank >= 3) ? 'bold' : 'normal'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
             <span style="color:#60a5fa;font-size:10px;">[裝]</span> ${g.en ? '+' + g.en + ' ' : ''}${d.n || g.id}
           </div>
-          ${d.mythic ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#701a75;color:#fbcfe8;border:1px solid #f472b6;flex-shrink:0;">4槽</span>' : (gMeta && gSlots < 3 ? `<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(15,23,42,0.85);color:${gMeta.color};border:1px solid ${gMeta.borderColor};flex-shrink:0;">${gSlots}槽</span>` : '')}
+          ${hasPendingHere ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#065f46;color:#a7f3d0;border:1px solid #34d399;flex-shrink:0;">待確認</span>' : (d.mythic ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#701a75;color:#fbcfe8;border:1px solid #f472b6;flex-shrink:0;">4槽</span>' : (gMeta && gSlots < 3 ? `<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(15,23,42,0.85);color:${gMeta.color};border:1px solid ${gMeta.borderColor};flex-shrink:0;">${gSlots}槽</span>` : ''))}
         </div>
         <div style="font-size:11px;color:${affCount ? topColor : '#9ca3af'};margin-top:2px;display:flex;justify-content:space-between;">
           <span>${affCount ? `已附 ${affCount}/${gSlots} 詞綴` : `尚未重鑄（上限 ${gSlots} 槽）`}</span>
@@ -1235,13 +1384,14 @@ function renderReforgeMasterUI(targetContainer) {
         <div style="margin-top:10px;background:rgba(16,42,36,0.78);border:1px solid #10b981;border-radius:6px;padding:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">
             <span style="font-size:13px;font-weight:bold;color:#6ee7b7;">${headNote}</span>
-            ${pRes.level > 0 ? `<span style="font-size:11px;font-weight:bold;color:${pRes.color};">${pRes.label}</span>` : '<span style="font-size:11px;color:#a7f3d0;">關閉或換裝備將保留原詞綴</span>'}
+            ${pRes.level > 0 ? `<span style="font-size:11px;font-weight:bold;color:${pRes.color};">${pRes.label}</span>` : '<span style="font-size:11px;color:#a7f3d0;">重整頁面仍會保留待確認結果；套用前原詞綴不受影響</span>'}
           </div>
           <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:9px;">
       `;
+      let pendingLocks = (pending.lockedIndices && typeof pending.lockedIndices === 'object') ? pending.lockedIndices : _reforgeLockedIndices;
       for (let s = 0; s < pending.newAffixes.length; s++) {
         let na = pending.newAffixes[s];
-        let isLk = !!_reforgeLockedIndices[s];
+        let isLk = !!pendingLocks[s];
         let nm = na && REFORGE_TIER_META[na.tier] ? REFORGE_TIER_META[na.tier] : { color: '#4ade80', badge: '', bg: 'rgba(15,13,19,0.85)' };
         html += `
           <div style="background:${nm.bg};border:1px solid ${nm.color};padding:5px 9px;border-radius:4px;display:flex;justify-content:space-between;align-items:center;gap:6px;">

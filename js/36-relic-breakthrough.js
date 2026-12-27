@@ -3,7 +3,7 @@
 //   武器類遺物 → 固定傷害%加成（一星+25%／二星+50%／三星+100%），沒有詞綴、沒有重置。
 //   防具／飾品類遺物 → 隨機詞綴綁定制：首次突破從詞綴池隨機抽 1 種綁定，之後星級只針對同一條加值；可花費材料重置(100%成功)重骰。
 //   全系統風險最高的機制：武器突破失敗直接摧毀裝備（不是降階，是消失）；防具失敗打回未突破；飾品失敗只清詞綴。
-//   保底：角色全域累計失敗計數，滿 10 次時下一次挑戰必定成功（不分星級/不分裝備/不分突破或重置）。
+//   保底：角色全域累計突破失敗計數，滿 10 次時下一次突破必定成功（不分星級/不分裝備；100% 重置詞綴不消耗亦不累計保底）。
 //         ⚠️ 一般天然成功不會清空計數——只有保底本身觸發的那次成功才歸零，失敗次數會持續累計、不因中途賭贏而被洗掉。
 // ============================================================
 'use strict';
@@ -66,7 +66,7 @@ const RELIC_BREAKTHROUGH_STEPS = [
 ];
 
 const RELIC_RESET_COST = { gold: 500000, materials: [{ id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 3 }] };
-const RELIC_RESET_SUCCESS_RATE = 1.00;   // 🔒 用戶定案：防具/飾品重置固定 100% 成功（武器完全沒有重置功能，見 getRelicPoolType 呼叫端的 wpn 排除）
+// 🔒 防具／飾品重置固定 100% 成功且不消耗突破保底（武器與遺物石無重置功能）
 const RELIC_PITY_THRESHOLD = 10;   // 累計突破失敗滿此數，下一次突破必定成功（100% 重置不消耗保底）
 const RELIC_PROTECT_ITEM_ID = 'item_relic_protect';   // 🛡️ v3.9.10 亞丁王室護符（防爆保護符）
 const RELIC_PROTECT_GOLD_PRICE = 250000000;   // 亞丁祭壇金幣直購原價 2.5 億（享持城 8 折＝2 億）
@@ -147,6 +147,10 @@ function getRelicProtectUnitPrice() {
   return (typeof shopPrice === 'function') ? shopPrice(RELIC_PROTECT_GOLD_PRICE) : RELIC_PROTECT_GOLD_PRICE;
 }
 
+function _relicMissingBoundAffix(poolType, item, star) {
+  return (poolType === 'armor' || poolType === 'accessory') && (star || 0) > 0 && !findRelicAffixDef(poolType, item && item.relicAffixKey);
+}
+
 function _relicNeedsProtect(poolType, item, star) {
   if (poolType === 'relicstone') return star > 0;   // 💎 v7.0 滿值遺物石：1★+ 失敗防降星
   if (poolType === 'weapon') return true;   // 武器遺物任何星級失敗皆會爆裝，均需護符防護
@@ -163,20 +167,27 @@ function buyRelicProtectTalisman(qty) {
     if (typeof alertSysMsg === 'function') alertSysMsg(`金幣不足！購買 ${qty} 張亞丁王室護符需要 ${total.toLocaleString()} 金幣。`);
     return false;
   }
-  player.gold -= total;
-  let _gi = (typeof gainItem === 'function') ? gainItem(RELIC_PROTECT_ITEM_ID, qty, false, true) : null;
-  if (!_gi) {
-    player.gold += total;
-    if (typeof alertSysMsg === 'function') alertSysMsg(`購買失敗（可能已達持有上限），已退回 ${total.toLocaleString()} 金幣。`);
+  const _run = () => {
+    if ((player.gold || 0) < total) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，購買已取消。');
+      return false;
+    }
+    player.gold -= total;
+    let _gi = (typeof gainItem === 'function') ? gainItem(RELIC_PROTECT_ITEM_ID, qty, false, true) : null;
+    if (!_gi) {
+      player.gold += total;
+      if (typeof alertSysMsg === 'function') alertSysMsg(`購買失敗（可能已達持有上限），已退回 ${total.toLocaleString()} 金幣。`);
+      if (typeof updateUI === 'function') updateUI();
+      return false;
+    }
+    if (typeof logSys === 'function') logSys(`<span class="text-sky-300">🛡️ 花費 ${total.toLocaleString()} 金幣購買了【亞丁王室護符】×${qty}。</span>`);
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs(true);
     if (typeof updateUI === 'function') updateUI();
-    return false;
-  }
-  if (typeof logSys === 'function') logSys(`<span class="text-sky-300">🛡️ 花費 ${total.toLocaleString()} 金幣購買了【亞丁王室護符】×${qty}。</span>`);
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof renderTabs === 'function') renderTabs(true);
-  if (typeof updateUI === 'function') updateUI();
-  renderRelicBreakthroughUI();
-  return true;
+    renderRelicBreakthroughUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('購買亞丁王室護符', _run) : _run();
 }
 
 // 從對應詞綴池隨機挑 1 種，回傳 key（不含數值，數值依星級即時查表，見 applyRelicAffix）
@@ -197,6 +208,13 @@ function executeRelicBreakthrough() {
   if (!poolType) { if (typeof alertSysMsg === 'function') alertSysMsg('此裝備無法突破！僅武器、防具、飾品類遺物可進行遺物突破。'); return false; }
   let star = item.relicStar || 0;
   if (star >= RELIC_BREAKTHROUGH_STEPS.length) { if (typeof alertSysMsg === 'function') alertSysMsg('此遺物已達最高星級「★★★」，無法再突破！'); return false; }
+  // 🔒 v4.63.0 (N-2 方案 A)：已失去詞綴的飾品／防具遺物須先重置重新綁定詞綴，才可繼續突破（杜絕零風險免護符白嫖升星）
+  if (_relicMissingBoundAffix(poolType, item, star)) {
+    let lockMsg = '此遺物目前尚未綁定詞綴，請先使用下方「🔄 重置詞綴（100% 成功）」重新綁定詞綴後，再繼續突破！';
+    if (typeof alertSysMsg === 'function') alertSysMsg(lockMsg);
+    else if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">🔒 ${lockMsg}</span>`);
+    return false;
+  }
   let step = RELIC_BREAKTHROUGH_STEPS[star];
 
   if (!player.relicPityCounter) player.relicPityCounter = 0;
@@ -218,114 +236,152 @@ function executeRelicBreakthrough() {
     }
   }
 
-  // 扣費（不論成功失敗，材料金幣一律照扣不退還）
-  player.gold -= step.gold;
-  for (let mat of stepMats) { if (typeof consumePlayerItem === 'function') consumePlayerItem(mat.id, mat.count); }
-  if (wantProtect && typeof consumePlayerItem === 'function') consumePlayerItem(RELIC_PROTECT_ITEM_ID, 1);
-
-  let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
-  let success = forcedSuccess || (Math.random() < step.successRate);
-
-  if (success) {
-    item.relicStar = star + 1;
-    if (forcedSuccess) player.relicPityCounter = 0;   // 🔒 只有保底本身觸發的成功才歸零；一般天然成功不清空計數(失敗次數持續累計，不會被中途賭贏一次洗掉)
-    let bonusText;
-    if (poolType === 'relicstone') {
-      let _nxtPct = (typeof RELIC_STONE_STAR_PCTS !== 'undefined' && RELIC_STONE_STAR_PCTS[star + 1]) || (50 + (star + 1) * 6);
-      bonusText = `遺物石效能上限突破至 ${_nxtPct}%！`;
-    } else if (poolType === 'weapon') {
-      bonusText = `武器傷害 +${Math.round(RELIC_WEAPON_STAR_BONUS[star + 1] * 100)}%`;
-    } else {
-      if (star === 0) item.relicAffixKey = rollRelicAffixKey(poolType);   // 🎲 首次突破(未突破→一星)才隨機綁定詞綴，之後二/三星沿用同一條只加值
-      let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
-      bonusText = `綁定詞綴：${affDef ? affDef.name : '（詞綴解析失敗）'}`;
+  const _run = () => {
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊在武器已碎、星級已變或飾品詞綴消散後以舊狀態繞過 N-2／重複扣料
+    if (getRelicTargetItem() !== item || (item.relicStar || 0) !== star ||
+        _relicMissingBoundAffix(poolType, item, star) ||
+        ((player.relicPityCounter || 0) >= RELIC_PITY_THRESHOLD) !== forcedSuccess) return false;
+    // 🔒 v4.63.0 (N-3)：全數包入 runItemTransaction，任一扣料或儲存失敗即完整回滾金幣、倉庫、裝備與保底
+    if ((player.gold || 0) < step.gold) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，遺物突破已取消。');
+      return false;
     }
-    let msg = forcedSuccess
-      ? `👑 保底發動！${itemName} 必定突破成功，晉升為【${RELIC_STAR_LABELS[star + 1]}】！${bonusText}（本次免耗王室護符）`
-      : `👑 突破成功！${itemName} 晉升為【${RELIC_STAR_LABELS[star + 1]}】！${bonusText}`;
-    if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[star + 1]};font-weight:bold;">${msg}</span>`);
-  } else {
-    player.relicPityCounter += 1;
-    if (wantProtect) {
+    player.gold -= step.gold;
+    for (let mat of stepMats) {
+      if (typeof consumePlayerItem !== 'function' || !consumePlayerItem(mat.id, mat.count)) {
+        if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('材料扣除失敗，遺物突破已取消。');
+        return false;
+      }
+    }
+    if (wantProtect && (typeof consumePlayerItem !== 'function' || !consumePlayerItem(RELIC_PROTECT_ITEM_ID, 1))) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('護符扣除失敗，遺物突破已取消。');
+      return false;
+    }
+
+    let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
+    let success = forcedSuccess || (Math.random() < step.successRate);
+
+    if (success) {
+      item.relicStar = star + 1;
+      if (forcedSuccess) player.relicPityCounter = 0;   // 🔒 只有保底本身觸發的成功才歸零；一般天然成功不清空計數(失敗次數持續累計，不會被中途賭贏一次洗掉)
+      let bonusText;
       if (poolType === 'relicstone') {
-        if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 維持【${RELIC_STAR_LABELS[star]}】不降星。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        let _nxtPct = (typeof RELIC_STONE_STAR_PCTS !== 'undefined' && RELIC_STONE_STAR_PCTS[star + 1]) || (50 + (star + 1) * 6);
+        bonusText = `遺物石效能上限突破至 ${_nxtPct}%！`;
       } else if (poolType === 'weapon') {
-        // 🛡️ v3.9.10 安全突破模式：武器遺物絕不銷毀！改為降 1 星（0★ 維持 0★）
+        bonusText = `武器傷害 +${Math.round(RELIC_WEAPON_STAR_BONUS[star + 1] * 100)}%`;
+      } else {
+        if (star === 0) item.relicAffixKey = rollRelicAffixKey(poolType);   // 🎲 首次突破(未突破→一星)才隨機綁定詞綴，之後二/三星沿用同一條只加值
+        let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
+        bonusText = `綁定詞綴：${affDef ? affDef.name : '（詞綴解析失敗）'}`;
+      }
+      let msg = forcedSuccess
+        ? `👑 保底發動！${itemName} 必定突破成功，晉升為【${RELIC_STAR_LABELS[star + 1]}】！${bonusText}（本次免耗王室護符）`
+        : `👑 突破成功！${itemName} 晉升為【${RELIC_STAR_LABELS[star + 1]}】！${bonusText}`;
+      if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[star + 1]};font-weight:bold;">${msg}</span>`);
+    } else {
+      player.relicPityCounter += 1;
+      if (wantProtect) {
+        if (poolType === 'relicstone') {
+          if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 維持【${RELIC_STAR_LABELS[star]}】不降星。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        } else if (poolType === 'weapon') {
+          // 🛡️ v3.9.10 安全突破模式：武器遺物絕不銷毀！改為降 1 星（0★ 維持 0★）
+          let newStar = Math.max(0, star - 1);
+          item.relicStar = newStar;
+          if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 逃過粉碎命運，保留裝備並變為【${RELIC_STAR_LABELS[newStar]}】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
+        } else if (poolType === 'armor') {
+          // 🛡️ v3.9.10 安全突破模式：防具遺物不歸零，降 1 星但保底 1★ 並保留既有詞綴
+          let newStar = star > 0 ? Math.max(1, star - 1) : 0;
+          item.relicStar = newStar;
+          if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 未被打回未突破，星級維持【${RELIC_STAR_LABELS[newStar]}】並保留綁定詞綴。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        } else {
+          // 🛡️ v3.9.10 安全突破模式：飾品遺物星級與既有詞綴雙重保留
+          if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 星級【${RELIC_STAR_LABELS[star]}】與綁定詞綴全數保留。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        }
+      } else if (poolType === 'relicstone') {
         let newStar = Math.max(0, star - 1);
         item.relicStar = newStar;
-        if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 逃過粉碎命運，保留裝備並變為【${RELIC_STAR_LABELS[newStar]}】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
+        if (typeof logSys === 'function') logSys(`<span class="text-amber-400 font-bold">💥 突破失敗……${itemName} 保留 50% 本體未損毀，突破星級變為【${RELIC_STAR_LABELS[newStar]}】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+      } else if (poolType === 'weapon') {
+        // 🔒 用戶定案：一般模式武器類遺物失敗會直接消失（不是降星，是徹底損毀）
+        let slotKey = null;
+        for (let k in player.eq) { if (player.eq[k] === item) { slotKey = k; break; } }
+        if (slotKey) delete player.eq[slotKey];
+        // 🛡️ 延後至交易提交成功才清空選取，避免儲存失敗回滾時失去原武器選取狀態
+        let clearSel = () => { _relicSelectedUid = null; };
+        if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(clearSel, [], true)) clearSel();
+        if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 在儀式中徹底粉碎，永遠消失了。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
       } else if (poolType === 'armor') {
-        // 🛡️ v3.9.10 安全突破模式：防具遺物不歸零，降 1 星但保底 1★ 並保留既有詞綴
-        let newStar = star > 0 ? Math.max(1, star - 1) : 0;
-        item.relicStar = newStar;
-        if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 未被打回未突破，星級維持【${RELIC_STAR_LABELS[newStar]}】並保留綁定詞綴。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        // 🔒 用戶定案：一般模式防具類遺物失敗不會摧毀裝備，但星級與綁定詞綴都會消失，打回未突破(0星)
+        item.relicStar = 0;
+        item.relicAffixKey = null;
+        if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 沒有損毀，但星級與綁定詞綴全部消散，打回【未突破】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
       } else {
-        // 🛡️ v3.9.10 安全突破模式：飾品遺物星級與既有詞綴雙重保留
-        if (typeof logSys === 'function') logSys(`<span class="text-sky-300 font-bold">🛡️ 安全突破發動！${itemName} 星級【${RELIC_STAR_LABELS[star]}】與綁定詞綴全數保留。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
+        // 🔒 用戶定案：一般模式飾品類遺物失敗不會摧毀裝備，只有綁定詞綴消失，星級保留
+        item.relicAffixKey = null;
+        if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 沒有損毀，但綁定的詞綴消散了，變回未綁定狀態（星級維持【${RELIC_STAR_LABELS[star]}】，請先用重置 100% 重新綁定詞綴後才可繼續突破）。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
       }
-    } else if (poolType === 'relicstone') {
-      let newStar = Math.max(0, star - 1);
-      item.relicStar = newStar;
-      if (typeof logSys === 'function') logSys(`<span class="text-amber-400 font-bold">💥 突破失敗……${itemName} 保留 50% 本體未損毀，突破星級變為【${RELIC_STAR_LABELS[newStar]}】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}）</span>`);
-    } else if (poolType === 'weapon') {
-      // 🔒 用戶定案：一般模式武器類遺物失敗會直接消失（不是降星，是徹底損毀）
-      let slotKey = null;
-      for (let k in player.eq) { if (player.eq[k] === item) { slotKey = k; break; } }
-      if (slotKey) delete player.eq[slotKey];
-      _relicSelectedUid = null;
-      if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 在儀式中徹底粉碎，永遠消失了。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
-    } else if (poolType === 'armor') {
-      // 🔒 用戶定案：一般模式防具類遺物失敗不會摧毀裝備，但星級與綁定詞綴都會消失，打回未突破(0星)
-      item.relicStar = 0;
-      item.relicAffixKey = null;
-      if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 沒有損毀，但星級與綁定詞綴全部消散，打回【未突破】。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
-    } else {
-      // 🔒 用戶定案：一般模式飾品類遺物失敗不會摧毀裝備，只有綁定詞綴消失，星級保留
-      item.relicAffixKey = null;
-      if (typeof logSys === 'function') logSys(`<span class="text-red-500 font-bold">💥 突破失敗……${itemName} 沒有損毀，但綁定的詞綴消散了，變回未綁定狀態（星級維持【${RELIC_STAR_LABELS[star]}】，可用重置 100% 保證重新綁定）。（累計失敗 ${player.relicPityCounter}/${RELIC_PITY_THRESHOLD}，滿 ${RELIC_PITY_THRESHOLD} 次保底必成功）</span>`);
     }
-  }
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof renderTabs === 'function') renderTabs();
-  if (typeof updateUI === 'function') updateUI();
-  renderRelicBreakthroughUI();
-  return success;
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs();
+    if (typeof updateUI === 'function') updateUI();
+    renderRelicBreakthroughUI();
+    return success;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('遺物突破', _run) : _run();
 }
 
 // ---------- 二之二、執行重置（重骰詞綴種類，星級/數值不受影響·僅限防具/飾品）----------
 function executeRelicReset() {
   let item = getRelicTargetItem();
-  if (!item) { if (typeof alertSysMsg === 'function') alertSysMsg('請先選擇要重置的遺物！'); return; }
-  if (!isRelicResetEligible(item)) { if (typeof alertSysMsg === 'function') alertSysMsg('武器類遺物沒有重置功能！僅防具、飾品類遺物可以重置詞綴。'); return; }
+  if (!item) { if (typeof alertSysMsg === 'function') alertSysMsg('請先選擇要重置的遺物！'); return false; }
+  if (!isRelicResetEligible(item)) { if (typeof alertSysMsg === 'function') alertSysMsg('武器類遺物沒有重置功能！僅防具、飾品類遺物可以重置詞綴。'); return false; }
   let poolType = getRelicPoolType(item);
-  if (!item.relicStar) { if (typeof alertSysMsg === 'function') alertSysMsg('此遺物尚未突破，沒有詞綴可以重置！'); return; }
+  if (!item.relicStar) { if (typeof alertSysMsg === 'function') alertSysMsg('此遺物尚未突破，沒有詞綴可以重置！'); return false; }
 
-  if ((player.gold || 0) < RELIC_RESET_COST.gold) { if (typeof alertSysMsg === 'function') alertSysMsg('金幣不足！需要 ' + RELIC_RESET_COST.gold.toLocaleString() + ' 金幣。'); return; }
+  if ((player.gold || 0) < RELIC_RESET_COST.gold) { if (typeof alertSysMsg === 'function') alertSysMsg('金幣不足！需要 ' + RELIC_RESET_COST.gold.toLocaleString() + ' 金幣。'); return false; }
   let resetMats = (typeof classicResolveReqList === 'function') ? classicResolveReqList(RELIC_RESET_COST.materials) : RELIC_RESET_COST.materials;
   for (let mat of resetMats) {
     let have = (typeof countPlayerItem === 'function') ? countPlayerItem(mat.id) : 0;
-    if (have < mat.count) { if (typeof alertSysMsg === 'function') alertSysMsg('材料不足！缺少 ' + mat.name + ' ×' + mat.count + '（目前持有：' + have + '）。'); return; }
+    if (have < mat.count) { if (typeof alertSysMsg === 'function') alertSysMsg('材料不足！缺少 ' + mat.name + ' ×' + mat.count + '（目前持有：' + have + '）。'); return false; }
   }
 
-  player.gold -= RELIC_RESET_COST.gold;
-  for (let mat of resetMats) { if (typeof consumePlayerItem === 'function') consumePlayerItem(mat.id, mat.count); }
+  const _run = () => {
+    // 🛡️ 鎖內重驗（M-1）：確認目標遺物與星級仍有效
+    if (getRelicTargetItem() !== item || !item.relicStar || !isRelicResetEligible(item)) return false;
+    // 🔒 v4.63.0 (N-3)：包入 runItemTransaction，扣料或儲存失敗即完整回滾
+    if ((player.gold || 0) < RELIC_RESET_COST.gold) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，詞綴重置已取消。');
+      return false;
+    }
+    player.gold -= RELIC_RESET_COST.gold;
+    for (let mat of resetMats) {
+      if (typeof consumePlayerItem !== 'function' || !consumePlayerItem(mat.id, mat.count)) {
+        if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('材料扣除失敗，詞綴重置已取消。');
+        return false;
+      }
+    }
 
-  let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
-  // 🔒 v4.62.8 (N-1)：詞綴重置固定 100% 成功，不消耗亦不改動突破保底計數 (relicPityCounter)
-  item.relicAffixKey = rollRelicAffixKey(poolType);
-  let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
-  let msg = `🔄 重置成功！${itemName} 新詞綴：${affDef ? affDef.name : '（解析失敗）'}`;
-  if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[item.relicStar]};font-weight:bold;">${msg}</span>`);
-  if (typeof saveGame === 'function') saveGame();
-  if (typeof calcStats === 'function') calcStats();
-  if (typeof renderTabs === 'function') renderTabs();
-  if (typeof updateUI === 'function') updateUI();
-  renderRelicBreakthroughUI();
+    let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
+    // 🔒 v4.62.8 (N-1)：詞綴重置固定 100% 成功，不消耗亦不改動突破保底計數 (relicPityCounter)
+    item.relicAffixKey = rollRelicAffixKey(poolType);
+    let affDef = findRelicAffixDef(poolType, item.relicAffixKey);
+    let msg = `🔄 重置成功！${itemName} 新詞綴：${affDef ? affDef.name : '（解析失敗）'}`;
+    if (typeof logSys === 'function') logSys(`<span style="color:${RELIC_STAR_COLORS[item.relicStar]};font-weight:bold;">${msg}</span>`);
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderTabs === 'function') renderTabs();
+    if (typeof updateUI === 'function') updateUI();
+    renderRelicBreakthroughUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('遺物詞綴重置', _run) : _run();
 }
 
 // ---------- 三、渲染 UI ----------
 function renderRelicBreakthroughUI(targetContainer) {
+  if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderRelicBreakthroughUI, arguments)) return;
   let cont = targetContainer || document.getElementById('interaction-content') || document.getElementById('town-interaction-container');
   if (!cont) return;
   if (typeof player === 'undefined' || !player) return;
@@ -370,12 +426,19 @@ function renderRelicBreakthroughUI(targetContainer) {
     let sd = (typeof DB !== 'undefined' && DB.items[selectedItem.id]) || {};
     let star = selectedItem.relicStar || 0;
     let isMax = star >= RELIC_BREAKTHROUGH_STEPS.length;
+    let isStoneSel = (poolType === 'relicstone');
     let isWeaponSel = (poolType === 'weapon');
     let isArmorSel = (poolType === 'armor');
+    let missingAffix = _relicMissingBoundAffix(poolType, selectedItem, star);
     let needsProt = _relicNeedsProtect(poolType, selectedItem, star);
     let willUseProt = _relicUseProtect && !pityReady && needsProt;
     let affLine;
-    if (isWeaponSel) {
+    if (isStoneSel) {
+      let curStonePct = (typeof RELIC_STONE_STAR_PCTS !== 'undefined' && RELIC_STONE_STAR_PCTS[star]) || ([50, 55, 62, 70][star] || 50);
+      affLine = star === 0
+        ? `<div style="font-size:12px;color:#6b7280;margin-top:4px;">滿值 50% 遺物石極限覺醒：突破成功可解放更高效能上限（★55%／★★62%／★★★70%）。</div>`
+        : `<div style="font-size:13px;color:#4ade80;margin-top:4px;">遺物石效能上限：<b>${curStonePct}%</b></div>`;
+    } else if (isWeaponSel) {
       affLine = star === 0
         ? `<div style="font-size:12px;color:#6b7280;margin-top:4px;">尚未突破，突破成功時固定獲得對應星級的武器傷害加成。</div>`
         : `<div style="font-size:13px;color:#4ade80;margin-top:4px;">武器傷害加成：<b>+${Math.round(RELIC_WEAPON_STAR_BONUS[star] * 100)}%</b></div>`;
@@ -385,21 +448,25 @@ function renderRelicBreakthroughUI(targetContainer) {
         ? `<div style="font-size:12px;color:#6b7280;margin-top:4px;">尚未突破，突破成功時將從詞綴池隨機綁定 1 種效果。</div>`
         : (affDef
             ? `<div style="font-size:13px;color:#4ade80;margin-top:4px;">綁定詞綴：<b>${affDef.name}</b>（${affDef.text(affDef.val[star - 1])}）</div>`
-            : `<div style="font-size:13px;color:#f87171;margin-top:4px;">⚠️ 尚未綁定詞綴，請使用下方重置按鈕重新綁定。</div>`);
+            : `<div style="font-size:13px;color:#f87171;margin-top:4px;">⚠️ 尚未綁定詞綴，請先使用下方「重置詞綴」重新綁定後再繼續突破。</div>`);
     }
     let riskLine;
     if (willUseProt) {
-      riskLine = isWeaponSel
-        ? `🛡️ 安全突破模式：失敗時武器<b>絕不損毀</b>，保留裝備並降 1 星（0★ 維持 0★）。`
-        : isArmorSel
-          ? `🛡️ 安全突破模式：失敗時不打回 0★，星級降 1 星（最低保底 ★☆☆）且保留綁定詞綴。`
-          : `🛡️ 安全突破模式：失敗時星級與既有綁定詞綴全數保留。`;
+      riskLine = isStoneSel
+        ? `🛡️ 安全突破模式：失敗時本體不損毀，並維持目前星級不降星。`
+        : isWeaponSel
+          ? `🛡️ 安全突破模式：失敗時武器<b>絕不損毀</b>，保留裝備並降 1 星（0★ 維持 0★）。`
+          : isArmorSel
+            ? `🛡️ 安全突破模式：失敗時不打回 0★，星級降 1 星（最低保底 ★☆☆）且保留綁定詞綴。`
+            : `🛡️ 安全突破模式：失敗時星級與既有綁定詞綴全數保留。`;
     } else {
-      riskLine = isWeaponSel
-        ? `⚠️ 一般模式突破失敗，此遺物將<b>直接消失</b>（可勾選下方亞丁王室護符防爆）。`
-        : isArmorSel
-          ? `一般模式失敗不會損毀裝備，但星級與綁定詞綴會全數消失並打回未突破。`
-          : `一般模式失敗不會損毀裝備，但綁定的詞綴會消失（星級維持不變）。`;
+      riskLine = isStoneSel
+        ? `一般模式失敗保留 50% 本體不損毀，但突破星級降 1 星（0★ 維持 0★）。`
+        : isWeaponSel
+          ? `⚠️ 一般模式突破失敗，此遺物將<b>直接消失</b>（可勾選下方亞丁王室護符防爆）。`
+          : isArmorSel
+            ? `一般模式失敗不會損毀裝備，但星級與綁定詞綴會全數消失並打回未突破。`
+            : `一般模式失敗不會損毀裝備，但綁定的詞綴會消失（星級維持不變，需先重置綁回詞綴後才可再突破）。`;
     }
     let riskBg = willUseProt ? 'rgba(12,74,110,0.35)' : 'rgba(127,29,29,0.25)';
     let riskBorder = willUseProt ? '#38bdf8' : '#dc2626';
@@ -416,11 +483,21 @@ function renderRelicBreakthroughUI(targetContainer) {
       ${affLine}
       ${pityBarHtml}
       <div style="background:${riskBg};border:1px solid ${riskBorder};border-radius:6px;padding:8px;margin-bottom:8px;font-size:12px;color:${riskColor};">
-        ${riskLine}${!isWeaponSel ? ' 重置固定 100% 成功。' : ''}
+        ${riskLine}${isRelicResetEligible(selectedItem) ? ' 重置固定 100% 成功。' : ''}
       </div>
     `;
     if (isMax) {
       detailHtml += `<div style="color:#fbbf24;font-size:13px;padding:10px;background:rgba(251,191,36,0.1);border-radius:6px;">✨ 此遺物已達最高星級「★★★」，無法再突破。</div>`;
+    } else if (missingAffix) {
+      detailHtml += `
+        <div style="color:#fcd34d;font-size:12.5px;padding:10px 12px;background:rgba(120,53,15,0.38);border:1px solid #f59e0b;border-radius:6px;line-height:1.5;">
+          🔒 <b>此遺物目前處於未綁定詞綴狀態，暫無法繼續突破。</b><br/>
+          請先點擊下方「🔄 重置詞綴（100% 成功）」重新綁定詞綴後，即可解鎖下一星級突破。
+        </div>
+        <button type="button" disabled style="width:100%;margin-top:8px;padding:10px;border-radius:6px;cursor:not-allowed;background:#374151;border:1px solid #4b5563;color:#9ca3af;font-weight:bold;font-size:13px;">
+          🔒 請先重置重新綁定詞綴後再突破
+        </button>
+      `;
     } else {
       let step = RELIC_BREAKTHROUGH_STEPS[star];
       let stepMats = (typeof classicResolveReqList === 'function') ? classicResolveReqList(step.materials) : step.materials;
@@ -431,7 +508,7 @@ function renderRelicBreakthroughUI(targetContainer) {
       }).join('');
       let protNote = pityReady
         ? '（目前保底必成，本次自動免耗王室護符）'
-        : (!needsProt ? '（目前星級／狀態失敗無額外損失，自動免耗王室護符）' : '（每次嘗試消耗 1 張：武器防爆改降 1 星／防具保底 1★ 留詞綴／飾品留詞綴）');
+        : (!needsProt ? '（目前星級／狀態失敗無額外損失，自動免耗王室護符）' : '（每次嘗試消耗 1 張：武器防爆改降 1 星／防具保底 1★ 留詞綴／飾品留詞綴／遺物石不降星）');
       let btnBg = pityReady
         ? 'linear-gradient(135deg, #d97706, #92400e)'
         : (willUseProt ? 'linear-gradient(135deg, #0369a1, #1e3a8a)' : 'linear-gradient(135deg, #7c2d12, #450a0a)');

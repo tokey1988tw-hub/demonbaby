@@ -1070,9 +1070,34 @@
         return used;
     }
 
-    // 🧪 v3.7.72 / v7.9.12「藥水不足自動買至100」納入離線續戰力：
+    const OFFLINE_MAX_POT_PER_MIN = 60;   // 藥水冷卻 cds.pot=1 每秒遞減一次（js/03:732），物理最高 60 瓶／分
+
+    function _offlinePotionAvgBaseHeal(id) {
+        if (!id) return 0;
+        if (id === 'new_item_141') return 75.5;
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        if (!d) return 0;
+        let vmin = Number(d.valMin), vmax = Number(d.valMax);
+        if (vmin > 0 && vmax >= vmin) return (vmin + vmax) / 2;
+        return Math.max(0, Number(d.val) || 0);
+    }
+
+    function _offlineConfiguredPotionId() {
+        if (typeof player === 'undefined' || !player) return '';
+        let cfg = player.config || {};
+        let want = cfg.setPot;
+        if (want === undefined && typeof document !== 'undefined') {
+            let sel = document.getElementById('set-pot');
+            want = sel ? sel.value : '';
+        }
+        want = want ? String(want) : '';
+        if (!want || want === 'new_item_141' || !_offlineHealingPotionId(want)) return '';
+        return want;
+    }
+
+    // 🧪 v3.7.72 / v7.9.12 / v4.63.0 (B-3 方案 B)「藥水不足自動買至100」納入離線續戰力：
     //    除了離線開始時身上的金幣，一併計入「離線打怪預估可賺金幣 × (1 - OFFLINE_GOLD_RESERVE_PCT)」；
-    //    若採樣藥水與目前設定 setPot 不同，缺貨後改以 setPot 接續自動購買，避免一瓶不買而斷水暴斃。
+    //    potionId 已於 _offlineSurvivalPlan 統一對齊目前設定藥水（#set-pot），庫存、補量耗速與自動購買單價三者完全一致。
     function _offlineAutoBuyPotionPlan(potionId, earnedGoldBudget) {
         let plan = { unitPrice: 0, canBuy: 0, buyId: potionId ? String(potionId) : '' };
         if (!potionId || typeof player === 'undefined' || !player) return plan;
@@ -1083,16 +1108,8 @@
             enabled = !!(el && el.checked);
         }
         if (!enabled) return plan;
-        let want = cfg.setPot;
-        if (want === undefined && typeof document !== 'undefined') {
-            let sel = document.getElementById('set-pot');
-            want = sel ? sel.value : '';
-        }
         let buyId = String(potionId);
-        if (want && String(want) !== buyId) {
-            if (_offlineHealingPotionId(want)) buyId = String(want);
-            else return plan;
-        }
+        if (buyId === 'new_item_141' || !_offlineHealingPotionId(buyId)) return plan;
         let d = typeof DB !== 'undefined' && DB.items ? DB.items[buyId] : null;
         if (!d) return plan;
         let unit = typeof shopPrice === 'function' ? shopPrice(d.p) : Number(d.p) || 0;   // 攻城獲勝 8 折同樣適用
@@ -1127,7 +1144,26 @@
         let potionHealing = Math.min(healing, Math.max(0, survival.potionHealPerMin));
         let nonPotionHealing = Math.max(0, healing - potionHealing);
         let potionRate = Math.max(0, survival.potionPerMin);
-        let potionId = survival.potionId;
+        let sampledPotId = survival.potionId;
+        let potionId = sampledPotId;
+        // 🧪 v4.63.0 (B-3 方案 B)：離線前切換設定藥水時，整段離線結算改用新設定藥水的庫存、補量換算耗速（受每秒 1 瓶冷卻上限約束）與單價
+        let configuredPotId = _offlineConfiguredPotionId();
+        if (configuredPotId && sampledPotId && configuredPotId !== sampledPotId && potionRate > 0) {
+            let oldBase = _offlinePotionAvgBaseHeal(sampledPotId);
+            let newBase = _offlinePotionAvgBaseHeal(configuredPotId);
+            if (oldBase > 0 && newBase > 0) {
+                let neededRate = potionRate * (oldBase / newBase);
+                let maxRate = Math.max(OFFLINE_MAX_POT_PER_MIN, potionRate);
+                if (neededRate > maxRate) {
+                    potionHealing = potionHealing * (maxRate / neededRate);
+                    healing = nonPotionHealing + potionHealing;
+                    potionRate = maxRate;
+                } else {
+                    potionRate = neededRate;
+                }
+                potionId = configuredPotId;
+            }
+        }
         let potionStock = potionId ? _offlineInventoryCount(potionId) : 0;
         let maxEarnedGold = Math.max(0, Number(profile && profile.goldPerMin) || 0) * (combatMs / 60000);
         // 🧪 v3.7.72 / v7.9.12 自動購買納入續戰力：有效庫存＝背包存量＋（離線起始與掛網預估金幣 ÷ 單價）
