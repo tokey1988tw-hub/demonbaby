@@ -471,6 +471,71 @@ function _roleFingerprint(p){
     let owner = p.enSeed || ('es' + _seedHash((p.name || '') + '|' + (p.cls || '') + '|lz').toString(36));
     return String(owner) + '|' + String(p._roleEpoch || 'legacy');
 }
+// 🚀 v4.63.2 (P-2)：角色存檔身分指紋快取（以 localStorage 原始字串與解壓後簽章原文雙層核對）
+//    字串一變立即重解重驗簽，絕不弱化刪角、簽章竄改與跨分頁保護；命中時免主執行緒重做 LZ／_saveUnwrap／JSON.parse。
+const _roleSaveMetaCache = new Map();
+const _ROLE_SAVE_META_MAX = 24;
+function _roleSaveMetaPut(key, entry){
+    if(_roleSaveMetaCache.size >= _ROLE_SAVE_META_MAX && !_roleSaveMetaCache.has(key)){
+        let firstKey = _roleSaveMetaCache.keys().next().value;
+        if(firstKey !== undefined) _roleSaveMetaCache.delete(firstKey);
+    }
+    _roleSaveMetaCache.set(key, entry);
+}
+function _roleSeedSaveMeta(key, wrapped, fp){
+    if(!key || typeof wrapped !== 'string' || !wrapped || !fp) return;
+    try {
+        let raw = _lsGet(key);
+        if(raw == null) return;
+        let matches = (raw === wrapped) || (raw.slice(0, 4) === 'LZ1:' && _lzGet(key) === wrapped);
+        if(!matches) return;
+        let signed = (wrapped.slice(0, 5) === 'SIG1:' || wrapped.slice(0, 5) === 'SIG2:');
+        _roleSaveMetaPut(key, { raw: raw, text: wrapped, exists: true, signed: signed, ok: true, validPlayer: true, fp: fp });
+    } catch(e){}
+}
+function _roleReadSaveMeta(slot, strict){
+    let key = 'lineage_idle_save_' + slot;
+    let raw = strict ? _lsGetStrict(key) : _lsGet(key);
+    if(raw == null){
+        _roleSaveMetaCache.delete(key);
+        return { exists: false, signed: false, ok: true, validPlayer: false, fp: '' };
+    }
+    if(strict && typeof raw !== 'string'){
+        let err = new Error('Invalid stored value: ' + key);
+        if(typeof _itemTransactionFail === 'function') _itemTransactionFail(_itemTransaction, err);
+        throw err;
+    }
+    let hit = _roleSaveMetaCache.get(key);
+    if(hit && hit.raw === raw) return hit;
+    let text = strict ? _lzGetStrict(key) : _lzGet(key);
+    if(text == null){
+        _roleSaveMetaCache.delete(key);
+        return { exists: false, signed: false, ok: true, validPlayer: false, fp: '' };
+    }
+    if(hit && hit.text === text){
+        let updated = { raw: raw, text: text, exists: hit.exists, signed: hit.signed, ok: hit.ok, validPlayer: hit.validPlayer, fp: hit.fp };
+        _roleSaveMetaPut(key, updated);
+        return updated;
+    }
+    let u = _saveUnwrap(text);
+    if(!u || !u.payload){
+        return { exists: true, signed: !!(u && u.signed), ok: !!(u && u.ok), validPlayer: false, fp: '' };
+    }
+    if(u.signed && !u.ok){
+        return { exists: true, signed: true, ok: false, validPlayer: false, fp: '' };
+    }
+    try {
+        let d = JSON.parse(u.payload);
+        let validPlayer = !!(d && d.p && typeof d.p === 'object' && !Array.isArray(d.p) && d.p.cls);
+        let fp = validPlayer ? _roleFingerprint(d.p) : '';
+        let entry = { raw: raw, text: text, exists: true, signed: !!u.signed, ok: !!u.ok, validPlayer: validPlayer, fp: fp };
+        if(validPlayer) _roleSaveMetaPut(key, entry);
+        return entry;
+    } catch(e){
+        if(strict) throw e;
+        return { exists: true, signed: !!u.signed, ok: !!u.ok, validPlayer: false, fp: '' };
+    }
+}
 function _roleReadSavePlayer(slot){
     try {
         let u = _saveUnwrap(_lzGet('lineage_idle_save_' + slot));
@@ -585,8 +650,9 @@ function _roleSaveAllowed(){
     if(!fp) return false;
     let guards = _roleReadObject(ROLE_DELETED_GUARD_KEY);
     if(guards[fp]) return false;
-    let stored = _roleReadSavePlayer(currentSlot);
-    return !stored || _roleFingerprint(stored) === fp;
+    let strict = (typeof _itemTransaction !== 'undefined' && !!_itemTransaction);
+    let meta = _roleReadSaveMeta(currentSlot, strict);
+    return !meta.exists || !meta.validPlayer || meta.fp === fp;
 }
 setInterval(_roleSessionHeartbeat, 2000);
 // 🔄 登入畫面徽章活刷：只重算徽章、原地增刪 span——不整頁重繪（不打斷選取與立繪動畫），存檔面資料用 _loadSlotMeta 快取。
@@ -2528,17 +2594,15 @@ function runItemTransaction(label, action) {
     let restore = _snapshotItemTransactionObjects([player, mapState, _audit, MISC_ITEM_CAT, MISC_CAT_ITEMS]);
     let flags = [_craftBlessCount, _lockMergeOff, _tradLootCtx, _noAffixCtx, _forceBless, _forceSherineSet, _vfxLootCtx];
     let result, completed = false;
+    let txSaveKey = null, txSaveWrapped = null;
     _itemTransaction = tx;
     _vfxLootCtx = false;
     try {
         if (_itemTransactionStorageBlocked) _itemTransactionAbort('儲存資料尚待復原');
-        let storedRaw = _lzGetStrict('lineage_idle_save_' + currentSlot);
-        if (storedRaw != null) {
-            let stored = _saveUnwrap(storedRaw);
-            if (stored.signed && !stored.ok) _itemTransactionAbort('角色存檔校驗失敗');
-            let data = JSON.parse(stored.payload);
-            if (!data || !data.p || typeof data.p !== 'object' || Array.isArray(data.p) || !data.p.cls)
-                _itemTransactionAbort('角色存檔無法完整讀取');
+        let storedMeta = _roleReadSaveMeta(currentSlot, true);
+        if (storedMeta.exists) {
+            if (storedMeta.signed && !storedMeta.ok) _itemTransactionAbort('角色存檔校驗失敗');
+            if (!storedMeta.validPlayer) _itemTransactionAbort('角色存檔無法完整讀取');
         }
         // 同時將角色身分讀取納入衝突檢查；不能對已刪除或已換人的存檔位扣料。
         if (!_roleSaveAllowed()) _itemTransactionAbort('角色存檔位已變更');
@@ -2551,12 +2615,15 @@ function runItemTransaction(label, action) {
             if (typeof sanitizeState === 'function') sanitizeState();
             _mercMonotonicExpGuard();
             // 這些操作不改寵物名冊，直接保存角色，避免 saveGame 的寵物第二階段另開交易。
-            if (!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson())))
+            txSaveKey = 'lineage_idle_save_' + currentSlot;
+            txSaveWrapped = _saveWrap(saveStateJson());
+            if (!_lzSet(txSaveKey, txSaveWrapped))
                 _itemTransactionAbort('角色存檔準備失敗');
         }
         if (tx.error) throw tx.error;
         _itemTransaction = null;
         if (!_commitItemTransaction(tx)) throw tx.error || new Error('儲存失敗或資料已被其他視窗更新');
+        if (txSaveKey && txSaveWrapped) _roleSeedSaveMeta(txSaveKey, txSaveWrapped, _roleFingerprint(player));
         completed = true;
     } catch (e) {
         restore();
@@ -2650,7 +2717,10 @@ function saveGame() {
     _syncUiConfigToPlayer();
 
     _mercMonotonicExpGuard();   // 🤝 v3.8.2 受僱中經驗只增不減：序列化前吸收磁碟較高的等級/經驗，防舊快照覆蓋待領帳本領取的經驗
-    if(!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson()))) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
+    let saveKey = 'lineage_idle_save_' + currentSlot;
+    let wrapped = _saveWrap(saveStateJson());
+    if(!_lzSet(saveKey, wrapped)) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
+    _roleSeedSaveMeta(saveKey, wrapped, _roleFingerprint(player));
     if(typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
     try {
         if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {
@@ -2693,9 +2763,12 @@ function saveGameAfterDeath() {
     try {
         if (typeof sanitizeState === 'function') sanitizeState();
         _syncUiConfigToPlayer();
-        if (!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson({ safeDeathRevive: true })))) {
+        let saveKey = 'lineage_idle_save_' + currentSlot;
+        let wrapped = _saveWrap(saveStateJson({ safeDeathRevive: true }));
+        if (!_lzSet(saveKey, wrapped)) {
             throw new Error('persistent storage write failed');
         }
+        _roleSeedSaveMeta(saveKey, wrapped, _roleFingerprint(player));
         if (typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
         try {
             if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {

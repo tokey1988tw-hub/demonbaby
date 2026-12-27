@@ -261,6 +261,7 @@ function _itemWriteWithQuotaFallback(key, value) {
     let packed = 'LZ1:' + LZString.compressToUTF16(value);
     if (packed.length >= value.length) throw e;
     _itemWriteRaw(key, packed);
+    _lzCachePut(key, packed, value);
     return packed;
   }
 }
@@ -458,7 +459,11 @@ function _getLzWorker() {
       if (d.error || _lzWorkerRev[d.key] !== d.rev) { delete _lzWorkerRaw[token]; return; }
       delete _lzWorkerRaw[token];
       if (raw == null || _lsGet(d.key) !== raw) return;
-      _lsSet(d.key, d.packed);
+      if (typeof d.packed !== 'string' || d.packed.length >= raw.length) return;
+      if (_lsSet(d.key, d.packed)) {
+        // 🚀 v4.63.2 (P-2)：背景壓縮回寫後立即補入解壓熱快取，避免下一次 _lzGet/_lzGetStrict 在主執行緒重解壓 423KB
+        _lzCachePut(d.key, d.packed, raw);
+      }
     };
     _lzWorker.onerror = function() { try { _lzWorker.terminate(); } catch (e) {} _lzWorker = null; _lzWorkerRaw = Object.create(null); };
   } catch (e) { _lzWorker = null; }
@@ -569,11 +574,14 @@ function _lzGet(key) {
 function _lzGetStrict(key) {
   try {
   let raw = _lsGetStrict(key);
-  if (raw == null) return null;
+  if (raw == null) { _lzDecodeCache.delete(key); return null; }
   if (typeof raw !== 'string') throw new Error('Invalid stored value: ' + key);
   if (raw.slice(0, 4) !== 'LZ1:') return raw;
+  let hit = _lzDecodeCache.get(key);
+  if (hit && hit.raw === raw && typeof hit.decoded === 'string' && hit.decoded !== '') return hit.decoded;
   let decoded = LZString.decompressFromUTF16(raw.slice(4));
   if (typeof decoded !== 'string' || decoded === '') throw new Error('Stored value could not be decompressed: ' + key);
+  _lzCachePut(key, raw, decoded);
   return decoded;
   } catch (e) { _itemTransactionFail(_itemTransaction, e); throw e; }
 }
