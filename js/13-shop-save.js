@@ -680,13 +680,27 @@ setInterval(function(){
 //    自動存檔是每 5 分鐘一次 → 關分頁最多會吐掉 5 分鐘進度。
 //    __fb5CloseFlush＝繞過下方 saveGame 的「補跑期間延後存檔」閘（背景節流喚醒間 _tickDebt 常 ≥100ms，
 //    不繞過＝最終進度不落地）。旗標名沿用 v3.7.31，由此處設定與清除。
-function _flushSaveNow(){
+let _lastFlushSaveOkAt = 0;
+let _lastFlushSaveSlot = null;
+function _flushSaveNow(force){
     let gs = typeof document !== 'undefined' ? document.getElementById('game-screen') : null;
-    if(!gs || gs.classList.contains('hidden')) return; // 🛡️ 選角畫面不觸發存檔刷新，避免抹除離線快照
-    if(typeof player === 'undefined' || !player || !player.cls || typeof saveGame !== 'function') return;
+    if(!gs || gs.classList.contains('hidden')) return false; // 🛡️ 選角畫面不觸發存檔刷新，避免抹除離線快照
+    if(typeof player === 'undefined' || !player || !player.cls || typeof saveGame !== 'function') return false;
+    let now = Date.now();
+    let slotKey = (typeof currentSlot !== 'undefined') ? currentSlot : 1;
+    // 🚀 v4.63.2 (B-2)：僅於前次 flush 存檔成功時 1 秒內免重寫（避免 visibilitychange → beforeunload → pagehide 同秒連寫 2~3 次），絕不略過呼叫端的 _roleSessionForget()
+    if(!force && _lastFlushSaveOkAt > 0 && _lastFlushSaveSlot === slotKey && now >= _lastFlushSaveOkAt && (now - _lastFlushSaveOkAt) <= 1000) return true;
     if(typeof window !== 'undefined') window.__fb5CloseFlush = true;
-    try { saveGame(); } catch(e) {}
+    let ok = false;
+    try { ok = (saveGame() === true); } catch(e) { ok = false; }
     finally { if(typeof window !== 'undefined') window.__fb5CloseFlush = false; }
+    if(ok) {
+        _lastFlushSaveOkAt = now;
+        _lastFlushSaveSlot = slotKey;
+        // 🚀 關頁／切背景存檔後立刻派發待壓縮明文到 Worker（不枯等 10 秒防抖），若瀏覽器仍強殺則由下次開機 _recompressIdlePlaintextSaves 補壓
+        try { if(typeof _flushPendingLzCompressions === 'function') _flushPendingLzCompressions(); } catch(e) {}
+    }
+    return ok;
 }
 if(typeof document !== 'undefined' && document.addEventListener)
     document.addEventListener('visibilitychange', function(){ if(document.hidden) _flushSaveNow(); });
@@ -1229,7 +1243,7 @@ function returnToCharacterSelect(){
     if (typeof window.offlinePrepareCharacterSelect === 'function') {
         window.offlinePrepareCharacterSelect();
     } else {
-        _flushSaveNow();
+        _flushSaveNow(true);
     }
     if (typeof resetWorldChannelSession === 'function') resetWorldChannelSession();
     if (typeof storyResetSession === 'function') storyResetSession();

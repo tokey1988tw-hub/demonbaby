@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.63.1-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.63.2-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -511,6 +511,53 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') _flushPendingLzCompressions();
   });
+}
+// 🚀 v4.63.2 (B-2)：開機閒置補壓上次關頁殘留的未壓縮明文存檔（僅限明確走 _lzGet 的鍵，並先初始化 _lzWorkerRev 避免被 _dispatchLzCompression 靜默丟棄）
+function _isLzManagedStorageKey(key) {
+  if (typeof key !== 'string' || !key) return false;
+  if (key === 'fb5_clan_state_v1' || key === 'fb5_pandora_relic_market_v1' ||
+      key === 'fb5_merc_exp_ledger' || key === 'lineage_idle_autosell_global_v1') return true;
+  return key.startsWith('lineage_idle_save_') ||
+    key.startsWith('lineage_idle_warehouse') ||
+    key.startsWith('lineage_idle_carddex') ||
+    key.startsWith('lineage_idle_equipdex') ||
+    key.startsWith('lineage_idle_miscdex') ||
+    key.startsWith('lineage_idle_relicdex') ||
+    key.startsWith('fb5_pet_roster');
+}
+function _recompressIdlePlaintextSaves() {
+  if (_FS || typeof localStorage === 'undefined') return 0;
+  if (typeof _itemCanWriteStorage === 'function' && !_itemCanWriteStorage()) return 0;
+  if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return 0;
+  var queued = 0;
+  try {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && _isLzManagedStorageKey(k)) keys.push(k);
+    }
+    for (var j = 0; j < keys.length; j++) {
+      var key = keys[j];
+      if (_lzDebouncePending[key]) continue;
+      var raw = _lsGet(key);
+      if (typeof raw !== 'string' || raw.length < 1024 || raw.slice(0, 4) === 'LZ1:') continue;
+      if (_lzWorkerRev[key] == null) _lzWorkerRev[key] = 1;
+      var rev = _lzWorkerRev[key];
+      if (_lzWorkerRaw[key + '@' + rev] !== undefined) continue;
+      _dispatchLzCompression(key, raw, rev);
+      queued++;
+    }
+  } catch (e) {}
+  return queued;
+}
+if (!_FS && typeof window !== 'undefined' && !window._lzIdleRecompressWired) {
+  window._lzIdleRecompressWired = true;
+  var _scheduleIdleRecompress = function () {
+    var run = function () { try { _recompressIdlePlaintextSaves(); } catch (e) {} };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 8000 });
+    else setTimeout(run, 1500);
+  };
+  setTimeout(_scheduleIdleRecompress, 3500);
 }
 // 一次性遷移：打包版首次啟用檔案存檔時，把舊版存在 Chromium localStorage(userdata/Local Storage)的所有資料複製進檔案存檔，避免玩家存檔「消失」。
 (function _migrateToFileStore() {
