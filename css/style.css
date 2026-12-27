@@ -4831,6 +4831,103 @@ button.classic-skill-cell { cursor:pointer; }
 .rs-eq-cell.is-active .rs-eq-tag { background: rgba(251, 191, 36, 0.22); color: #ffd36a; }
 .rs-eq-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-eq-dots { flex: 0 0 auto; font-size: 10.5px; letter-spacing: 0.5px; white-space: nowrap; }
+.rs-slot-badge {
+  flex: 0 0 auto; font-size: 10px; font-weight: 800; line-height: 1;
+  padding: 2px 5px; border-radius: 999px; white-space: nowrap;
+}
+.rs-slot-badge.is-upg { background: rgba(220, 38, 38, 0.88); color: #fef2f2; border: 1px solid #f87171; }
+.rs-slot-badge.is-add { background: rgba(5, 150, 105, 0.88); color: #ecfdf5; border: 1px solid #34d399; }
+.rs-slot-badge.is-emp { background: rgba(51, 65, 85, 0.85); color: #cbd5e1; border: 1px solid #64748b; }
+
+/* 💎 v4.63.7 遺物工匠：雙視角切換（🎒 依石頭［物品欄］｜🛡️ 依裝備） */
+.rs-view-switch {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+}
+.rs-view-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 40px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 800;
+  border: 1px solid rgba(71, 85, 105, 0.8); background: rgba(15, 23, 42, 0.85); color: #94a3b8;
+  cursor: pointer; touch-action: manipulation; transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+.rs-view-btn:hover { color: #e2e8f0; border-color: #94a3b8; }
+.rs-view-btn.is-active {
+  background: linear-gradient(180deg, rgba(14, 116, 144, 0.55), rgba(15, 23, 42, 0.96));
+  border-color: #38bdf8; color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.3);
+}
+.rs-view-cnt {
+  display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10.5px;
+  background: rgba(16, 185, 129, 0.85); color: #022c22; font-weight: 900;
+}
+
+.rs-inv-toolbar {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(51, 65, 85, 0.85);
+}
+.rs-st-filter-row {
+  display: flex; flex-wrap: wrap; gap: 5px;
+}
+.rs-st-filter-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 36px; padding: 4px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+  border: 1px solid rgba(71, 85, 105, 0.78); background: rgba(30, 41, 59, 0.72); color: #cbd5e1;
+  cursor: pointer; touch-action: manipulation;
+}
+.rs-st-filter-btn span {
+  font-size: 10.5px; padding: 0 5px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85); color: #94a3b8;
+}
+.rs-st-filter-btn.is-active {
+  border-color: #38bdf8; background: rgba(12, 74, 110, 0.6); color: #f0f9ff;
+}
+.rs-st-filter-btn.is-active span { background: rgba(56, 189, 248, 0.25); color: #7dd3fc; }
+
+.rs-inv-split {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr); gap: 10px; align-items: start;
+}
+.rs-inv-list {
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: 440px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.rs-inv-detail-panel {
+  padding: 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  max-height: 440px; overflow-y: auto; overscroll-behavior: contain;
+}
+.rs-inv-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 56px; padding: 7px 9px; border-radius: 8px; cursor: pointer;
+  background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(51, 65, 85, 0.85);
+  transition: border-color 0.12s, background 0.12s;
+}
+.rs-inv-row:hover { border-color: rgba(148, 163, 184, 0.85); background: rgba(30, 41, 59, 0.88); }
+.rs-inv-row.is-selected {
+  border-color: #38bdf8; background: rgba(12, 74, 110, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.rs-inv-name {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 800; font-size: 12.5px;
+}
+.rs-row-act-btn { min-height: 40px; flex-shrink: 0; }
+.rs-status-pill {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap;
+}
+.rs-status-pill.is-xs { padding: 1px 4px; font-size: 10.5px; }
+.rs-status-pill.is-upg  { background: rgba(180, 83, 9, 0.55); border: 1px solid #f59e0b; color: #fef3c7; }
+.rs-status-pill.is-add  { background: rgba(6, 95, 70, 0.6); border: 1px solid #10b981; color: #d1fae5; }
+.rs-status-pill.is-rep  { background: rgba(30, 58, 138, 0.55); border: 1px solid #60a5fa; color: #dbeafe; }
+.rs-status-pill.is-dup  { background: rgba(127, 29, 29, 0.55); border: 1px solid #f87171; color: #fecaca; }
+.rs-status-pill.is-none { background: rgba(30, 41, 59, 0.8); border: 1px solid #475569; color: #94a3b8; }
+
+@media (max-width: 820px) {
+  .rs-inv-split { grid-template-columns: minmax(0, 1fr); }
+  .rs-inv-detail-panel { display: none; }
+  .rs-inv-list { max-height: 46vh; }
+  .rs-st-filter-btn { min-height: 40px; padding: 5px 8px; flex: 1 1 auto; justify-content: center; }
+}
 @media (max-width: 900px) {
   .rs-eq-matrix { gap: 7px; }
   .rs-eq-group { padding: 6px; gap: 4px; }

@@ -2616,7 +2616,7 @@
                 </div>
                 ${it.d ? `<div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div>` : ''}
                 <div class="w-meta-line">
-                  ${drops.length ? `🎁 掉落：${drops.slice(0, 4).map(d => `${esc(d.mobName)}（${d.grade.label}）`).join('、')} <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(it.n).replace(/'/g, "\\'")}')">查全部</a>` : '📍 來源：分解遺物石／奇岩歐林兌換／高階副本'}
+                  ${drops.length ? `🎁 掉落：${drops.slice(0, 4).map(d => `${esc(d.mobName)}（${d.grade.label}）`).join('、')} <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(it.n).replace(/'/g, "\\'")}')">查全部</a>` : '📍 來源：分解遺物石／高階副本'}
                 </div>
               </div>`;
           }).join('')}
