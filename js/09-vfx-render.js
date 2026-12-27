@@ -2390,6 +2390,7 @@ function _trimMobAnimCaches(now) {
     if (now < _mobAnimTrimAt) return;
     _mobAnimTrimAt = now + 10000;
     let keep = new Set(((typeof mapState !== 'undefined' && mapState.mobs) || []).filter(Boolean).map(m => m.n));
+    if (typeof mapState !== 'undefined' && mapState.target && mapState.target.n) keep.add(mapState.target.n);
     let trim = (cache, limit, nameOf) => {
         let keys = Object.keys(cache); if (keys.length <= limit) return;
         let remaining = keys.length;
@@ -2401,7 +2402,7 @@ function _trimMobAnimCaches(now) {
         }
     };
     trim(_mobAnimCache, 48, k => k);
-    if (typeof _mob8Cache !== 'undefined') trim(_mob8Cache, 96, k => k.slice(0, k.lastIndexOf('#')));
+    if (typeof _mob8Cache !== 'undefined') trim(_mob8Cache, 96, k => { let i = k.lastIndexOf('#'); return i > 0 ? k.slice(0, i) : k; });
 }
 // 🎬 有序列幀動畫的怪物名單（單一真相·同步判斷用）：戰鬥/圖鑑靜態顯示點與探測皆據此，避免對 1000+ 無動畫怪發 404。
 //    ⚠️ 新增動畫怪：把幀丟進 assets/anim/<怪名>/（跑 spr2png.js）後，把 <怪名> 加進此 Set（一行）。播放幀數由 _mobAnimProbe 自動偵測。
@@ -2761,12 +2762,54 @@ function _enqueueFrameImg(url, priority, onLoad, onError) {
 //    載入後將所需單格切回標準 Image（blob: PNG，每幀 2~4KB，DOM/CSS/blend-mode 100% 零改動）；
 //    未命中或載入失敗時自動無縫退回原逐幀 PNG。回滾開關：window.__atlasOff = true。
 const _ATLAS_SHEET_LRU_MAX = 48;
+function _isAtlasIos() {
+    return typeof _isIosDevice === 'function' && _isIosDevice();
+}
+function _isAtlasMobile() {
+    return _isAtlasIos()
+        || (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent))
+        || (typeof _isMobPerfMode === 'function' && _isMobPerfMode());
+}
 function _getAtlasSheetLruMax() {
-    if (_isIosDevice()) return 8;          // 🍎 iOS Safari Jetsam 記憶體上限嚴格：8 張 2048×2048 ≈ 128 MiB
-    if (typeof _isMobPerfMode === 'function' && _isMobPerfMode()) return 16;   // Android 手機：16 張 ≈ 256 MiB
+    if (_isAtlasIos()) return 4;           // 🍎 iOS Safari Jetsam 記憶體上限嚴格：4 張 2048×2048 ≈ 64 MiB
+    if (_isAtlasMobile()) return 8;        // 🤖 Android 手機：8 張 ≈ 128 MiB（與效能開關解耦，防誤吃 48 張）
     return _ATLAS_SHEET_LRU_MAX;           // PC 桌機維持 48 張
 }
-const _atlasSheetCache = new Map();     // atlasUrl -> Image
+const _atlasSheetCache = new Map();        // atlasUrl -> Image (順序即最近使用順序)
+const _atlasSheetUsedAt = new WeakMap();   // Image -> 最後使用時間 (TLRU)
+let _atlasSweepTimer = null;
+function _atlasTtlMs() { return _isAtlasMobile() ? 90000 : 300000; }
+function _atlasCachePut(url, im) {
+    _atlasSheetCache.delete(url);
+    let max = _getAtlasSheetLruMax();
+    while (_atlasSheetCache.size >= max) {
+        let oldest = _atlasSheetCache.keys().next().value;
+        if (oldest === undefined) break;
+        _atlasSheetCache.delete(oldest);
+    }
+    _atlasSheetCache.set(url, im);
+    _atlasSheetUsedAt.set(im, Date.now());
+    _atlasArmSweep();
+}
+function _atlasSweep() {
+    clearTimeout(_atlasSweepTimer);
+    _atlasSweepTimer = null;
+    let deadline = Date.now() - _atlasTtlMs();
+    for (let [url, im] of _atlasSheetCache) {
+        if ((_atlasSheetUsedAt.get(im) || 0) > deadline) break;
+        _atlasSheetCache.delete(url);
+    }
+    _atlasArmSweep();
+}
+function _atlasArmSweep() {
+    if (_atlasSweepTimer !== null || !_atlasSheetCache.size) return;
+    let oldest = _atlasSheetCache.values().next().value;
+    let wait = (_atlasSheetUsedAt.get(oldest) || 0) + _atlasTtlMs() - Date.now();
+    _atlasSweepTimer = setTimeout(_atlasSweep, Math.max(1000, wait));
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) _atlasSweep(); });
+}
 const _atlasSheetInflight = new Map();  // atlasUrl -> [{ onLoad, onError }]
 const _atlasStats = {
     sheetRequests: 0,
@@ -2803,11 +2846,13 @@ function _encodeRelPath(rel) {
 function _loadAtlasSheet(atlasUrl, prio, onLoad, onError) {
     let cached = _atlasSheetCache.get(atlasUrl);
     if (cached) {
+        if (cached.complete && cached.naturalWidth > 0) {
+            _atlasCachePut(atlasUrl, cached); // TLRU 續期
+            _atlasStats.sheetCacheHits++;
+            try { onLoad(cached); } catch (e) { console.warn('[atlas]', e); }
+            return;
+        }
         _atlasSheetCache.delete(atlasUrl);
-        _atlasSheetCache.set(atlasUrl, cached);
-        _atlasStats.sheetCacheHits++;
-        onLoad(cached);
-        return;
     }
     let waiters = _atlasSheetInflight.get(atlasUrl);
     if (waiters) {
@@ -2818,66 +2863,108 @@ function _loadAtlasSheet(atlasUrl, prio, onLoad, onError) {
     waiters = [{ onLoad, onError }];
     _atlasSheetInflight.set(atlasUrl, waiters);
     _atlasStats.sheetRequests++;
-    _enqueueFrameImg(
-        atlasUrl,
-        prio,
-        (im) => {
-            _atlasSheetInflight.delete(atlasUrl);
-            let _lruMax = _getAtlasSheetLruMax();
-            while (_atlasSheetCache.size >= _lruMax) {
-                let oldest = _atlasSheetCache.keys().next().value;
-                if (oldest === undefined) break;
-                // 僅從 LRU Map 移除，不強制清空 src=''，避免多頁序列等待下一頁期間 sheets[0] 被提早清成空白圖
-                _atlasSheetCache.delete(oldest);
-            }
-            _atlasSheetCache.set(atlasUrl, im);
-            for (let i = 0; i < waiters.length; i++) {
-                try { waiters[i].onLoad(im); } catch (e) {}
-            }
-        },
-        () => {
-            _atlasSheetInflight.delete(atlasUrl);
-            for (let i = 0; i < waiters.length; i++) {
-                try { waiters[i].onError(); } catch (e) {}
-            }
+    let settled = false;
+    let sheetTimer = null;
+    let settle = (im) => {
+        let ok = !!(im && im.naturalWidth);
+        if (settled) {
+            if (ok) _atlasCachePut(atlasUrl, im); // 逾時後晚到的圖仍入快取，不浪費流量
+            return;
         }
-    );
+        settled = true;
+        clearTimeout(sheetTimer);
+        _atlasSheetInflight.delete(atlasUrl);
+        if (ok) _atlasCachePut(atlasUrl, im);
+        for (let i = 0; i < waiters.length; i++) {
+            try { ok ? waiters[i].onLoad(im) : waiters[i].onError(); } catch (e) { console.warn('[atlas]', e); }
+        }
+    };
+    sheetTimer = setTimeout(() => settle(null), 10000);
+    _enqueueFrameImg(atlasUrl, prio, settle, () => settle(null));
 }
 
+let _sharedSliceCanvas = null;
+let _sliceChain = Promise.resolve();
 function _sliceAtlasCell(sheetImg, sx, sy, fw, fh, cb) {
-    try {
-        if (typeof document === 'undefined' || !document.createElement) { cb(null); return; }
-        let cv = document.createElement('canvas');
-        cv.width = fw;
-        cv.height = fh;
-        let ctx = cv.getContext('2d');
-        if (!ctx) { cb(null); return; }
-        ctx.drawImage(sheetImg, sx, sy, fw, fh, 0, 0, fw, fh);
-        let makeImg = (url, blobUrl) => {
-            let im = new Image();
-            im.decoding = 'async';
-            if (blobUrl) im._blobUrl = blobUrl;
-            im.onload = () => { _vfxPreDecode(im); _atlasStats.framesSliced++; cb(im); };
-            im.onerror = () => {
+    if (typeof document === 'undefined' || !document.createElement || !sheetImg || !sheetImg.naturalWidth) {
+        cb(null);
+        return;
+    }
+    let finishImg = (url, blobUrl) => {
+        let done = false;
+        let finish = (im) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            try { cb(im || null); } catch (e) { console.warn('[slice]', e); }
+        };
+        let timer = setTimeout(() => finish(null), 4000);
+        let im = new Image();
+        im.decoding = 'async';
+        if (blobUrl) im._blobUrl = blobUrl;
+        im.onload = () => {
+            if (done) {
                 if (blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
                     try { URL.revokeObjectURL(blobUrl); } catch (e) {}
                 }
-                cb(null);
-            };
-            im.src = url;
+                return;
+            }
+            try { _vfxPreDecode(im); } catch (e) {}
+            _atlasStats.framesSliced++;
+            finish(im);
         };
-        if (typeof cv.toBlob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-            cv.toBlob((blob) => {
-                if (!blob) { cb(null); return; }
-                let bu = URL.createObjectURL(blob);
-                makeImg(bu, bu);
-            }, 'image/png');
-        } else {
-            makeImg(cv.toDataURL('image/png'), null);
+        im.onerror = () => {
+            if (blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+                try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+            }
+            finish(null);
+        };
+        im.src = url;
+    };
+
+    // 🚀 單一共用 canvas 僅鎖住「畫圖＋輸出」極短瞬間，立即歸零放行下一格（不等 im.onload，徹底消除隊首堵塞！）
+    let runCanvasStep = () => new Promise((resolve) => {
+        let released = false;
+        let release = () => {
+            if (released) return;
+            released = true;
+            clearTimeout(cvTimer);
+            try { if (_sharedSliceCanvas) { _sharedSliceCanvas.width = 0; _sharedSliceCanvas.height = 0; } } catch (e) {}
+            // 🧊 前景時每格讓出主執行緒避免連續 toDataURL 凍結畫面；背景時直接 resolve 不受 timer 節流
+            if (typeof document !== 'undefined' && !document.hidden) setTimeout(resolve, 0);
+            else resolve();
+        };
+        let cvTimer = setTimeout(() => { release(); try { cb(null); } catch (e) {} }, 2500);
+        try {
+            if (!_sharedSliceCanvas) _sharedSliceCanvas = document.createElement('canvas');
+            _sharedSliceCanvas.width = fw;
+            _sharedSliceCanvas.height = fh;
+            let ctx = _sharedSliceCanvas.getContext('2d');
+            if (!ctx) { release(); try { cb(null); } catch (e) {} return; }
+            ctx.drawImage(sheetImg, sx, sy, fw, fh, 0, 0, fw, fh);
+            // 📱 iOS / Android 手機端一律改用 dataURL：同步輸出並立即釋放共用 canvas（0 堵塞）
+            if (_isAtlasMobile() || typeof _sharedSliceCanvas.toBlob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+                let dataUrl = _sharedSliceCanvas.toDataURL('image/png');
+                release();
+                finishImg(dataUrl, null);
+            } else {
+                _sharedSliceCanvas.toBlob((blob) => {
+                    if (released) return;
+                    let bu = null;
+                    if (blob) {
+                        try { bu = URL.createObjectURL(blob); } catch (e) {}
+                    }
+                    release();
+                    if (!bu) { try { cb(null); } catch (e) {} return; }
+                    finishImg(bu, bu);
+                }, 'image/png');
+            }
+        } catch (e) {
+            release();
+            try { cb(null); } catch (e2) {}
         }
-    } catch (e) {
-        cb(null);
-    }
+    });
+    _sliceChain = _sliceChain.then(runCanvasStep, runCanvasStep);
 }
 
 function _loadAtlasSequence(hit, prio, minF, done, onFallback) {

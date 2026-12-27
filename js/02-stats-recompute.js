@@ -1237,26 +1237,8 @@ d.mr += (baseMr + bonusMr);
         let _sbB = spellbladeMeleeBonus(p._spellbladeTier);
         d.meleeDmg += _sbB; d.meleeHit += _sbB;
     }
-    // 🐉 v3.7.57 安塔瑞斯副本助戰者（僅主玩家·快照制 player.antharasHelpers）：精準=等級5%額外命中(≤20)·破壞=近/遠/魔傷/SP各5%(各≤20)·
-    //    抵抗=地抗100%(≤+30)·護衛=MR10%傷害減免(≤20%·存 p._antHelperDr·js/04 受擊點消費——⚠️獨立函式不動被 C# 包裝的 teamDmgReduceMult)
+    // 🐉 助戰者系統已移除：清空舊存檔可能殘留之 _antHelperDr，不再套用助戰增益
     p._antHelperDr = 0;
-    if (!_recomputingAlly && p.antharasHelpers) {
-        let _ah = p.antharasHelpers;
-        if (_ah.precision) d.extraHit += antHelperPrecisionBonus(_ah.precision.lv);
-        if (_ah.destroy) {
-            d.meleeDmg  += antHelperDestroyBonus(_ah.destroy.meleeDmg);
-            d.rangedDmg += antHelperDestroyBonus(_ah.destroy.rangedDmg);
-            d.magicDmg  += antHelperDestroyBonus(_ah.destroy.magicDmg);
-            d.extraMp   += antHelperDestroyBonus(_ah.destroy.sp);
-        }
-        if (_ah.resist) {
-            d.resEarth = (d.resEarth || 0) + antHelperEarthResistanceBonus(_ah.resist.resEarth);
-            d.resWater = (d.resWater || 0) + antHelperEarthResistanceBonus(_ah.resist.resWater);
-            d.resWind  = (d.resWind  || 0) + antHelperEarthResistanceBonus(_ah.resist.resWind);
-            d.resFire  = (d.resFire  || 0) + antHelperEarthResistanceBonus(_ah.resist.resFire);
-        }
-        if (_ah.guard) p._antHelperDr = antHelperGuardReductionPercent(_ah.guard.mr);
-    }
     // 🐉 v3.9 四大龍／融合魔眼與林德拜爾盔甲觸發增益（js/04 觸發·js/03 _tickExpireFields 到期重算）
     {
         let _eyeD = (p.eq && p.eq.eye) ? DB.items[p.eq.eye.id] : null;

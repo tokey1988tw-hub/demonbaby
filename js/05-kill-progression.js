@@ -2224,8 +2224,7 @@ function antharasRefreshHelpers() {   // 每次對話重讀來源存檔；刪角
     }
     if (removed.length) logSys(`<span class="text-amber-300">助戰來源角色已刪除或重建，已自動解除：${removed.join('、')}。</span>`);
 }
-function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕巢穴總樞紐＋助戰者設定
-    antharasRefreshHelpers();
+function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：六大龍侵蝕巢穴總樞紐（已移除助戰者系統）
     let raidCards = DRAGON_RAID_ORDER.map(rk => {
         let cfg = DRAGON_RAIDS[rk];
         let usedToday = antharasPartyUsedToday(rk);
@@ -2240,21 +2239,10 @@ function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕
           ${usedHint}
         </div>`;
     }).join('');
-    let hired = (player.allies || []).filter(Boolean).map(a => String(a._slot));
-    let used = antharasHelperSlots();
-    let avail = (typeof allySlotList === 'function' ? allySlotList() : []).filter(s => !hired.includes(String(s)) && !used.includes(String(s)) && _antReadSlotStats(s));
-    let h = player.antharasHelpers || {};
-    let rows = Object.keys(ANT_HELPER_ROLES).map(role => {
-        let cur = h[role];
-        let curTxt = cur ? `<span class="text-emerald-300 font-bold">${cur.name}</span><span class="text-slate-400">（Lv.${cur.lv}·存檔${cur.slot}）</span> <button onclick="antharasHelperRemove('${role}')" class="btn bg-rose-800 hover:bg-rose-700 border-rose-600 text-xs px-2 py-0.5 rounded">解除</button>`
-                         : (avail.length ? avail.map(s => { let st = _antReadSlotStats(s); return `<button onclick="antharasHelperAssign('${role}','${s}')" class="btn bg-slate-700 hover:bg-slate-600 border-slate-500 text-xs px-2 py-0.5 rounded">${st.name} Lv.${st.lv}</button>`; }).join(' ') : '<span class="text-slate-500">（沒有可指定的未雇傭角色）</span>');
-        return `<div class="mb-2"><div class="font-bold text-amber-200">${ANT_HELPER_ROLES[role]}</div><div class="text-xs text-slate-400 mb-1">${ANT_HELPER_DESC[role]}</div><div>${curTxt}</div></div>`;
-    }).join('');
     div.innerHTML = `
       <div class="text-sm space-y-3">
         <div class="text-slate-300">六大巨龍副本（地／水／風／火四龍＋闇龍哈爾巴斯／光龍奧拉奇里亞）各自獨立計算每日通關次數（每隻龍每日各可通關 1 次·UTC+8 凌晨 12 點重置；成功時主戰與出戰傭兵皆消耗該龍次數，挑戰失敗不消耗）。副本內無法選擇地圖，亦禁止傳送術與瞬移卷軸。</div>
         <div class="grid grid-cols-1 gap-2">${raidCards}</div>
-        <div class="border-t border-slate-700 pt-2"><div class="font-bold text-amber-300 mb-2">助戰者設定（最多 4 位·未雇傭角色·六龍共通生效）</div><div class="text-xs text-slate-400 mb-2">每次對話都會依來源角色的最新存檔刷新助戰能力；若角色遭刪除或在同一存檔位重建，將自動解除。</div>${rows}</div>
       </div>`;
 }
 // ---------- 🐉 四大龍／融合魔眼觸發（slot:eye）：石化/冰凍緩速/麻痺沉默/暈眩燃燒 ----------
