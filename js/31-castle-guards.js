@@ -364,7 +364,8 @@ let _guardPanelSig = '';
 function guardTeamSignature() {
     try {
         let list = guardV2List();
-        return list.map(s => [s.uid, s.form, s.lv || 1, s._downed ? -1 : Math.round((s.hp || 0) / Math.max(1, s.mhp || 1) * 20)].join(':')).join('|');
+        // 🚀 v4.63.4 (P-6c)：簽章只保留名單／形態／等級／倒地結構，血條與復活倒數改就地更新
+        return list.map(s => [s.uid, s.form, s.lv || 1, s._downed ? 'D' : 'A'].join(':')).join('|');
     } catch (e) { return ''; }
 }
 function renderGuardTeamHTML() {
@@ -375,7 +376,7 @@ function renderGuardTeamHTML() {
         let rows = list.map(s => {
             let hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
             let reviveSec = s._downed && s._reviveAt ? Math.max(0, Math.ceil((s._reviveAt - now) / 1000)) : 0;
-            return `<div class="bg-slate-800/80 border border-cyan-800 rounded px-2 py-1 text-xs flex items-center gap-2">
+            return `<div data-guard-uid="${s.uid}" class="bg-slate-800/80 border border-cyan-800 rounded px-2 py-1 text-xs flex items-center gap-2">
                 <span class="text-cyan-300 font-bold shrink-0 overflow-hidden text-ellipsis whitespace-nowrap" style="width:5.5rem;">${s.form}</span>
                 <div class="bar-bg flex-1 !h-3">
                     <div class="bar-fill ${s._downed ? 'bg-slate-600' : 'bg-red-600'}" style="width:${hpPct}%;"></div>
@@ -388,17 +389,45 @@ function renderGuardTeamHTML() {
             </div>${rows}`;
     } catch (e) { return ''; }
 }
+// 🚀 v4.63.4 (P-6c)：就地更新城堡護衛血條與復活倒數
+function updateGuardTeamBarsInPlace(guards) {
+    try {
+        if ((typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+        let host = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('squad-tab-team') : null;
+        if (!host) return;
+        let list = Array.isArray(guards) ? guards : guardV2List();
+        if (!list.length) return;
+        let cards = host.querySelectorAll('[data-guard-uid]');
+        if (!cards || !cards.length) return;
+        let byUid = new Map();
+        for (let i = 0; i < cards.length; i++) byUid.set(cards[i].getAttribute('data-guard-uid'), cards[i]);
+        let now = Date.now();
+        for (let i = 0; i < list.length; i++) {
+            let s = list[i], card = byUid.get(String(s.uid));
+            if (!card) continue;
+            let hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
+            let reviveSec = s._downed && s._reviveAt ? Math.max(0, Math.ceil((s._reviveAt - now) / 1000)) : 0;
+            let fill = card.querySelector('.bar-fill'), txt = card.querySelector('.bar-text');
+            let str = s._downed ? ('復活 ' + reviveSec + 's') : ((s.hp || 0) + '/' + (s.mhp || 0));
+            if (fill && fill.style.width !== hpPct + '%') fill.style.width = hpPct + '%';
+            if (txt && txt.textContent !== str) txt.textContent = str;
+        }
+    } catch (e) {}
+}
 function renderGuardPanel(force) {
-    if (!force && typeof catchupActive === 'function' && catchupActive()) return;   // 🩹 v3.8.0 補跑期間不重繪隊伍面板（renderSquadPanel 無補跑閘·會每 tick 全量重建 DOM）；補跑結束後下一個 tick 自動刷新
+    if (!force && ((typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed()))) return;   // 🩹 v3.8.0 補跑／黑屏期間不重繪隊伍面板
     try {
         let sig = guardTeamSignature();
-        if (!force && sig === _guardPanelSig) return;
+        if (!force && sig === _guardPanelSig) {
+            updateGuardTeamBarsInPlace();
+            return;
+        }
         _guardPanelSig = sig;
-        if (typeof _squadSigTeam !== 'undefined') _squadSigTeam = '';
+        if (force && typeof _squadSigTeam !== 'undefined') _squadSigTeam = '';
         if (typeof renderSquadPanel === 'function') renderSquadPanel();
     } catch (e) {}
 }
-setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; try { renderGuardPanel(); } catch (e) {} }, 500);
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed()) || (typeof catchupActive === 'function' && catchupActive())) return; try { renderGuardPanel(); } catch (e) {} }, 500);
 
 // ---------- 招募視窗（三城堡 NPC 分派） ----------
 function renderCastleGuard(div, city) {

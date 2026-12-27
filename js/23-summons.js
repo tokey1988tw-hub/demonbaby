@@ -741,11 +741,19 @@ function summonTeamSignature() {
         const list = summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0);
         const necro = necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0);
         const skId = summonV2ActiveSk();
-        const remain = Math.max(0, Math.ceil((player && player.buffs && player.buffs[skId]) || 0));
-        return list.map(s => [s.uid, s.form, s.lv || 1, Math.round((s.hp || 0) / Math.max(1, s.mhp || 1) * 20)].join(':')).join('|')
-            + '#' + skId + '#' + (player && player._summonV2On ? 1 : 0) + '#' + remain   // v3.2.42 稽核修：倒數逐秒刷新（原 /10 分桶＝顯示最多滯後 10 秒）
-            + '#N:' + necro.map(s => [s.uid, s._necroOwnerKey, s.lv || 1, Math.round((s.hp || 0) / Math.max(1, s.mhp || 1) * 20)].join(':')).join('|')
-            + '#M:' + ((typeof mercSummonList === 'function') ? mercSummonList().map(s => [s.uid, s.form, Math.round((s.hp || 0) / Math.max(1, s.mhp || 1) * 20)].join(':')).join('|') : '');   // 🧱 v3.4.51 傭兵召喚物血量(5%階)入簽章→掉血/死亡/重施 500ms 內刷新 team 分頁
+        // 🚀 v4.63.4 (P-6c)：簽章只保留名單／形態／等級結構，血條與倒數秒數改由 updateSummonTeamBarsInPlace() 就地更新，不再每秒整塊重建隊伍面板
+        const mercParts = [];
+        if (typeof player !== 'undefined' && player && Array.isArray(player.allies)) {
+            for (const a of player.allies) {
+                const s = a && !a._downed && a.summon;
+                if (!s || !(s.mhp > 0) || s._downed || !(s.hp > 0)) continue;
+                mercParts.push([a._slot, s.uid || '', s.form || s.n || ''].join(':'));
+            }
+        }
+        return list.map(s => [s.uid, s.form, s.lv || 1].join(':')).join('|')
+            + '#' + skId + '#' + (player && player._summonV2On ? 1 : 0) + '#' + (list.length > 0 ? 1 : 0) + '#' + (summonV2Knows(skId) ? 1 : 0)
+            + '#N:' + necro.map(s => [s.uid, s._necroOwnerKey, s.lv || 1].join(':')).join('|')
+            + '#M:' + mercParts.join('|');
     } catch (e) { return ''; }
 }
 
@@ -763,7 +771,7 @@ function renderSummonTeamHTML() {
             const hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
             let owner = s._necroSkeleton ? _necroOwnerByKey(s._necroOwnerKey) : null;
             let label = s._necroSkeleton && owner && owner !== player ? `${owner._allyName}·${s.form}` : s.form;
-            return `<div class="bg-slate-800/80 border border-purple-800 rounded px-2 py-1 text-xs flex items-center gap-2">
+            return `<div data-summon-uid="${s.uid}" class="bg-slate-800/80 border border-purple-800 rounded px-2 py-1 text-xs flex items-center gap-2">
                 <span class="text-purple-300 font-bold shrink-0 overflow-hidden text-ellipsis whitespace-nowrap" style="width:7rem;" title="${label} Lv.${s.lv || 1}">${label}</span>
                 <div class="bar-bg flex-1 !h-3">
                     <div class="bar-fill bg-red-600" style="width:${hpPct}%;"></div>
@@ -774,7 +782,7 @@ function renderSummonTeamHTML() {
         let title = regular.length ? (SUMMON_V2_TITLES[skId] || '召喚物') : '骷髏隨從';
         return `<div class="flex items-center justify-between gap-2 pt-1 border-t border-purple-900/70">
                 <span class="text-purple-300 font-bold text-xs">${title}${list.length ? `（${list.length}）` : ''}</span>
-                <span class="text-slate-400 text-xs">${remain > 0 ? time : ''}</span>
+                <span id="squad-summon-remain" class="text-slate-400 text-xs">${remain > 0 ? time : ''}</span>
             </div>
             ${rows || '<div class="bg-slate-800/80 border border-purple-900 rounded px-2 py-1 text-xs text-slate-400">等待重新召喚</div>'}
             ${regular.length ? '<button onclick="summonV2Recast()" class="btn w-full text-xs font-bold" style="padding:3px 0;background:linear-gradient(135deg,#4c1d95,#6d28d9);border:1px solid #7c3aed;color:#ddd6fe;border-radius:4px;">重新施放</button>' : ''}`;
@@ -790,7 +798,7 @@ function renderMercSummonTeamHTML() {
             const s = a && !a._downed && a.summon;
             if (!s || !(s.mhp > 0) || s._downed || !(s.hp > 0)) continue;
             const hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
-            rows.push(`<div class="bg-slate-800/80 border border-purple-800 rounded px-2 py-1 text-xs flex items-center gap-2">
+            rows.push(`<div data-merc-summon-slot="${a._slot}" class="bg-slate-800/80 border border-purple-800 rounded px-2 py-1 text-xs flex items-center gap-2">
                 <span class="shrink-0 overflow-hidden text-ellipsis whitespace-nowrap" style="width:8rem;" title="${(a._allyName || '協力')} 的召喚物"><span class="text-emerald-300">${a._allyName || '協力'}</span><span class="text-slate-500">·</span><span class="text-purple-300 font-bold">${s.form || s.n || '召喚物'}</span></span>
                 <div class="bar-bg flex-1 !h-3">
                     <div class="bar-fill bg-red-600" style="width:${hpPct}%;"></div>
@@ -805,18 +813,74 @@ function renderMercSummonTeamHTML() {
     } catch (e) { return ''; }
 }
 
+// 🚀 v4.63.4 (P-6c)：就地更新玩家召喚物／骷髏／傭兵召喚物血條與剩餘時間
+function updateSummonTeamBarsInPlace() {
+    try {
+        if ((typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+        let host = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('squad-tab-team') : null;
+        if (!host) return;
+        const skId = summonV2ActiveSk();
+        const remEl = document.getElementById('squad-summon-remain');
+        if (remEl) {
+            const remain = Math.max(0, Math.ceil((player && player.buffs && player.buffs[skId]) || 0));
+            const nextTime = remain > 0 ? (Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0')) : '';
+            if (remEl.textContent !== nextTime) remEl.textContent = nextTime;
+        }
+        const list = summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0)
+            .concat(necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0));
+        if (list.length) {
+            const cards = host.querySelectorAll('[data-summon-uid]');
+            if (cards && cards.length) {
+                const byUid = new Map();
+                for (let i = 0; i < cards.length; i++) byUid.set(cards[i].getAttribute('data-summon-uid'), cards[i]);
+                for (let i = 0; i < list.length; i++) {
+                    const s = list[i], card = byUid.get(String(s.uid));
+                    if (!card) continue;
+                    const hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
+                    const fill = card.querySelector('.bar-fill'), txt = card.querySelector('.bar-text');
+                    const str = `${s.hp || 0}/${s.mhp || 0}`;
+                    if (fill && fill.style.width !== hpPct + '%') fill.style.width = hpPct + '%';
+                    if (txt && txt.textContent !== str) txt.textContent = str;
+                }
+            }
+        }
+        if (typeof player !== 'undefined' && player && Array.isArray(player.allies) && player.allies.length) {
+            const mCards = host.querySelectorAll('[data-merc-summon-slot]');
+            if (mCards && mCards.length) {
+                const bySlot = new Map();
+                for (let i = 0; i < mCards.length; i++) bySlot.set(mCards[i].getAttribute('data-merc-summon-slot'), mCards[i]);
+                for (const a of player.allies) {
+                    const s = a && !a._downed && a.summon;
+                    if (!s || !(s.mhp > 0) || s._downed || !(s.hp > 0)) continue;
+                    const card = bySlot.get(String(a._slot));
+                    if (!card) continue;
+                    const hpPct = Math.max(0, Math.min(100, Math.floor((s.hp || 0) / Math.max(1, s.mhp || 1) * 100)));
+                    const fill = card.querySelector('.bar-fill'), txt = card.querySelector('.bar-text');
+                    const str = `${s.hp || 0}/${s.mhp || 0}`;
+                    if (fill && fill.style.width !== hpPct + '%') fill.style.width = hpPct + '%';
+                    if (txt && txt.textContent !== str) txt.textContent = str;
+                }
+            }
+        }
+    } catch (e) {}
+}
+
 function renderSummonPanel(force) {
     try {
+        if (!force && ((typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed()))) return;
         // 🗑️ v3.5.83 移除 #summon-panel 的殘留清理：專案內沒有任何地方建立這個 id（召喚面板是由
         //    renderSquadPanel 畫進隊伍分頁），查找恆為 null。
         const sig = summonTeamSignature();
-        if (!force && sig === _sumPanelSig) return;
+        if (!force && sig === _sumPanelSig) {
+            updateSummonTeamBarsInPlace();
+            return;
+        }
         _sumPanelSig = sig;
         if (force && typeof _squadSigTeam !== 'undefined') _squadSigTeam = '';   // 🩹 v3.2.74 召喚物 HP 條在 team 分頁→強制重建 team（skill 分頁不受影響·下拉不被關）
         if (typeof renderSquadPanel === 'function') renderSquadPanel();
     } catch (e) {}
 }
-setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; try { renderSummonPanel(); } catch (e) {} }, 500);
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed()) || (typeof catchupActive === 'function' && catchupActive())) return; try { renderSummonPanel(); } catch (e) {} }, 500);
 
 // ---------- 五、召喚選單（有召喚控制戒指才可開）----------
 function openSummonSelect() {

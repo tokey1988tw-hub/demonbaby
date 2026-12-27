@@ -2224,11 +2224,13 @@ function _clanBuffTimerTick() {
         }
     });
     if (!changedMain && !changedAllies.length) return;
-    if (changedMain && typeof calcStats === 'function') calcStats();
+    // 🚀 v4.63.4 (P-6a)：若隊長血盟 Buff 變動先純算 recomputeStats()（讓後續 royalAllyMult() 取得最新魅力），多傭兵重算略過重複 calcStats，批尾合併只呼一次 calcStats()
+    if (changedMain && typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
     changedAllies.forEach(ally => {
-        try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(ally); } catch (e) {}
+        try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(ally, { skipPlayerCalc: true }); } catch (e) {}
     });
-    if (typeof updateUI === 'function') updateUI();
+    if (typeof calcStats === 'function') calcStats();
+    else if (typeof updateUI === 'function') updateUI();
     let tab = document.getElementById('tab-clan');
     if (tab && !tab.classList.contains('hidden')) renderClanTab();
 }

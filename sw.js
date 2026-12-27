@@ -8,7 +8,7 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.63.3';
+const SW_VERSION = 'v4.63.4';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ICON_CACHE = 'myth-lineage-icons-v1';
@@ -305,7 +305,9 @@ async function handleIconCacheFirst(request, url, event) {
 
   let res = null;
   try { res = await fetch(request); } catch (e) {}
-  if (!res || !isValidImageResponse(res)) {
+  // 🚀 v4.63.4 (P-6d)：明確 404／410 永久缺檔免立即二次重試，減少無效網路風暴（瞬斷／5xx／非圖檔仍保留 reload 重試）
+  const isPermanentMissing = !!(res && (res.status === 404 || res.status === 410));
+  if (!isPermanentMissing && (!res || !isValidImageResponse(res))) {
     try {
       const retryRes = await fetch(key, { cache: 'reload', credentials: 'same-origin' });
       if (retryRes) res = retryRes;

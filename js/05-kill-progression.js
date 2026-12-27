@@ -1297,19 +1297,29 @@ function killMob(idx) {
     if (typeof petsGainExp === 'function') petsGainExp(_petExpGain);
     // 🤝 協力傭兵各得完整份額（以自身等級計 getExpGainMult·滿等歸0·不減其他人）。
     if (player.allies && player.allies.length && mob.exp) {
-        player.allies.forEach(a => {
-            if (!a || a._downed || a._benched) return;
-            let _aGrowth = (a.skills && a.skills.includes('sk_fencer_growth')) ? 1.10 : 1;
-            let _aPlunderExp = (!player.classicMode && !a.classicMode && a._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5（傭兵）：狩獵經驗值 +20%
-            let _gain = Math.floor(_expEach * _aGrowth * _aPlunderExp * getExpGainMult(a.lv || 1));
-            if (_gain <= 0) return;
-            a.exp = (a.exp || 0) + _gain;
-            a._expGained = (a._expGained || 0) + _gain;
-            let _up = 0;
-            while ((a.lv || 1) < 100 && a.exp >= getExpReq(a.lv)) { a.exp -= getExpReq(a.lv); a.lv++; if (a.lv >= 50) a.bonus = (a.bonus || 0) + 1; _up++; }   // 比照 checkLvUp 升級曲線
-            if ((a.lv || 1) >= 100) a.exp = 0;
-            if (_up > 0) { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); } catch (e) {} logCombat(`<span class="text-yellow-300 font-bold">協力傭兵 ${a._allyName} 升級了！目前 Lv.${a.lv}</span>`, 'mercenary'); try { renderSquadPanel(); } catch (e) {} }
-        });
+        let _anyAllyLeveled = false;
+        const _runAllyExpLoop = () => {
+            player.allies.forEach(a => {
+                if (!a || a._downed || a._benched) return;
+                let _aGrowth = (a.skills && a.skills.includes('sk_fencer_growth')) ? 1.10 : 1;
+                let _aPlunderExp = (!player.classicMode && !a.classicMode && a._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5（傭兵）：狩獵經驗值 +20%
+                let _gain = Math.floor(_expEach * _aGrowth * _aPlunderExp * getExpGainMult(a.lv || 1));
+                if (_gain <= 0) return;
+                a.exp = (a.exp || 0) + _gain;
+                a._expGained = (a._expGained || 0) + _gain;
+                let _up = 0;
+                while ((a.lv || 1) < 100 && a.exp >= getExpReq(a.lv)) { a.exp -= getExpReq(a.lv); a.lv++; if (a.lv >= 50) a.bonus = (a.bonus || 0) + 1; _up++; }   // 比照 checkLvUp 升級曲線
+                if ((a.lv || 1) >= 100) a.exp = 0;
+                if (_up > 0) {
+                    _anyAllyLeveled = true;
+                    try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); } catch (e) {}
+                    logCombat(`<span class="text-yellow-300 font-bold">協力傭兵 ${a._allyName} 升級了！目前 Lv.${a.lv}</span>`, 'mercenary');
+                }
+            });
+        };
+        if (typeof withBatchedAllyCalcStats === 'function') withBatchedAllyCalcStats(_runAllyExpLoop);
+        else _runAllyExpLoop();
+        if (_anyAllyLeveled) { try { renderSquadPanel(); } catch (e) {} }
     }
     let _goldDropRate = mob.boss ? 1 : 0.7;   // 💰 一般怪 70%；頭目 100%
     if (!_kbNoReward && !mob.noGold && Math.random() < _goldDropRate) {
@@ -1350,8 +1360,19 @@ function killMob(idx) {
     let _giltasWandTriggered = [];
     if (player.eq && player.eq.wpn && player.eq.wpn.id === 'wpn_giltas_wand') { player._giltasWandFuryUntil = state.ticks + 100; _giltasWandTriggered.push(player); }
     if (player.allies && player.allies.length) player.allies.forEach(a => { if (a && !a._downed && a.eq && a.eq.wpn && a.eq.wpn.id === 'wpn_giltas_wand') { a._giltasWandFuryUntil = state.ticks + 100; _giltasWandTriggered.push(a); } });
-    if (_giltasWandTriggered.includes(player)) calcStats();
-    _giltasWandTriggered.forEach(a => { if (a !== player && typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); });
+    if (_giltasWandTriggered.length) {
+        const _runGiltasWandRecompute = () => {
+            _giltasWandTriggered.forEach(a => {
+                if (a !== player && typeof _allyLevelRecompute === 'function') {
+                    try { _allyLevelRecompute(a, { skipPlayerCalc: true }); } catch (e) {}
+                }
+            });
+            if (typeof _requestPlayerCalcStats === 'function') _requestPlayerCalcStats(false);
+            else if (typeof calcStats === 'function') calcStats();
+        };
+        if (typeof withBatchedAllyCalcStats === 'function') withBatchedAllyCalcStats(_runGiltasWandRecompute);
+        else _runGiltasWandRecompute();
+    }
 
     // ✦ 王魂傳奇擊殺觸發：【冥皇處決】處決狂熱／【百鬼收割】魂印堆疊
     if (!player.dead && player.eq && player.eq.wpn) {

@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.63.3)</title>
+    <title>放置天堂 - 神話開端 (v4.63.4)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="css/style.css?v=v4.62.0">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.63.3">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.63.4">
     <style>
       #boot-progress-overlay {
         position: fixed; inset: 0; z-index: 10500;
@@ -120,7 +120,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.63.3-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.63.4-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -811,7 +811,7 @@
     <!-- 🏺 遺物收集冊 全螢幕書頁 -->
     <div id="relic-book" class="hidden fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3" onclick="relicBookBackdrop(event)">
         <div class="w-full max-w-5xl max-h-[92vh] flex flex-col bg-slate-900/95 rounded-2xl border-2 border-sky-700/60 shadow-[0_0_60px_rgba(0,0,0,0.85)] overflow-hidden">
-            <div class="flex items-center justify-between px-5 py-3 border-b border-slate-700 bg-gradient-to-b from-[#0b2e40] to-[#08222e]">
+            <div class="flex items-center justify-between px-5 py-3 border-b border-slate-700" style="background:linear-gradient(to bottom,#0b2e40,#08222e);">
                 <h2 class="text-2xl font-bold c-relic tracking-wide">🏺 遺物收集冊</h2>
                 <button onclick="closeRelicBook()" class="btn px-3 py-1.5 bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-200 font-bold">✕ 關閉</button>
             </div>
@@ -857,41 +857,41 @@
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/atlas-manifest.js?v=v4.53-webp-atlas-full"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.63.3"></script>
-<script src="js/01-drops-config.js?v=v4.62.6"></script>
+    <script src="js/00-data.js?v=v4.63.4"></script>
+<script src="js/01-drops-config.js?v=v4.63.4"></script>
 <script src="js/51-hardskin-core.js?v=v4.62.6"></script>
 <script src="js/02-stats-recompute.js?v=v4.62.6"></script>
-    <script src="js/03-combat-core.js?v=v4.63.3"></script>
-    <script src="js/04-combat-attack.js?v=v4.63.2"></script>
-<script src="js/05-kill-progression.js?v=v4.62.6"></script>
-    <script src="js/06-status-allies.js?v=v4.62.9"></script>
+    <script src="js/03-combat-core.js?v=v4.63.4"></script>
+    <script src="js/04-combat-attack.js?v=v4.63.4"></script>
+<script src="js/05-kill-progression.js?v=v4.63.4"></script>
+    <script src="js/06-status-allies.js?v=v4.63.4"></script>
     <script src="js/07-skills-cast.js?v=v4.62.0"></script>
-<script src="js/08-items-equip.js?v=v4.63.3"></script>
-<script src="js/09-vfx-render.js?v=v4.63.3"></script>
-    <script src="js/10-ui-tabs.js?v=v4.63.3"></script>
+<script src="js/08-items-equip.js?v=v4.63.4"></script>
+<script src="js/09-vfx-render.js?v=v4.63.4"></script>
+    <script src="js/10-ui-tabs.js?v=v4.63.4"></script>
     <script src="js/10b-quick-learn.js?v=v4.61.21"></script>
 <script src="js/11-world-map.js?v=v4.61.13"></script>
 <script src="js/12-npc-quests.js?v=v4.62.3"></script>
 <script src="js/shop-catalog-data.js?v=v4.61.15"></script>
-<script src="js/13-shop-save.js?v=v4.63.3"></script>
+<script src="js/13-shop-save.js?v=v4.63.4"></script>
 <script src="js/14-craft-pandora.js?v=v4.62.9"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync"></script>
 <script src="js/16-equip-book.js?v=v7.9.11-codex-sync"></script>
 <script src="js/18-misc-book.js?v=v7.9.11-codex-sync"></script>
-<script src="js/17-audio.js?v=v4.63.3"></script>
-<script src="js/19-equipment-window.js?v=v4.63.3"></script>
+<script src="js/17-audio.js?v=v4.63.4"></script>
+<script src="js/19-equipment-window.js?v=v4.63.4"></script>
 <script src="js/20-warehouse-window.js?v=v3.5.100-audit-tail"></script>
 <script src="js/21-relic-book.js?v=v4.18u-qa-ui-fixes"></script>
-    <script src="js/23-summons.js?v=v4.62.0"></script>
-    <script src="js/22-pets.js?v=v4.62.0"></script>
+    <script src="js/23-summons.js?v=v4.63.4"></script>
+    <script src="js/22-pets.js?v=v4.63.4"></script>
     <script src="js/24-pandora-relic-market.js?v=v4.61.11"></script>
-    <script src="js/25-clan-system.js?v=v4.62.9"></script>
+    <script src="js/25-clan-system.js?v=v4.63.4"></script>
     <script src="js/26-world-channel.js?v=v4.62.4"></script>
     <script src="js/27-offline-rewards.js?v=v4.63.0"></script>
 <script src="js/28-pvp-arena.js?v=v4.58d-p1-fixes"></script>
 <script src="js/29-siege-v2-data.js?v=v3.7.63-siege-v2"></script>
 <script src="js/30-siege-v2.js?v=v4.61.13"></script>
-<script src="js/31-castle-guards.js?v=v4.47-safe-opt-relic05"></script>
+<script src="js/31-castle-guards.js?v=v4.63.4"></script>
 <script src="js/32-threat.js?v=v4.62.6"></script>
 <script src="js/33-reforge-system.js?v=v4.63.0"></script>
 <script src="js/34-blood-altar.js?v=v5.3-classic-desherine"></script>
@@ -912,7 +912,7 @@
 <script src="js/npc-descs-data.js?v=v4.59i-npc-polish"></script>
 <script src="js/49-backup-storage.js?v=v4.62.9"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
-<script src="js/47-mobile-ui.js?v=v4.63.3"></script>
-<script src="pwa-manager.js?v=v4.63.3"></script>
+<script src="js/47-mobile-ui.js?v=v4.63.4"></script>
+<script src="pwa-manager.js?v=v4.63.4"></script>
 </body>
 </html>

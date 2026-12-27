@@ -3418,7 +3418,7 @@ function allyMaintainBuffs(ally) {
         }
     }
     if (changed) { try { _allyLevelRecompute(ally); } catch (e) {} }   // 重算 ally.d 反映 buff 衍生值（含 ally._recompN++·供幻覺 nonce 守衛）
-    if (_MERC_ILLU_ATK_AURA.map(s => ((ally.buffs[s] || 0) > 0) ? '1' : '0').join('') !== _auraBefore) { try { if (typeof calcStats === 'function') calcStats(); } catch (e) {} }   // 🌟 v3.0.100→🔮 v3.2.2 本傭兵攻擊型幻覺光環變動→刷新玩家 d（recompute 末段重注入 teamIlluAura(player)）
+    if (_MERC_ILLU_ATK_AURA.map(s => ((ally.buffs[s] || 0) > 0) ? '1' : '0').join('') !== _auraBefore) { _requestPlayerCalcStats(true); }   // 🌟 v3.0.100→🔮 v3.2.2 本傭兵攻擊型幻覺光環變動→刷新玩家 d（recompute 末段重注入 teamIlluAura(player)）
     try { shareTeamBuffs(ally); } catch (e) {}   // 🤝 v3.4.45 單體輔助共享：本傭兵有清單內 buff→幫缺的隊友補
 }
 // 🤝 v3.4.45 單體輔助共享（TEAM_SHARE_BUFFS·js/01）：施法者(caster·玩家或傭兵)自己有清單內 buff、隊友(玩家/未倒地傭兵)沒有 → 一次補滿所有缺者（逐一扣施法者 MP·不夠即停）。
@@ -3445,30 +3445,35 @@ function shareTeamBuffs(caster) {
     let team = [];
     if (typeof player !== 'undefined' && player && !player.dead) team.push(player);
     if (typeof player !== 'undefined' && player && player.allies) player.allies.forEach(a => { if (a && !a._downed) team.push(a); });
-    for (let j = 0; j < team.length; j++) {
-        let t = team[j];
-        if (t === caster) continue;
-        if (!t.buffs) t.buffs = {};
-        let applied = false;
-        for (let i = 0; i < caster.skills.length; i++) {
-            let sid = caster.skills[i];
-            if (!TEAM_SHARE_BUFFS.has(sid)) continue;
-            let sk = DB.skills[sid]; if (!sk || sk.type !== 'buff') continue;
-            if ((caster.buffs[sid] || 0) <= 0) continue;                 // 施法者自己要有此 buff 才分享
-            if ((t.buffs[sid] || 0) > 0) continue;                       // 目標已有此 buff→跳過
-            if (sk.haste && ((t.buffs.haste || 0) > 0 || t._equipHaste || t._mercPermanentPotions)) continue;   // 目標已有加速來源→跳過（🤝 v3.5.87 含傭兵常駐職業藥水加速 _mercPermanentPotions：對其分享加速術/強力加速術＝白耗施法者 MP·視為「不缺」）
-            { let _helmEq = _SHARE_HELM_EQUIV[sid]; if (_helmEq && _helmEq.some(b => (t.buffs[b] || 0) > 0)) continue; }   // 🎩 v3.4.48 目標有力盔/敏盔版＝判定已有該 buff 不分享（通暢氣脈/體魄強健/加速三組·dex_up 兼防 js/02:59 歸零→MP 流失迴圈）；v3.5.87 陣列版＝任一等效 buff 在身即跳過（含兩種加速互斥）
-            if (!_shareBuffLegalForTarget(t, sk)) continue;
-            let cost = (caster.d && typeof caster.d.getMpCost === 'function') ? caster.d.getMpCost(sk.mp, sk.tier) : (sk.mp || 0);
-            if ((caster.mp || 0) < cost) break;                          // MP 不夠→這位施法者本次停止分享
-            caster.mp -= cost;
-            if (caster !== player && typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(caster, cost);   // 傭兵魔導精通退魔（玩家 getMpCost 已含折扣）
-            t.buffs[sid] = sk.dur;
-            if (sk.haste) t.buffs.haste = Math.max(t.buffs.haste || 0, sk.dur);
-            applied = true;
+    withBatchedAllyCalcStats(() => {
+        for (let j = 0; j < team.length; j++) {
+            let t = team[j];
+            if (t === caster) continue;
+            if (!t.buffs) t.buffs = {};
+            let applied = false;
+            for (let i = 0; i < caster.skills.length; i++) {
+                let sid = caster.skills[i];
+                if (!TEAM_SHARE_BUFFS.has(sid)) continue;
+                let sk = DB.skills[sid]; if (!sk || sk.type !== 'buff') continue;
+                if ((caster.buffs[sid] || 0) <= 0) continue;                 // 施法者自己要有此 buff 才分享
+                if ((t.buffs[sid] || 0) > 0) continue;                       // 目標已有此 buff→跳過
+                if (sk.haste && ((t.buffs.haste || 0) > 0 || t._equipHaste || t._mercPermanentPotions)) continue;   // 目標已有加速來源→跳過（🤝 v3.5.87 含傭兵常駐職業藥水加速 _mercPermanentPotions：對其分享加速術/強力加速術＝白耗施法者 MP·視為「不缺」）
+                { let _helmEq = _SHARE_HELM_EQUIV[sid]; if (_helmEq && _helmEq.some(b => (t.buffs[b] || 0) > 0)) continue; }   // 🎩 v3.4.48 目標有力盔/敏盔版＝判定已有該 buff 不分享（通暢氣脈/體魄強健/加速三組·dex_up 兼防 js/02:59 歸零→MP 流失迴圈）；v3.5.87 陣列版＝任一等效 buff 在身即跳過（含兩種加速互斥）
+                if (!_shareBuffLegalForTarget(t, sk)) continue;
+                let cost = (caster.d && typeof caster.d.getMpCost === 'function') ? caster.d.getMpCost(sk.mp, sk.tier) : (sk.mp || 0);
+                if ((caster.mp || 0) < cost) break;                          // MP 不夠→這位施法者本次停止分享
+                caster.mp -= cost;
+                if (caster !== player && typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(caster, cost);   // 傭兵魔導精通退魔（玩家 getMpCost 已含折扣）
+                t.buffs[sid] = sk.dur;
+                if (sk.haste) t.buffs.haste = Math.max(t.buffs.haste || 0, sk.dur);
+                applied = true;
+            }
+            if (applied) {
+                if (t === player) { _requestPlayerCalcStats(true); }
+                else { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(t); } catch (e) {} }
+            }
         }
-        if (applied) { if (t === player) { try { if (typeof calcStats === 'function') calcStats(); } catch (e) {} } else { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(t); } catch (e) {} } }
-    }
+    });
 }
 // 🆕 v2.6.28 淨化共用（魔法相消術/聖潔之光/解毒術·玩家與傭兵共用）：施法者(自己)受硬控(石化/冰凍/暈眩/麻痺/沉睡)或沉默/魔封→無法施放；否則幫隊員解可解狀態。
 //    v2.6.29 改「一次只解一人·優先主要玩家」：teamCleanseOne 依 _dispelTeamMembers 順序(玩家排首→傭兵)找第一個有可解狀態者，只清除該一人的該類狀態並回傳被解者。
@@ -3543,6 +3548,10 @@ function allyAspdOverclock(ally, isOffhand) {
     return computeAspdOverclock(raw, slow);
 }
 function alliesTick() {
+    if (!player.allies || !player.allies.length) return;
+    withBatchedAllyCalcStats(_alliesTickInner);
+}
+function _alliesTickInner() {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
         if (!ally || ally._benched) return;
@@ -3854,8 +3863,31 @@ function reviveDownedMercsAtTown() {
     player.allies.forEach(a => { if (a) { let _wd = a._downed; a._downed = false; a.curHp = a.mhp; a.mp = a.mmp; a._reviveCd = 0; a.statuses = {}; if (_wd) n++; } });   // 🤝 Phase4：回村→全體傭兵回滿 HP/MP 並清除異常狀態（倒地者亦復活，計入訊息）
     if (n) { try { logSys(`<span class="text-emerald-300">回到安全區，${n} 名倒地的協力傭兵已恢復。</span>`); } catch (e) {} try { renderSquadPanel(); } catch (e) {} }
 }
+// 🚀 v4.63.4 (P-6a)：批次合併多傭兵重算時的主玩家 calcStats()，避免同時重算 N 名傭兵觸發 2N+1 次完整重算
+let _allyCalcBatchDepth = 0;
+let _allyCalcPending = false;
+function _requestPlayerCalcStats(syncStatsNow) {
+    if (_allyCalcBatchDepth > 0) {
+        if (syncStatsNow && typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
+        _allyCalcPending = true;
+        return;
+    }
+    if (typeof calcStats === 'function') { try { calcStats(); } catch (e) {} }
+}
+function withBatchedAllyCalcStats(fn) {
+    _allyCalcBatchDepth++;
+    try {
+        return fn();
+    } finally {
+        _allyCalcBatchDepth = Math.max(0, _allyCalcBatchDepth - 1);
+        if (_allyCalcBatchDepth === 0 && _allyCalcPending) {
+            _allyCalcPending = false;
+            if (typeof calcStats === 'function') { try { calcStats(); } catch (e) {} }
+        }
+    }
+}
 // 🤝 傭兵升級重算戰力：暫時把全域 player 換成該傭兵跑 recomputeStats（純計算·比照 buildAlly），取得新等級的衍生戰力後還原；保留當前 HP/MP（夾到新上限·不滿血）。
-function _allyLevelRecompute(ally) {
+function _allyLevelRecompute(ally, opts) {
     let _keepHp = ally.curHp, _keepMp = ally.mp;
     let _save = player;
     // 🆕 v2.6.23 [傭兵能力補完·中影響] 收集冊加成（卡片/裝備/道具/娃娃）改讀「隊長即時共用桶」而非傭兵招募時 buildAlly 深拷貝的舊快照。
@@ -3864,9 +3896,14 @@ function _allyLevelRecompute(ally) {
     player = ally; let ok = true;
     _recomputingAlly = true;   // 🌟 v3.0.100 標記傭兵重算（同 buildAlly）
     try { recomputeStats(); } catch (e) { ok = false; }
-    _recomputingAlly = false;
-    delete ally.cardDex; delete ally.equipDex; delete ally.miscDex; delete ally.relicDex;   // 🧹 v3.5.87 收集冊桶不入傭兵快照（零讀取死負載·換身時本就借隊長 live 桶）
-    player = _save; calcStats();   // 還原真實玩家的衍生值並刷新 UI（同 buildAlly）
+    finally {
+        _recomputingAlly = false;
+        delete ally.cardDex; delete ally.equipDex; delete ally.miscDex; delete ally.relicDex;   // 🧹 v3.5.87 收集冊桶不入傭兵快照（零讀取死負載·換身時本就借隊長 live 桶）
+        player = _save;
+    }
+    if (!(opts && opts.skipPlayerCalc)) {
+        _requestPlayerCalcStats(false);   // 還原真實玩家的衍生值並刷新 UI（批次中合併為批尾單次 calcStats）
+    }
     ally._recompN = (ally._recompN || 0) + 1;   // 🔮 v2.6.7：ally.d 已就地重建→遞增計數，讓 alliesTick 幻覺光環還原守衛偵測到本回合重算（避免把光環當基底扣掉）
     if (ok) { _applyMercCubeRes(ally); let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } ally.curHp = ally._downed ? 0 : Math.max(1, Math.min(_keepHp != null ? _keepHp : ally.mhp, ally.mhp || 1)); ally.mp = Math.min(_keepMp != null ? _keepMp : ally.mmp, ally.mmp || 0); }   // 🔮 v2.7.96 立方抗性 rider；👑 王族魅力加成：升級重算後重新套用 HP/MP ×(1+魅力/200)；🩹 v4.62.9 (B-6) 倒地傭兵維持 curHp=0 不自動回 1 血
     // 🔮 傭兵召喚物同步重算：召喚物一經建立就持有 3600 秒，期間傭兵升級／魅力變動都不會反映到

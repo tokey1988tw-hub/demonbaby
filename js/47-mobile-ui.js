@@ -407,16 +407,18 @@
         setEquipmentPanelEmbedded(true);
       }
     } catch (e) {}
-    // 🛡️ P2-3：黑屏期間 #app-stage display:none 使自動捲底無效，解鎖後對未手動鎖定的日誌補捲到底部
+    // 🛡️ P2-3：黑屏期間 #app-stage display:none 使自動捲底無效，解鎖後對未手動鎖定的日誌補捲到底部（走 _scrollLogImmediate 套用程式捲動保護窗防誤鎖）
     try {
-      const _scrollBottomIfUnlocked = (id, locked) => {
+      const _scrollBottomIfUnlocked = (kind, id, locked) => {
         if (locked) return;
         const el = document.getElementById(id);
-        if (el) el.scrollTop = el.scrollHeight;
+        if (!el) return;
+        if (typeof _scrollLogImmediate === 'function') _scrollLogImmediate(kind, el);
+        else el.scrollTop = el.scrollHeight;
       };
-      _scrollBottomIfUnlocked('combat-log', typeof _combatLogLocked !== 'undefined' && _combatLogLocked);
-      _scrollBottomIfUnlocked('sys-log', typeof _sysLogLocked !== 'undefined' && _sysLogLocked);
-      _scrollBottomIfUnlocked('world-log', typeof _worldLogLocked !== 'undefined' && _worldLogLocked);
+      _scrollBottomIfUnlocked('combat', 'combat-log', typeof _combatLogLocked !== 'undefined' && _combatLogLocked);
+      _scrollBottomIfUnlocked('sys', 'sys-log', typeof _sysLogLocked !== 'undefined' && _sysLogLocked);
+      _scrollBottomIfUnlocked('world', 'world-log', typeof _worldLogLocked !== 'undefined' && _worldLogLocked);
     } catch (e) {}
   }
 

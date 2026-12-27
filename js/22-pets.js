@@ -1347,28 +1347,75 @@ function renderPetTeamHTML() {
         let thumb = 'assets/anim/' + encodeURIComponent(p.form) + '/d6/idle_0.png';
         // 🐾 v3.2.33 高度減半（用戶指示·樣式/元素不變）：縮圖 36×32→26×22、內距/條高/字級/間距減半（用 inline style 避開預編譯 Tailwind 任意值缺漏）
         if (p._downed) {
-            return `<div class="bg-slate-800/80 border border-red-800 rounded text-xs flex items-center gap-2" style="padding:3px 6px;">
+            return `<div data-pet-uid="${p.uid}" class="bg-slate-800/80 border border-red-800 rounded text-xs flex items-center gap-2" style="padding:3px 6px;">
                 <img src="${thumb}" alt="" style="width:26px;height:22px;object-fit:contain;image-rendering:pixelated;filter:grayscale(1);" onerror="this.style.display='none'">
                 <span class="flex-1" style="font-size:10px;line-height:1.3;"><span class="text-red-400 font-bold">🐾 ${p.form}</span> <span class="text-slate-400">Lv.${p.lv}·倒地</span><br>
-                <span class="text-slate-400">${(p._reviveCd || 0) > 0 ? `卷軸復活倒數 ${Math.ceil(p._reviveCd / 10)} 秒` : '可用卷軸復活'}</span></span>
+                <span class="text-slate-400 squad-pet-revive-txt">${(p._reviveCd || 0) > 0 ? `卷軸復活倒數 ${Math.ceil(p._reviveCd / 10)} 秒` : '可用卷軸復活'}</span></span>
                 <span class="flex gap-1">
                     <button onclick="petRevive('${p.uid}','rez')" class="btn font-bold" style="padding:0 6px;font-size:10px;height:18px;background:linear-gradient(135deg,#065f46,#059669);color:#a7f3d0;border-color:#10b981;">返生術</button>
                     <button onclick="petRevive('${p.uid}','scroll')" class="btn font-bold" style="padding:0 6px;font-size:10px;height:18px;">卷軸</button>
                 </span>
             </div>`;
         }
-        return `<div class="bg-slate-800/80 border border-slate-600 rounded text-xs" style="padding:3px 6px;">
+        return `<div data-pet-uid="${p.uid}" class="bg-slate-800/80 border border-slate-600 rounded text-xs" style="padding:3px 6px;">
             <div class="flex items-center gap-2">
                 <img src="${thumb}" alt="" style="width:26px;height:22px;object-fit:contain;image-rendering:pixelated;" onerror="this.style.display='none'">
-                <span class="flex-1 min-w-0" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span class="text-emerald-300 font-bold">🐾 ${p.form}</span> <span class="text-amber-300">Lv.${p.lv}</span> <span class="text-slate-400" style="font-size:10px;">EXP ${expPct}%</span></span>
+                <span class="flex-1 min-w-0" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span class="text-emerald-300 font-bold">🐾 ${p.form}</span> <span class="text-amber-300">Lv.${p.lv}</span> <span class="text-slate-400 squad-pet-exp" style="font-size:10px;">EXP ${expPct}%</span></span>
                 <span class="text-slate-400 whitespace-nowrap" style="font-size:10px;">HP&lt;<input type="number" min="0" max="95" value="${p.potPct || 0}" onchange="petSetPotPct('${p.uid}',this.value)" class="w-11 bg-slate-900 border border-slate-600 rounded px-1 text-center" style="font-size:10px;height:16px;padding-top:0;padding-bottom:0;">%喝水</span>
             </div>
             <div class="compact-dual-vitals" style="margin-top:2px;">
-                <div class="bar-bg compact-team-bar" title="HP ${p.hp}/${_mhpE}"><div class="bar-fill" style="width:${hpPct}%;background:linear-gradient(90deg,#dc2626,#f87171);"></div><div class="bar-text text-white">${p.hp}/${_mhpE}</div></div>
-                <div class="bar-bg compact-team-bar" title="MP ${p.mp}/${_mmpEff}"><div class="bar-fill" style="width:${mpPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa);"></div><div class="bar-text text-white">${p.mp}/${_mmpEff}</div></div>
+                <div class="bar-bg compact-team-bar squad-pet-hp-bg" title="HP ${p.hp}/${_mhpE}"><div class="bar-fill squad-pet-hp-fill" style="width:${hpPct}%;background:linear-gradient(90deg,#dc2626,#f87171);"></div><div class="bar-text text-white squad-pet-hp-txt">${p.hp}/${_mhpE}</div></div>
+                <div class="bar-bg compact-team-bar squad-pet-mp-bg" title="MP ${p.mp}/${_mmpEff}"><div class="bar-fill squad-pet-mp-fill" style="width:${mpPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa);"></div><div class="bar-text text-white squad-pet-mp-txt">${p.mp}/${_mmpEff}</div></div>
             </div>
         </div>`;
     }).join('');
+}
+
+// 🚀 v4.63.4 (P-6c)：就地更新寵物血條／魔條／經驗％／復活倒數，避免戰鬥中掉血整塊重建隊伍面板
+function updatePetTeamBarsInPlace(outs) {
+    if ((typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+    let host = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('squad-tab-team') : null;
+    if (!host) return;
+    let list = Array.isArray(outs) ? outs : (typeof petsOutList === 'function' ? petsOutList() : []);
+    if (!list.length) return;
+    let cards = host.querySelectorAll('[data-pet-uid]');
+    if (!cards || !cards.length) return;
+    let byUid = new Map();
+    for (let i = 0; i < cards.length; i++) byUid.set(cards[i].getAttribute('data-pet-uid'), cards[i]);
+    for (let i = 0; i < list.length; i++) {
+        let p = list[i];
+        let card = byUid.get(String(p.uid));
+        if (!card) continue;
+        if (p._downed) {
+            let rv = card.querySelector('.squad-pet-revive-txt');
+            if (rv) {
+                let nextTxt = (p._reviveCd || 0) > 0 ? `卷軸復活倒數 ${Math.ceil(p._reviveCd / 10)} 秒` : '可用卷軸復活';
+                if (rv.textContent !== nextTxt) rv.textContent = nextTxt;
+            }
+            continue;
+        }
+        let _mmpEff = p.mmp + (((typeof petDerive === 'function' && petDerive(p)) || {}).mmpBonus || 0);
+        let _mhpE = petMhpEff(p);
+        let hpPct = Math.max(0, Math.min(100, Math.floor(p.hp / Math.max(1, _mhpE) * 100)));
+        let mpPct = Math.max(0, Math.min(100, Math.floor(p.mp / Math.max(1, _mmpEff) * 100)));
+        let expPct = Math.min(100, Math.floor((p.exp || 0) / petExpReq(p.lv) * 100));
+        let expEl = card.querySelector('.squad-pet-exp');
+        if (expEl) { let s = `EXP ${expPct}%`; if (expEl.textContent !== s) expEl.textContent = s; }
+        let hpBg = card.querySelector('.squad-pet-hp-bg');
+        let hpFill = card.querySelector('.squad-pet-hp-fill');
+        let hpTxt = card.querySelector('.squad-pet-hp-txt');
+        let hpStr = `${p.hp}/${_mhpE}`;
+        if (hpBg && hpBg.title !== 'HP ' + hpStr) hpBg.title = 'HP ' + hpStr;
+        if (hpFill && hpFill.style.width !== hpPct + '%') hpFill.style.width = hpPct + '%';
+        if (hpTxt && hpTxt.textContent !== hpStr) hpTxt.textContent = hpStr;
+        let mpBg = card.querySelector('.squad-pet-mp-bg');
+        let mpFill = card.querySelector('.squad-pet-mp-fill');
+        let mpTxt = card.querySelector('.squad-pet-mp-txt');
+        let mpStr = `${p.mp}/${_mmpEff}`;
+        if (mpBg && mpBg.title !== 'MP ' + mpStr) mpBg.title = 'MP ' + mpStr;
+        if (mpFill && mpFill.style.width !== mpPct + '%') mpFill.style.width = mpPct + '%';
+        if (mpTxt && mpTxt.textContent !== mpStr) mpTxt.textContent = mpStr;
+    }
 }
 
 // ---------- 十、狩獵區渲染（八方向閒晃＋朝向攻擊·獨立時鐘·不動 js/09）----------

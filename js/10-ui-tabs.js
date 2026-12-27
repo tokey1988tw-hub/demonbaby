@@ -3988,10 +3988,8 @@ function _allyAutoBuffChips(a) {
 }
 
 function renderSquadPanel() {
-    // 🩹 v3.8.1 補跑期間不重建隊伍面板：傭兵/寵物/召喚物/城堡護衛 的 HP 變動都經由此函式（22 處呼叫·多為每 tick/每擊），
-    //    而它會整區重建 team 分頁 DOM——補跑上千 tick 時是主要拖慢來源（比照 renderMobs/flushTickRender 已有的 catchupActive 閘）。
-    //    補跑結束後由下一個 tick 的各實體 render 或 js/23 的 500ms interval 自動刷新（補跑中面板不可見·無感）。
-    if (typeof catchupActive === 'function' && catchupActive()) return;
+    // 🩹 v3.8.1 / 🚀 v4.63.4 (P-6c)：補跑／快進／黑屏省電期間不重建也不輪詢隊伍面板
+    if ((typeof state !== 'undefined' && state && state.ff) || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
     let panel = document.getElementById('squad-panel');
     if (!panel) return;
     if (!_autoCollapseInit) { _autoCollapseInit = true; }   // 🔧 v2.6.76 收合偏好停用：自動化設定已改分頁內嵌(v2.6.74)、傭兵隊伍面板取消收合恆展開（舊 fb5_*_collapsed 偏好不再套用·防「收合過就永遠展不開」）
@@ -4005,10 +4003,11 @@ function renderSquadPanel() {
     if (!allies.length && !_pets.length && !_summonVisible && !_guards.length) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
     let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
+    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構，寵物／召喚物／護衛血條與倒數改就地更新
     let sigTeam = _sigAllies
-        + '||P:' + _pets.map(p => p.uid + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + Math.round(p.hp / Math.max(1, p.mhp) * 20) + ':' + Math.round(p.mp / Math.max(1, p.mmp) * 20) + ':' + Math.round((p.exp || 0) / Math.max(1, petExpReq(p.lv)) * 20) + ':' + (p.potPct || 0) + ':' + Math.ceil((p._reviveCd || 0) / 10)).join('|')
-        + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')   // team 分頁：名單/倒地/等級＋寵物/召喚血量(5%階)變動才重建
-        + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');   // 🏰 城堡護衛血量/倒地/復活倒數變動才重建
+        + '||P:' + _pets.map(p => p.uid + ':' + p.form + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + (p.potPct || 0)).join('|')
+        + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')
+        + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');
     // 🤝 v4.41 A10：加入傭兵已學技能與裝備授予技能（如古代法師的隨手小抄等遺物）簽章，裝備／學技後立刻重建下拉清單
     let _sigAllySkills = allies.map(a => {
         let ks = Array.isArray(a.skills) ? a.skills.slice().sort().join(',') : '';
@@ -4017,9 +4016,10 @@ function renderSquadPanel() {
     }).join('|');
     let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
     // 🧝 v3.8.5 追加 elfEle：來源妖精換屬性後 refreshAllyOnce 重建快照時名字/等級都沒變 → 簽章不動 → 技能下拉與自動維持勾選會停在舊屬性的清單（該隱藏的沒隱藏）
-    let _squadRebuilt = false;
+    let _squadRebuilt = false, _squadTeamRebuilt = false;
     if (sigTeam !== _squadSigTeam) {
         _squadSigTeam = sigTeam;
+        _squadTeamRebuilt = true;
         document.getElementById('squad-tab-team').innerHTML = allies.map(a => {
             let s = a._slot;
             let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -4157,6 +4157,11 @@ function renderSquadPanel() {
             el.textContent = _out.length ? ('⚠ ' + _out.join('·')) : '';
         }
     });
+    if (!_squadTeamRebuilt) {
+        if (typeof updatePetTeamBarsInPlace === 'function') updatePetTeamBarsInPlace(_pets);
+        if (typeof updateSummonTeamBarsInPlace === 'function') updateSummonTeamBarsInPlace();
+        if (typeof updateGuardTeamBarsInPlace === 'function') updateGuardTeamBarsInPlace(_guards);
+    }
 }
 
 function switchSquadTab(t) {

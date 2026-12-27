@@ -1899,22 +1899,87 @@ function getWisBlueBonus(wis) {
 
 // 🔒 戰鬥日誌捲動鎖定：玩家向上捲動查看舊訊息時，鎖定自動捲到底（避免新訊息把畫面拉走）；
 //    捲回接近底部則自動解除。鎖定期間保留量加大（150 行），確保往上看得到更多歷史。
+// 🚀 v4.63.4 (P-6b)：日誌捲底改以 requestAnimationFrame 合併成每幀最多一次，並加上程式捲動保護窗防止高頻訊息誤鎖
 let _combatLogLocked = false;
 const COMBAT_LOG_MAX = 50;          // 一般保留行數
 const COMBAT_LOG_MAX_LOCKED = 150;  // 鎖定捲動時的加大保留量
+let _logScrollRafId = 0;
+const _logScrollDirty = { combat: false, sys: false, world: false };
+const _logProgScrollUntil = { combat: 0, sys: 0, world: 0 };
+const _logUserInteractUntil = { combat: 0, sys: 0, world: 0 };
+function _logNow() { return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') ? performance.now() : Date.now(); }
+function _markLogUserInteract(kind) { _logProgScrollUntil[kind] = 0; _logUserInteractUntil[kind] = _logNow() + 500; }
+function _isProgrammaticLogScroll(kind) { let now = _logNow(); return now < (_logProgScrollUntil[kind] || 0) && now >= (_logUserInteractUntil[kind] || 0); }
+let _logKeyScrollBound = false;
+function _bindLogUserInteract(el, kind) {
+    let onUser = () => _markLogUserInteract(kind);
+    el.addEventListener('wheel', onUser, { passive: true });
+    el.addEventListener('touchstart', onUser, { passive: true });
+    el.addEventListener('pointerdown', onUser, { passive: true });
+    if (!_logKeyScrollBound && typeof document !== 'undefined' && document.addEventListener) {
+        _logKeyScrollBound = true;
+        document.addEventListener('keydown', function (e) {
+            let k = e && e.key;
+            if (k === 'PageUp' || k === 'PageDown' || k === 'Home' || k === 'End' || k === 'ArrowUp' || k === 'ArrowDown' || k === ' ') {
+                _markLogUserInteract('combat');
+                _markLogUserInteract('sys');
+                _markLogUserInteract('world');
+            }
+        }, { passive: true, capture: true });
+    }
+}
+function _scrollLogImmediate(kind, el) {
+    if (!el) return;
+    _logScrollDirty[kind] = false;
+    _logUserInteractUntil[kind] = 0;
+    _logProgScrollUntil[kind] = _logNow() + 80;
+    el.scrollTop = el.scrollHeight;
+}
+function _flushLogScrollBottom() {
+    _logScrollRafId = 0;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) {
+        _logScrollDirty.combat = _logScrollDirty.sys = _logScrollDirty.world = false;
+        return;
+    }
+    const flushOne = (kind, id, locked) => {
+        if (!_logScrollDirty[kind]) return;
+        _logScrollDirty[kind] = false;
+        if (locked) return;
+        let el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+        if (!el || (el.classList && el.classList.contains('hidden'))) return;
+        _logProgScrollUntil[kind] = _logNow() + 80;
+        el.scrollTop = el.scrollHeight;
+    };
+    flushOne('combat', 'combat-log', _combatLogLocked);
+    flushOne('sys', 'sys-log', _sysLogLocked);
+    flushOne('world', 'world-log', _worldLogLocked);
+}
+function _scheduleLogScrollBottom(kind) {
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
+    _logScrollDirty[kind] = true;
+    if (_logScrollRafId) return;
+    if (typeof requestAnimationFrame === 'function') {
+        _logScrollRafId = requestAnimationFrame(_flushLogScrollBottom);
+    } else {
+        _flushLogScrollBottom();
+    }
+}
 function _combatLogIsAtBottom(el) { return (el.scrollHeight - el.scrollTop - el.clientHeight) < 24; }
 function combatLogToBottom() {
     let el = document.getElementById('combat-log');
     if (!el) return;
     _combatLogLocked = false;
-    el.scrollTop = el.scrollHeight;
+    _scrollLogImmediate('combat', el);
     let btn = document.getElementById('combat-log-unlock'); if (btn) btn.classList.add('hidden');
 }
 function initCombatLogLock() {
     let el = document.getElementById('combat-log');
     if (!el || el._lockInit) return;
     el._lockInit = true;
+    _bindLogUserInteract(el, 'combat');
     let onScroll = () => {
+        if (_isProgrammaticLogScroll('combat')) return;
+        if (!(el.clientHeight > 0 && el.scrollHeight > 0)) return;
         let btn = document.getElementById('combat-log-unlock');
         if (_combatLogIsAtBottom(el)) {            // 回到底部：自動解除鎖定
             if (_combatLogLocked) { _combatLogLocked = false; if (btn) btn.classList.add('hidden'); }
@@ -1923,7 +1988,7 @@ function initCombatLogLock() {
         }
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('touchmove', onScroll, { passive: true });
+    el.addEventListener('touchmove', () => { _markLogUserInteract('combat'); onScroll(); }, { passive: true });
 }
 
 // ⚡ 快速強化（批次強化）狀態：wpn=武器分頁、arm=防具分頁（含飾品）。sel 為 uid→true 的勾選集合。
@@ -1958,6 +2023,7 @@ function toggleMobHp(){ _showMobHp = !_showMobHp; try { localStorage.setItem('li
 function logCombat(msg, type="player", src=null) {
     if(state.ff) return; // 補跑期間不洗版
     const el = document.getElementById('combat-log');
+    if (!el) return;
     let colorClass = "text-white";
     
     // 單純以顏色區分，移除前綴標籤
@@ -1980,7 +2046,7 @@ function logCombat(msg, type="player", src=null) {
     // 🔒 鎖定捲動時保留更多歷史；未鎖定時維持一般上限
     let _max = _combatLogLocked ? COMBAT_LOG_MAX_LOCKED : COMBAT_LOG_MAX;
     while(el.children.length > _max && el.children.length > 1) el.removeChild(el.firstChild);
-    if(!_combatLogLocked) el.scrollTop = el.scrollHeight;   // 鎖定時不自動捲到底，保留玩家檢視位置
+    if(!_combatLogLocked) _scheduleLogScrollBottom('combat');   // 鎖定時不自動捲到底，未鎖定時改於 rAF 合併捲底避免同步重排
 }
 
 // 🔒 系統與物品日誌捲動鎖定：與戰鬥日誌相同（向上捲動鎖定刷新、保留 150 行、捲回底部自動解除）
@@ -1991,14 +2057,17 @@ function sysLogToBottom() {
     let el = document.getElementById('sys-log');
     if (!el) return;
     _sysLogLocked = false;
-    el.scrollTop = el.scrollHeight;
+    _scrollLogImmediate('sys', el);
     let btn = document.getElementById('sys-log-unlock'); if (btn) btn.classList.add('hidden');
 }
 function initSysLogLock() {
     let el = document.getElementById('sys-log');
     if (!el || el._lockInit) return;
     el._lockInit = true;
+    _bindLogUserInteract(el, 'sys');
     let onScroll = () => {
+        if (_isProgrammaticLogScroll('sys')) return;
+        if (!(el.clientHeight > 0 && el.scrollHeight > 0)) return;
         let btn = document.getElementById('sys-log-unlock');
         if ((el.scrollHeight - el.scrollTop - el.clientHeight) < 24) {   // 回到底部：自動解除鎖定
             if (_sysLogLocked) { _sysLogLocked = false; if (btn) btn.classList.add('hidden'); }
@@ -2007,7 +2076,7 @@ function initSysLogLock() {
         }
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('touchmove', onScroll, { passive: true });
+    el.addEventListener('touchmove', () => { _markLogUserInteract('sys'); onScroll(); }, { passive: true });
 }
 
 // 📌 v3.6.73 未讀點改為「只有傳說／遺物掉落才亮」（用戶指示：其餘訊息一律不顯示紅點）。
@@ -2022,7 +2091,7 @@ function logSys(msg, rare) {
     // 🔒 鎖定捲動時保留更多歷史（150 行）；未鎖定時維持一般上限（50 行）
     let _max = _sysLogLocked ? SYS_LOG_MAX_LOCKED : SYS_LOG_MAX;
     while(el.children.length > _max && el.children.length > 1) el.removeChild(el.firstChild);
-    if(!_sysLogLocked) el.scrollTop = el.scrollHeight;   // 鎖定時不自動捲到底，保留玩家檢視位置
+    if(!_sysLogLocked) _scheduleLogScrollBottom('sys');   // 鎖定時不自動捲到底，未鎖定時改於 rAF 合併捲底避免同步重排
     if (_logTab !== 'sys' && (rare === 'legend' || rare === 'relic')) {   // 🗂️ v3.6.73 只有稀有掉落才亮未讀點（不在系統分頁時）
         let d = document.getElementById('logtab-dot-sys');
         if (d) { d.classList.remove('hidden', 'logtab-dot-legend', 'logtab-dot-relic'); d.classList.add('logtab-dot-' + rare); }   // 後到的稀有度覆蓋前一顆（點只有一顆）
@@ -2046,9 +2115,9 @@ function switchLogTab(tab) {
     let su = document.getElementById('sys-log-unlock'); if (su && !onSys) su.classList.add('hidden');
     if (onSys) {
         let d = document.getElementById('logtab-dot-sys'); if (d) { d.classList.add('hidden'); d.classList.remove('logtab-dot-legend', 'logtab-dot-relic'); }   // 進系統分頁＝已讀（連稀有度顏色一併清掉，下次才不會沿用舊色）
-        if (sl && !_sysLogLocked) sl.scrollTop = sl.scrollHeight;
+        if (sl && !_sysLogLocked) _scrollLogImmediate('sys', sl);
         initSysLogLock();
-    } else if (cl && !_combatLogLocked) cl.scrollTop = cl.scrollHeight;
+    } else if (cl && !_combatLogLocked) _scrollLogImmediate('combat', cl);
 }
 
 // 🌐 v3.6.50 世界頻道：只放 NPC 對話（叫賣廣播／嗆聲／提問回覆），與系統日誌完全分流。
@@ -2059,14 +2128,17 @@ function worldLogToBottom() {
     let el = document.getElementById('world-log');
     if (!el) return;
     _worldLogLocked = false;
-    el.scrollTop = el.scrollHeight;
+    _scrollLogImmediate('world', el);
     let btn = document.getElementById('world-log-unlock'); if (btn) btn.classList.add('hidden');
 }
 function initWorldLogLock() {
     let el = document.getElementById('world-log');
     if (!el || el._lockInit) return;
     el._lockInit = true;
+    _bindLogUserInteract(el, 'world');
     let onScroll = () => {
+        if (_isProgrammaticLogScroll('world')) return;
+        if (!(el.clientHeight > 0 && el.scrollHeight > 0)) return;
         let btn = document.getElementById('world-log-unlock');
         if ((el.scrollHeight - el.scrollTop - el.clientHeight) < 24) {
             if (_worldLogLocked) { _worldLogLocked = false; if (btn) btn.classList.add('hidden'); }
@@ -2075,7 +2147,7 @@ function initWorldLogLock() {
         }
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('touchmove', onScroll, { passive: true });
+    el.addEventListener('touchmove', () => { _markLogUserInteract('world'); onScroll(); }, { passive: true });
 }
 function logWorld(msg, cls) {
     if (state.ff) return;   // 補跑期間不洗版（與其他日誌一致）
@@ -2084,7 +2156,7 @@ function logWorld(msg, cls) {
     el.insertAdjacentHTML('beforeend', `<div class="log-entry ${cls || ''}">${msg}</div>`);
     let _max = _worldLogLocked ? WORLD_LOG_MAX_LOCKED : WORLD_LOG_MAX;
     while (el.children.length > _max && el.children.length > 1) el.removeChild(el.firstChild);
-    if (!_worldLogLocked) el.scrollTop = el.scrollHeight;
+    if (!_worldLogLocked) _scheduleLogScrollBottom('world');
 }
 
 // 🔧 架構#4：calcStats 職責拆分 ——
