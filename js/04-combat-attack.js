@@ -3012,6 +3012,7 @@ function pvpChaoticDeathItemLoss() {
 }
 
 function killPlayer() {
+    if (!player || player.dead) return;
     // ✦ 王魂傳奇【浴火涅槃】：裝備不死鳥的赤焰之弓時免疫一次致死傷害（冷卻 60 秒）
     {
         let _pw = (player && player.eq && player.eq.wpn) ? DB.items[player.eq.wpn.id] : null;
@@ -3125,6 +3126,10 @@ function killPlayer() {
         updateReviveInPlaceBtn();   // 視條件顯示「原地復活」按鈕
     }
     updateUI();
+    // 🛡️ v4.63.1 (N-5)：一般死亡懲罰結算後寫出「安全區存活版」快照（明文排除決鬥／時空裂痕／已提早 return 的主線劇情戰）
+    if (!_duelDeath && !(typeof state !== 'undefined' && state && state.riftRun) && typeof saveGameAfterDeath === 'function') {
+        saveGameAfterDeath();
+    }
 }
 
 // 🤝 Phase4：怪物魔法施放分派。攻擊型(傷害 sk.dmg／CC・DoT 異常狀態)→「全體名單」打玩家+全部傭兵·否則依仇恨權重抽單一受害者(玩家或某傭兵)。其餘(自我增益/治癒/驅散/破甲/邪氣/物理追擊)照原樣交給 applyMobMagic(對玩家或自身)。

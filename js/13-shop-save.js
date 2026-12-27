@@ -2420,7 +2420,7 @@ function normalizeFacingRefsForSave() {
         delete m._faceTgt;
     });
 }
-function saveStateJson() {
+function saveStateJson(opts) {
     normalizeFacingRefsForSave();
     // Facing references are normalized above. Avoid a replacer callback for every field in
     // the save, which becomes noticeably expensive for large inventories and companion data.
@@ -2428,14 +2428,32 @@ function saveStateJson() {
     let savedPlayer = { ...player };
     if (player.summonsV2 && player.summonsV2.length) savedPlayer.summonsV2 = [];
     if (player.guardsV2 && player.guardsV2.length) savedPlayer.guardsV2 = [];
-    let savedMap = { ...mapState, mobs: ((mapState && mapState.mobs) || []).map(m => {
-        if (!m) return m;
-        let savedMob = { ...m };
-        delete savedMob._threat;
-        delete savedMob._threatT;
-        delete savedMob._ironGuardTaunt;
-        return savedMob;
-    }) };
+    let savedMap;
+    if (opts && opts.safeDeathRevive) {
+        // 🛡️ v4.63.1 (N-5)：死亡結算後只將「安全區存活版」寫入存檔副本，絕不改動記憶體中的死亡狀態（仍保留原地復活／祈求復活按鈕）
+        savedPlayer.dead = false;
+        savedPlayer.hp = Math.max(1, Math.floor(Number(player.mhp || player.maxHp) || 1));
+        savedPlayer.mp = Math.max(0, Math.floor(Number(player.mmp || player.maxMp || player.mp) || 0));
+        savedPlayer.statuses = { stun: 0, freeze: 0, stone: 0, poison: 0, poisonDmg: 0, poisonTick: 0, burn: 0, burnDmg: 0, burnTick: 0, scald: 0, scaldDmg: 0, scaldTick: 0, bleed: 0, bleedDmg: 0, bleedTick: 0, sleep: 0, silence: 0, paralyze: 0, magicseal: 0, armorBreak: 0, slowAtk: 0, cleave: 0, evilAura: 0 };
+        savedPlayer.summon = null;
+        savedPlayer.charmed = null;
+        savedPlayer.hots = {};
+        savedPlayer.manualCd = {};
+        if (savedPlayer.offlineHunt && typeof savedPlayer.offlineHunt === 'object') {
+            savedPlayer.offlineHunt = { ...savedPlayer.offlineHunt, eligible: false, map: '', mapName: '' };
+        }
+        let safeTown = (typeof getHomeTown === 'function') ? getHomeTown() : 'town_silver_knight';
+        savedMap = { ...mapState, current: safeTown, mobs: [] };
+    } else {
+        savedMap = { ...mapState, mobs: ((mapState && mapState.mobs) || []).map(m => {
+            if (!m) return m;
+            let savedMob = { ...m };
+            delete savedMob._threat;
+            delete savedMob._threatT;
+            delete savedMob._ironGuardTaunt;
+            return savedMob;
+        }) };
+    }
     return JSON.stringify({ v: SAVE_VERSION, p: savedPlayer, ms: savedMap, ticks: state.ticks });
 }
 // 🤝 v3.8.2 受僱中角色「經驗只增不減」防護（用戶指定）：擔任傭兵的角色被鎖在安全區、無法自行掛機打怪，
@@ -2564,10 +2582,45 @@ function runItemTransaction(label, action) {
     return result === undefined ? true : result;
 }
 
+function _syncUiConfigToPlayer() {
+    if (!_uiConfigReady || typeof document === 'undefined' || !document.getElementById) return;
+    let prev = (player && player.config && typeof player.config === 'object') ? player.config : {};
+    let el = id => document.getElementById(id);
+    let val = (id, fb) => { let e = el(id); return e ? e.value : fb; };
+    let chk = (id, fb) => { let e = el(id); return e ? e.checked : fb; };
+    player.config = {
+        setPot: val('set-pot', prev.setPot),
+        setHpPot: val('set-hp-pot', prev.setHpPot),
+        setAutoBuyPot: chk('set-auto-buy-pot', prev.setAutoBuyPot),
+        selAtkSkill: val('sel-atk-skill', prev.selAtkSkill),
+        setMpAtk: val('set-mp-atk', prev.setMpAtk),
+        selHealSkill: val('sel-heal-skill', prev.selHealSkill),
+        setMpHeal: val('set-mp-heal', prev.setMpHeal),
+        selConvertSkill: val('sel-convert-skill', ''),
+        setHpConvert: val('set-hp-convert', ''),
+        setHpSkill: val('set-hp-skill', ''),
+        setHaste: chk('set-haste', prev.setHaste),
+        setBrave: chk('set-brave', prev.setBrave),
+        setBlue: chk('set-blue', prev.setBlue),
+        setCautious: chk('set-cautious', prev.setCautious),
+        setElfcookie: chk('set-elfcookie', prev.setElfcookie),
+        setPoly: chk('set-poly', prev.setPoly),
+        setMagicbarrier: chk('set-magicbarrier', prev.setMagicbarrier),
+        setTeleport: chk('set-teleport', prev.setTeleport),
+        setAutoBuyArrow: chk('set-auto-buy-arrow', prev.setAutoBuyArrow),   // 🧪 v3.3.15 各藥水/卷軸「自動購買」已併入「自動使用」→移除獨立收集；弓箭自動購買維持
+        autoBuffSkills: {} // 用來儲存動態生成的法術 Buff
+    };
+    // 收集所有法術 Buff 勾選框的狀態
+    (player.skills || []).forEach(sid => {
+        let box = el(`auto-sk-${sid}`);
+        if (box) player.config.autoBuffSkills[sid] = box.checked;
+    });
+}
+
 function saveGame() {
     if (typeof _itemTransaction !== 'undefined' && _itemTransaction) { _itemTransaction.saveRequested = true; return true; }
     // 死亡狀態不寫檔：避免把 player.dead=true 存進去，導致下次讀檔卡在死亡狀態而不出怪。
-    // 死亡期間沒有可保存的進度，保留上一份「存活」存檔即可。
+    // 一般死亡結算的懲罰固化統一走 saveGameAfterDeath()（只寫安全區存活版快照）。
     if (player && player.dead) return false;
     // 🛡️ v3.3.14 防「空殼玩家覆蓋既有存檔」資料遺失：標題／載入畫面的 player 是 cls:null 的空殼（尚未載入/創建角色）。
     //    5 分鐘自動存檔計時器（startGameTimers）在「返回主選單」後不會被清除、beforeunload／寵物名冊 dirty 也可能觸發 saveGame，
@@ -2594,36 +2647,7 @@ function saveGame() {
     try {
     if (typeof sanitizeState === 'function') sanitizeState();   // 🛡️ 寫檔前合理性夾擠：把 runtime(Console)改出的不可能數值夾回合法範圍，連同簽章一起固化、不讓作弊值被存檔/匯出
     // 收集目前的自動化設定 UI 狀態（🛡️ 僅在 UI 已同步時重建；否則沿用記憶體中既有 config）
-    if (_uiConfigReady) {
-    player.config = {
-        setPot: document.getElementById('set-pot').value,
-        setHpPot: document.getElementById('set-hp-pot').value,
-        setAutoBuyPot: document.getElementById('set-auto-buy-pot').checked,
-        selAtkSkill: document.getElementById('sel-atk-skill').value,
-        setMpAtk: document.getElementById('set-mp-atk').value,
-        selHealSkill: document.getElementById('sel-heal-skill').value,
-        setMpHeal: document.getElementById('set-mp-heal').value,
-        selConvertSkill: document.getElementById('sel-convert-skill') ? document.getElementById('sel-convert-skill').value : '',
-        setHpConvert: document.getElementById('set-hp-convert') ? document.getElementById('set-hp-convert').value : '',
-        setHpSkill: document.getElementById('set-hp-skill') ? document.getElementById('set-hp-skill').value : '',
-        setHaste: document.getElementById('set-haste').checked,
-        setBrave: document.getElementById('set-brave').checked,
-        setBlue: document.getElementById('set-blue').checked,
-        setCautious: document.getElementById('set-cautious').checked,
-        setElfcookie: document.getElementById('set-elfcookie').checked,
-        setPoly: document.getElementById('set-poly').checked,
-        setMagicbarrier: document.getElementById('set-magicbarrier').checked,
-        setTeleport: document.getElementById('set-teleport').checked,
-        setAutoBuyArrow: document.getElementById('set-auto-buy-arrow').checked,   // 🧪 v3.3.15 各藥水/卷軸「自動購買」已併入「自動使用」→移除獨立收集；弓箭自動購買維持
-        autoBuffSkills: {} // 用來儲存動態生成的法術 Buff
-    };
-    
-    // 收集所有法術 Buff 勾選框的狀態
-    player.skills.forEach(sid => {
-        let chk = document.getElementById(`auto-sk-${sid}`);
-        if (chk) player.config.autoBuffSkills[sid] = chk.checked;
-    });
-    }   // ← _uiConfigReady 閘（審計#1）
+    _syncUiConfigToPlayer();
 
     _mercMonotonicExpGuard();   // 🤝 v3.8.2 受僱中經驗只增不減：序列化前吸收磁碟較高的等級/經驗，防舊快照覆蓋待領帳本領取的經驗
     if(!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson()))) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
@@ -2644,6 +2668,44 @@ function saveGame() {
             //    與存檔失敗無關）。寵物上限回滾會走到這裡並在下一拍補存成功，玩家等於被假警報趕去重新整理。
             logSys('<span class="text-red-400 font-bold">⚠ 遊戲進度儲存失敗，本次進度未寫入。請重新整理後再試；若反覆失敗，請先用「匯出進度」備份存檔。</span>');
         }
+        return false;
+    }
+}
+
+// 🛡️ v4.63.1 (N-5)：一般死亡懲罰結算完成後，額外寫出一份「安全區存活版」快照：
+//    1. 固化經典模式 5% 經驗損失、deathLog、紅名噴裝／pvpLostItems 與死亡前最多 5 分鐘進度（重整不掉進度亦不可 SL 規避懲罰）。
+//    2. 僅改動序列化副本（dead:false、安全區地圖、滿血），絕不改動記憶體中的死亡狀態（仍可點原地復活或祈求復活）。
+//    3. 刻意不走 window.saveGame 包裝，避免 js/27 的 _offlinePrepareSnapshot 覆蓋 _offlineLockAfterDeath() 的 eligible:false。
+function saveGameAfterDeath() {
+    if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return false;
+    if (!player || !player.cls || !player.dead) return false;
+    if (!_roleSaveAllowed()) {
+        if (!_saveFailureNotified && typeof logSys === 'function') {
+            _saveFailureNotified = true;
+            logSys('<span class="text-red-400 font-bold">⚠ 此角色已被刪除或存檔位已更換角色，本分頁已停止寫入。請關閉此分頁。</span>');
+        }
+        return false;
+    }
+    if (!ownsSlot(currentSlot)) {
+        _handleSlotStolen();
+        return false;
+    }
+    try {
+        if (typeof sanitizeState === 'function') sanitizeState();
+        _syncUiConfigToPlayer();
+        if (!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson({ safeDeathRevive: true })))) {
+            throw new Error('persistent storage write failed');
+        }
+        if (typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
+        try {
+            if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {
+                window.SaveShadow.recordSlot(currentSlot, { name: player.name, cls: player.cls, lv: player.lv, gold: player.gold });
+            }
+        } catch (_shErr) {}
+        _saveFailureNotified = false;
+        return true;
+    } catch (e) {
+        try { console.error('[saveGameAfterDeath] failed', e); } catch (_e) {}
         return false;
     }
 }
