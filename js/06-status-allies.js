@@ -1800,8 +1800,16 @@ function allyRapidfire(ally, forceProc, classicOk) {
         let mt = mapState.mobs[ti];
         if (typeof playArrowFx === 'function') playArrowFx(ally, mt, i * 45);   // 🏹 v3.2.8 傭兵連射每箭一支投射物（鏡像玩家 rapidfireProc）
         let dice = wpn ? (mt.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
-        let _hsSub = (wpn && wpn.ignHardSkin) ? 0 : mobHardSkin(mt);   // 🗡️ 貫穿（暗黑十字弓）：傭兵連射亦無視硬皮額外減傷
-        let dmg = Math.max(1, Math.floor((roll(1, dice) + (d.rangedDmg||0) + (d.extraDmg||0) - (mt.dr||0) - _hsSub + allyUnbonusBonus(ally, mt)) * _rfMult * fragileMult(mt) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 硬皮：額外物理減傷（貫穿時不扣）；對不死/狼人 +1D20；連射倍率（疾風5/5/連射精通）；脆弱；武器強化 +11~+20 最終倍率（與玩家連射一致·古老武器×2 機制已於 v3.1.26 移除）
+        let _rfPreHs = Math.max(1, Math.floor(roll(1, dice) + (d.rangedDmg||0) + (d.extraDmg||0) - (mt.dr||0)));
+        let _rfPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, true) : 0;
+        let _rfAct = 0;
+        if (mt && mt._earthShatterUntil > state.ticks) _rfAct = Math.max(_rfAct, 12);
+        if (mt && (mt._bullShatterUntil || 0) > state.ticks) _rfAct = Math.max(_rfAct, 15);
+        let _rfClassic = !!(ally.classicMode && wpn && wpn.ignHardSkin);
+        let _rfAfterHs = (typeof applyHardSkinToDmg === 'function')
+            ? applyHardSkinToDmg(_rfPreHs, mt, { persistentPen: _rfPen, activePen: _rfAct, classicBypass: _rfClassic }).dmg
+            : _rfPreHs;
+        let dmg = Math.max(1, Math.floor((_rfAfterHs + allyUnbonusBonus(ally, mt)) * _rfMult * fragileMult(mt) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🛡️ v4.63.8 硬皮 2.0：傭兵連射改走比值減傷＋穿透／強韌底線，對齊主攻公式
         dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), mt.e)));   // ⚔️ 武器屬性剋制倍率（連射）
         dmg = Math.max(1, Math.floor(dmg * allyRlFuryMult(ally)));   // 🔴😡 v2.6.18 紅獅5×狂怒5造傷（連射每箭·原全無·鏡像玩家連射 getPhysicalDmg）
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)

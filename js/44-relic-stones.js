@@ -1882,7 +1882,7 @@ function rsGetTargetDmgMult(attacker, target) {
   let m = (1 + racePct / 100) * (1 + elePct / 100);
   if (rc.exclFinalDmgPct > 0) m *= (1 + rc.exclFinalDmgPct / 100);
 
-  let hs = (typeof mobHardSkin === 'function') ? mobHardSkin(target) : (target.hardSkin || 0);
+  let hs = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : ((target && (target.hardSkinMax || target.hardSkin)) || 0);
   for (let mu of rc.mults) {
     if (mu.fullHpMult > 1 && target.curHp === target.hp) m *= mu.fullHpMult;
     if (mu.hardSkinMult > 1 && hs > 0) m *= mu.hardSkinMult;

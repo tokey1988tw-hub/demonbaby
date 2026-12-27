@@ -1348,12 +1348,18 @@ function doBianAttrBatch(slotKey, ele, targetTier) {
     if (cur && cur.ele !== ele && typeof confirm === 'function') {
         if (!confirm(`目前武器屬性為「${cur.n}（第${cur.tier}階）」，確定要改衝「${cfg.n.slice(0, 2)}第 ${goal} 階」嗎？\n（切換屬性成功將從第 1 階開始）`)) return;
     }
-    let sc = player.inv.find(i => i && i.id === cfg.id);
-    if (!sc || (sc.cnt || 0) < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
+    const _findScroll = () => player.inv.find(i => i && i.id === cfg.id && (i.cnt || 0) > 0);
+    let sc = _findScroll();
+    if (!sc) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
 
     let used = 0, wins = 0;
     const MAX_ROLLS = 500;
-    while (used < MAX_ROLLS && sc.cnt > 0) {
+    while (used < MAX_ROLLS) {
+        if (!sc || (sc.cnt || 0) <= 0) {
+            player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
+            sc = _findScroll();
+            if (!sc) break;
+        }
         let nowCur = getAttrAffix(item.attr);
         let same = !!(nowCur && nowCur.ele === ele);
         let nextTier = same ? (nowCur.tier + 1) : 1;
@@ -1362,12 +1368,13 @@ function doBianAttrBatch(slotKey, ele, targetTier) {
         sc.cnt--;
         used++;
         if (Math.random() < 0.07) {
-            item.attr = attrKeyOf(ele, nextTier);
+            item.attr = ATTR_ELE_PREFIX[ele] + nextTier;
+            if (!same && (item.attrMagic || item.attrMagicStar)) { delete item.attrMagic; delete item.attrMagicStar; }
             wins++;
             if (nextTier >= goal) break;
         }
     }
-    if (sc.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== sc.uid);
+    player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
     let endCur = getAttrAffix(item.attr);
     let reached = !!(endCur && endCur.ele === ele && endCur.tier >= goal);
     let endTxt = endCur ? `<span class="c-attr-${attrCanon(item.attr)} font-bold">${endCur.n}（第${endCur.tier}階）</span>` : '無屬性';

@@ -301,6 +301,9 @@ function guardAttackOnce(s, d, t) {
     if (!((r === 20) || (r !== 1 && hv >= r))) { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-cyan-300">${s.form}</span> 的攻擊未命中。`, 'miss'); return; }
     let dmg = (r === 20 ? d.dice : roll(1, d.dice)) + d.flat + (_ia ? (_ia.ed || 0) : 0) + (_ia ? (_ia.mel || 0) : 0);
     dmg = Math.max(1, Math.floor(dmg) - (t.dr || 0));
+    if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
+        dmg = applyHardSkinToDmg(dmg, t, { persistentPen: getSummonPetHardPen(player), activePen: 0 }).dmg;
+    }
     dmg += (typeof traumaPhysicalBonus === 'function') ? traumaPhysicalBonus(t) : 0;
     if (typeof markBossPhysicalHit === 'function') markBossPhysicalHit(t);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);

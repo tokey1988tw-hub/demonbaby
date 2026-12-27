@@ -380,12 +380,14 @@
             let mob = stage.unitId === 'castle_lord_kent' ? buildUnit(stage.unitId) : buildBuilding(stage.unitId);
             if (!mob) { mapState.mobs[idx] = null; return true; }
             if (num(s.stageMobHp, 0) > 0 && num(s.stageMobHp, 0) < mob.hp) mob._siegeSetHpRaw(s.stageMobHp);
+            if (mob.hard && typeof initHardSkin === 'function') initHardSkin(mob);
             mapState.mobs[idx] = mob;
             return true;
         }
         if (!Array.isArray(s.stageQueue)) prepareStage(stage.id, true);
         if (num(s.stageProgress, 0) >= stage.target || num(s.stageSpawned, 0) >= s.stageQueue.length) { mapState.mobs[idx] = null; return true; }
         let mob = buildUnit(s.stageQueue[s.stageSpawned++]);
+        if (mob && mob.hard && typeof initHardSkin === 'function') initHardSkin(mob);
         mapState.mobs[idx] = mob;
         return true;
     }
