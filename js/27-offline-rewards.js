@@ -1526,20 +1526,88 @@
         return loot;
     }
 
+    // 💎 v4.63.6 離線報告物品價值分級：高價值／高稀有度優先排最前，同階依單價→數量排序
+    function _offlineLootValueScore(id, cardTier) {
+        if (cardTier > 0) {
+            return cardTier >= 3 ? 820 : (cardTier === 2 ? 610 : 410);
+        }
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        if (!d) return 100;
+        let sid = String(id || '');
+        let name = String(d.n || '');
+        if (d.mythic) return 1000;
+        if (d.relicStone) {
+            let meta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[id]) ? RELIC_STONE_META[id] : null;
+            let tier = meta ? (meta.tier || 1) : 1;
+            return tier >= 4 ? 980 : (tier === 3 ? 910 : (tier === 2 ? 790 : 710));
+        }
+        let wg = (d.type === 'wpn' && !d.isArrow && typeof getWeaponGrade === 'function') ? getWeaponGrade({ id: id, en: 0 }) : null;
+        if (d.legend || wg === 'legend') return 920;
+        if (d.relic || d.relicBaseId !== undefined) return 880;
+        if (sid === 'sherine_crystal' || name === '席琳結晶' || d.isElixir || /^elixir_/i.test(sid) || /萬能藥|幼龍蛋|神話/.test(name)) return 860;
+        if (d.slot === 'doll') return 840;
+        if (d.type === 'book' || d.grantSkill || d.skillId) {
+            let g = typeof getSkillBookGrade === 'function' ? getSkillBookGrade(d) : (d.grade || '');
+            if (g === '唯一' || g === '神話') return 970;
+            if (g === '傳說') return 900;
+            if (g === '英雄') return 800;
+            if (g === '稀有') return 640;
+            if (g === '高級') return 520;
+            return 450;
+        }
+        if (wg === 'hero') return 810;
+        if (d.isAnc || d.isB) return 720;
+        if (wg === 'rare') return 630;
+        if (d.type === 'acc') return 600;
+        if (d.type === 'scr') return 580;
+        if (wg === 'uncommon') return 540;
+        if ((d.type === 'wpn' && !d.isArrow) || d.type === 'arm') return 500;
+        if (d.type === 'mat') return (Number(d.p) || 0) >= 10000 ? 560 : 340;
+        if (d.isArrow || d.type === 'use') return 200;
+        return 300;
+    }
+
+    function _offlineLootUnitPrice(id, cardTier) {
+        if (cardTier > 0) return cardTier >= 3 ? 500000 : (cardTier === 2 ? 100000 : 10000);
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        return Math.max(0, Number(d && d.p) || 0);
+    }
+
+    function _offlineLootCmp(a, b) {
+        return (b.score - a.score) || (b.unitPrice - a.unitPrice) || (b.count - a.count) || a.name.localeCompare(b.name);
+    }
+
     function _offlineLootHtml(result) {
-        let itemRows = Object.keys(result.items || {}).map(id => ({
-            name: (typeof DB !== 'undefined' && DB.items && DB.items[id] && DB.items[id].n) || id,
-            count: result.items[id]
-        })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        let itemRows = Object.keys(result.items || {}).map(id => {
+            let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+            let colorCls = '';
+            try { if (typeof getItemColor === 'function') colorCls = getItemColor({ id: id, en: 0 }) || ''; } catch (e) {}
+            return {
+                name: (d && d.n) || id,
+                count: result.items[id],
+                score: _offlineLootValueScore(id, 0),
+                unitPrice: _offlineLootUnitPrice(id, 0),
+                colorCls: colorCls,
+                cardTier: 0
+            };
+        });
         let tierName = { 1: '普卡', 2: '銀卡', 3: '金卡' };
         let cardRows = Object.keys(result.cards || {}).map(key => {
             let cut = key.indexOf('|'), tier = Number(key.slice(0, cut)), name = key.slice(cut + 1);
-            return { name: name + ' ' + (tierName[tier] || '卡片'), count: result.cards[key] };
-        }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-        let rows = itemRows.concat(cardRows);
+            return {
+                name: name + ' ' + (tierName[tier] || '卡片'),
+                count: result.cards[key],
+                score: _offlineLootValueScore('', tier),
+                unitPrice: _offlineLootUnitPrice('', tier),
+                colorCls: tier >= 3 ? 'text-yellow-300 font-bold' : (tier === 2 ? 'text-slate-200 font-bold' : 'text-sky-300'),
+                cardTier: tier
+            };
+        });
+        let rows = itemRows.concat(cardRows).sort(_offlineLootCmp);
         if (!rows.length) return '<div style="color:#64748b;">本次未取得怪物掉落物。</div>';
         let shown = rows.slice(0, 16).map(row =>
-            '<div style="display:flex;justify-content:space-between;gap:12px;"><span>' + _offlineEsc(row.name) +
+            '<div style="display:flex;justify-content:space-between;gap:12px;"><span' +
+            (row.colorCls ? ' class="' + _offlineEsc(row.colorCls) + '"' : '') + '>' + _offlineEsc(row.name) +
             '</span><b style="color:#fef08a;">× ' + row.count.toLocaleString() + '</b></div>').join('');
         if (rows.length > 16) shown += '<div style="color:#94a3b8;">其餘 ' + (rows.length - 16) + ' 種已收入背包／圖鑑</div>';
         return shown;
@@ -1563,14 +1631,19 @@
     }
 
     function _offlineCatchupGainRows(loot) {
-        let rows = [];
+        let entries = [];
         Object.keys(loot.items || {}).forEach(id => {
             let count = Math.max(0, Math.floor(_offlineFinite(loot.items[id], 0)));
             if (!count) return;
             let def = typeof DB !== 'undefined' && DB.items ? DB.items[id] : null;
+            let name = (def && def.n) || id;
             let color = 'text-yellow-200';
             try { if (typeof getItemColor === 'function') color = getItemColor({ id: id, en: 0 }); } catch (e) {}
-            rows.push('<span class="' + color + ' font-bold">' + _offlineEsc((def && def.n) || id) + ' ×' + count.toLocaleString() + '</span>');
+            entries.push({
+                name: name, count: count,
+                score: _offlineLootValueScore(id, 0), unitPrice: _offlineLootUnitPrice(id, 0),
+                html: '<span class="' + color + ' font-bold">' + _offlineEsc(name) + ' ×' + count.toLocaleString() + '</span>'
+            });
         });
         let tierName = { 1: '普卡', 2: '銀卡', 3: '金卡' };
         Object.keys(loot.cards || {}).forEach(key => {
@@ -1580,11 +1653,16 @@
             let id = '';
             try { if (typeof cardId === 'function') id = cardId(name, tier); } catch (e) {}
             let def = id && typeof DB !== 'undefined' && DB.items ? DB.items[id] : null;
-            let color = 'text-sky-200';
+            let label = (def && def.n) || (name + ' ' + (tierName[tier] || '卡片'));
+            let color = tier >= 3 ? 'text-yellow-300' : (tier === 2 ? 'text-slate-200' : 'text-sky-200');
             try { if (id && typeof getItemColor === 'function') color = getItemColor({ id: id, en: 0 }); } catch (e) {}
-            rows.push('<span class="' + color + ' font-bold">' + _offlineEsc((def && def.n) || (name + ' ' + (tierName[tier] || '卡片'))) + ' ×' + count.toLocaleString() + '</span>');
+            entries.push({
+                name: label, count: count,
+                score: _offlineLootValueScore('', tier), unitPrice: _offlineLootUnitPrice('', tier),
+                html: '<span class="' + color + ' font-bold">' + _offlineEsc(label) + ' ×' + count.toLocaleString() + '</span>'
+            });
         });
-        return rows;
+        return entries.sort(_offlineLootCmp).map(e => e.html);
     }
 
     function _offlineShowSummary(result) {

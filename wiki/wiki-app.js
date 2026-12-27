@@ -1215,6 +1215,37 @@
     return 0;
   }
 
+  function wikiSanitizeItemDesc(it) {
+    let raw = String((it && it.d) || '').trim();
+    if (!raw || !it || !it.relicStone) return raw;
+    const mechRe = /%|％|[+＋]\s*\d|-\s*\d|×\s*\d|x\s*\d|裝備時|裝備後|裝備者|攻擊時|命中時|受擊時|擊殺時|受到.*時|施放|觸發|機率|免疫|恢復|回復|反擊（|居合（|貫穿|穿透\s*\d|雙擊\s*\d|切割|鈍擊|重擊|格檔\s*\d|共鳴|弱點曝光|出血|一般攻擊|套裝（|臂甲（|單手|雙手|奇古獸|鎖鏈劍|MR|AC|HP|MP|ER|DR|力量\s*[+＋]|敏捷\s*[+＋]|體質\s*[+＋]|智力\s*[+＋]|精神\s*[+＋]|魅力\s*[+＋]|負重\s*[+＋]|傷害減免|攻擊速度|移動速度|爆擊率|每\s*\d+\s*秒|持續\s*\d+|最多\s*\d+|同時裝備|變身|野外頭目|迷魅術|會心一擊|屠宰者|額外傷害|額外命中|額外魔法|魔法傷害|物理傷害|近距離|遠距離|抗性\s*[+＋]|使「.+」|造成.*傷害|恢復量|無視.*抗性|硬皮值/;
+    const parenRe = /[（(][^）)]*(?:%|％|×\d|\+\d|-\d|共鳴|連射|龍的一擊|一般限定|需裝備箭矢|裝於副手|雙手|單手|近距離|魔法傷害|HP\/MP|受魔抗|經典模式)[^）)]*[）)]/g;
+    const parts = raw.split('。').map(p => p.trim()).filter(Boolean);
+    const kept = [];
+    for (let i = 0; i < parts.length; i++) {
+      let p = parts[i];
+      if (i > 0 && mechRe.test(p)) continue;
+      p = p.replace(parenRe, '').trim();
+      if (p.includes('；')) {
+        const sub = p.split('；').map(x => x.trim()).filter(Boolean);
+        p = sub.filter((x, idx) => idx === 0 || !mechRe.test(x)).join('；');
+      }
+      if (p.includes('——')) {
+        const sub = p.split('——');
+        if (sub.length === 2 && mechRe.test(sub[1])) p = sub[0].trim();
+      }
+      if (p.includes('，')) {
+        const segs = p.split('，');
+        while (segs.length > 1 && /(%|％|[+＋]\s*\d|×\s*\d|恢復\s*\d|使「.+」|使體力回復術|受到異常狀態|傷害加倍)/.test(segs[segs.length - 1])) segs.pop();
+        p = segs.join('，').trim();
+      }
+      p = p.replace(/[，、；：\-—]+$/, '').trim();
+      if (p) kept.push(p);
+    }
+    if (!kept.length && parts.length) kept.push(parts[0].replace(parenRe, '').trim());
+    return kept.join('。') + (kept.length ? '。' : '');
+  }
+
   function itemStatsChips(it) {
     const out = [];
     if (it.type === 'wpn' && (it.dmgS || it.dmgL)) out.push(`攻擊 <b>${it.dmgS || 0}/${it.dmgL || 0}</b>`);
@@ -1462,10 +1493,10 @@
                   <div class="w-item-sub">${tierBadge} <span class="w-badge">${subLabel}</span></div>
                 </div>
               </div>
-              ${chips.length ? `<div class="w-stat-list">${chips.map(c => `<span class="w-stat-chip">${c}</span>`).join('')}</div>` : ''}
-              ${it.d ? `<div class="w-desc">${esc(it.d)}</div>` : ''}
+              ${!it.relicStone && chips.length ? `<div class="w-stat-list">${chips.map(c => `<span class="w-stat-chip">${c}</span>`).join('')}</div>` : ''}
+              ${it.d ? `<div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div>` : ''}
               <div class="w-meta-line">
-                職業：${esc(reqText(it.req))} ｜ 重量：${wt}${it.p ? ` ｜ 價格：${fmtGold(it.p)}` : ''}
+                ${it.relicStone ? '全職業可鑲嵌' : `職業：${esc(reqText(it.req))}`} ｜ 重量：${wt}${it.p ? ` ｜ 價格：${fmtGold(it.p)}` : ''}
                 ${crafts.length ? `<br>⚒️ 製作：${crafts.slice(0, 3).map(c => `${esc(c.npcName)}（${esc(c.townName)}）`).join('、')}` : ''}
                 ${drops.length ? `<br>🎁 掉落：${drops.slice(0, 3).map(d => `${esc(d.mobName)}<span class="w-badge ${d.grade.cls}" style="margin-left:2px;">${d.grade.label}</span>`).join(' ')}${drops.length > 3 ? ` <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(it.n).replace(/'/g, "\\'")}')">+${drops.length - 3} 更多</a>` : ''}` : ''}
               </div>
@@ -1669,7 +1700,7 @@
         <div class="w-grid-4">${mobs.map(n => `<div class="w-card" style="padding:9px 11px;font-size:13px;font-weight:700;">🎴 ${esc(n)}</div>`).join('')}</div>`;
     } else {
       const ids = Object.keys(db.items || {}).filter(id => db.items[id] && db.items[id].relic && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
-      body = `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(it.d || '')}</div></div></div></div>`; }).join('')}</div>`;
+      body = `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div></div></div></div>`; }).join('')}</div>`;
     }
 
     return `
@@ -2583,7 +2614,7 @@
                     <div class="w-item-sub">${it.p ? `參考價：${fmtGold(it.p)}` : '遺物核心材料'}</div>
                   </div>
                 </div>
-                ${it.d ? `<div class="w-desc">${esc(it.d)}</div>` : ''}
+                ${it.d ? `<div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div>` : ''}
                 <div class="w-meta-line">
                   ${drops.length ? `🎁 掉落：${drops.slice(0, 4).map(d => `${esc(d.mobName)}（${d.grade.label}）`).join('、')} <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(it.n).replace(/'/g, "\\'")}')">查全部</a>` : '📍 來源：分解遺物石／奇岩歐林兌換／高階副本'}
                 </div>

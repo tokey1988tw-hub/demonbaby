@@ -4566,7 +4566,8 @@ function _allyConsumeLeaderItem(leader, item, count) {
 // 傭兵公會清單必須和實際 equipItem 共用職業資格判定；否則隊長背包會列出隊員永遠無法穿上的裝備。
 function _allyCanEquipLeaderItem(source, item) {
     let def = item && DB.items[item.id];
-    if (!def || !source || !(def.type === 'wpn' || def.slot) || (def.slot === 'petwpn' || def.slot === 'petarm')) return false;
+    if (!def || !source || def.relicStone || (typeof isRelicStoneItem === 'function' && isRelicStoneItem(item))) return false;
+    if (!(def.type === 'wpn' || def.slot) || (def.slot === 'petwpn' || def.slot === 'petarm')) return false;
     if (def.isArrow && source.eq && source.eq.wpn) {
         let weapon = DB.items[source.eq.wpn.id];
         if (weapon && weapon.shahaBow) return false;

@@ -673,14 +673,20 @@ function rsGetEquippedConflictMap(actor = null) {
 }
 
 // 換裝穿戴前檢查：若目標裝備上的遺物石與身上其他部位同名衝突，回傳阻擋清單（選項 A：嚴格阻止重複穿戴）
-function rsCheckEquipDuplicateStones(candidateItem, targetSlot, actor = null) {
+// excludeSlots 可為單一部位字串、陣列或 Set（包含本次換裝會自動卸下的互斥部位，如雙手武↔盾牌、副手武↔盾牌）
+function rsCheckEquipDuplicateStones(candidateItem, excludeSlots, actor = null) {
   let ent = actor || (typeof player !== 'undefined' ? player : null);
   if (!ent || !ent.eq || !candidateItem || !Array.isArray(candidateItem.relicStones) || !candidateItem.relicStones.length) {
     return { ok: true, conflicts: [] };
   }
+  let excludeSet = new Set(
+    excludeSlots instanceof Set ? excludeSlots
+    : Array.isArray(excludeSlots) ? excludeSlots
+    : (excludeSlots ? [excludeSlots] : [])
+  );
   let otherByStoneId = new Map();
   for (let k in ent.eq) {
-    if (k === targetSlot) continue;
+    if (excludeSet.has(k)) continue;
     let h = ent.eq[k];
     if (!h || !Array.isArray(h.relicStones)) continue;
     if (candidateItem.uid && h.uid === candidateItem.uid) continue;
@@ -3835,7 +3841,7 @@ function rsOpenStoneQuickModal(stoneUid, pendingOverwrite = null) {
         </div>
       </div>`;
     }
-    let rIdx = cur.length < maxS ? -1 : 0;
+    let rIdx = cur.length < maxS ? -1 : Math.max(0, cur.findIndex((o, idx) => o && !o.lock && rsCanSocketStone(h.item, st, idx).ok));
     let diffRows = rsPreviewSocketStatDiff(h.item, st, rIdx);
     let diffHtml = _rsRenderDiffSummaryHtml(diffRows, true);
     let dimHints = _rsGetSocketDiminishHints(h.item, h.slot, st, rIdx);
@@ -3847,6 +3853,10 @@ function rsOpenStoneQuickModal(stoneUid, pendingOverwrite = null) {
       btns += cur.map((old, idx) => {
         if (old && old.lock) {
           return `<button disabled class="btn px-2 py-1 text-xs bg-slate-800 text-slate-500 border-slate-700" style="min-height:36px;" title="舊石已上鎖保護，禁止覆蓋">🔒 孔${idx+1}已上鎖</button>`;
+        }
+        let slotChk = rsCanSocketStone(h.item, st, idx);
+        if (!slotChk.ok) {
+          return `<button disabled class="btn px-2 py-1 text-xs bg-slate-800 text-slate-500 border-slate-700" style="min-height:36px;" title="${_rsEscHtml(slotChk.reason || '不可覆蓋此孔')}">🚫 孔${idx+1}不可覆蓋</button>`;
         }
         return `<button onclick="rsQuickAskOverwrite('${h.item.uid}','${st.uid}',${idx})" class="btn px-2 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100" style="min-height:36px;">🔄 覆蓋孔${idx+1}(${RELIC_STONE_META[old.id]?.stoneName||''})</button>`;
       }).join(' ');
@@ -4117,6 +4127,10 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   let cur = Array.isArray(e.relicStones) ? e.relicStones : [];
   let isFull = cur.length >= mx;
   let targetReplaceIdx = isFull ? Math.max(0, Math.min(cur.length - 1, _rsReplaceIdx || 0)) : -1;
+  if (isFull && cur[targetReplaceIdx] && cur[targetReplaceIdx].lock) {
+    let _firstUnlock = cur.findIndex(s => s && !s.lock);
+    if (_firstUnlock >= 0) targetReplaceIdx = _firstUnlock;
+  }
   if (isFull) _rsReplaceIdx = targetReplaceIdx;
 
   let activeRws = rsEvalHostRunewords(e);

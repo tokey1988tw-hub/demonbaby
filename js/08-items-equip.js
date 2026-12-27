@@ -1219,6 +1219,8 @@ function fencerEquipOk(d, id) {
 }
 function checkCanEquip(item) {
     let equipId = item.id, d = DB.items[equipId];
+    // 💎 v4.63.6 遺物石為鑲嵌用寶石，不可直接作為角色或傭兵裝備穿戴
+    if (d && d.relicStone) return false;
     // 固定遺物變體沿原裝備的完整判定（含具名／ID 例外）；舊手工遺物仍維持 req 規則。
     if (d && d.relicBaseId !== undefined) {
         let baseId = d.relicBaseId, base = typeof baseId === 'string' && DB.items[baseId];
@@ -1330,9 +1332,15 @@ function equipItem(item) {
     //    player.d 仍計入盾牌加成」的殘缺狀態（且不呼叫 calcStats/renderTabs/closeModal）。
     let invItem = player.inv.find(i => i.uid === item.uid);
     if (!invItem) { logSys('<span class="text-slate-400">該物品已不在背包中。</span>'); closeModal(); renderTabs(); return; }
-    // 💎 v4.63.5 遺物石全身唯一防呆阻止（選項 A）：穿戴前檢查該裝備是否與身上其他部位鑲嵌了同名遺物石
+    // 💎 v4.63.6 遺物石全身唯一防呆阻止（選項 A）：穿戴前檢查該裝備是否與身上「不會被自動卸下」的其他部位同名衝突
     if (typeof rsCheckEquipDuplicateStones === 'function' && Array.isArray(invItem.relicStones) && invItem.relicStones.length) {
-        let _rsDup = rsCheckEquipDuplicateStones(invItem, slot);
+        let _rsExclSlots = [slot];
+        if (slot === 'wpn' && effTwoHanded(d, item.id) && player.eq.shield && !(DB.items[player.eq.shield.id] && DB.items[player.eq.shield.id].armguard)) _rsExclSlots.push('shield');
+        else if (slot === 'shield' && !d.armguard && player.eq.wpn && DB.items[player.eq.wpn.id] && effTwoHanded(DB.items[player.eq.wpn.id], player.eq.wpn.id)) _rsExclSlots.push('wpn');
+        if (slot === 'offwpn' && player.eq.shield) _rsExclSlots.push('shield');
+        else if (slot === 'shield' && player.eq.offwpn) _rsExclSlots.push('offwpn');
+        if (slot === 'wpn' && player.eq.offwpn && typeof warriorDualWieldWpnOk === 'function' && !warriorDualWieldWpnOk(item.id)) _rsExclSlots.push('offwpn');
+        let _rsDup = rsCheckEquipDuplicateStones(invItem, _rsExclSlots);
         if (!_rsDup.ok) {
             if (typeof rsShowEquipConflictModal === 'function') rsShowEquipConflictModal(invItem, _rsDup.conflicts);
             if (typeof logSys === 'function' && _rsDup.conflicts && _rsDup.conflicts[0]) {

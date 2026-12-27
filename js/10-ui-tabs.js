@@ -1612,6 +1612,35 @@ function tooltipEscRegExp(value) {
 function tooltipItemDescription(d, itemId) {
     let desc = String((d && d.d) || '');
     if (!desc) return '';
+    // 💎 v4.63.6 遺物石解說僅保留純背景風味文案：移除舊裝備時代殘留的未縮放技能觸發率、舊套裝、數值與武器類別字樣（實際生效能力以遺物石卡片為單一真相）
+    if (d && d.relicStone) {
+        const _rsMechRe = /%|％|[+＋]\s*\d|-\s*\d|×\s*\d|x\s*\d|裝備時|裝備後|裝備者|攻擊時|命中時|受擊時|擊殺時|受到.*時|施放|觸發|機率|免疫|恢復|回復|反擊（|居合（|貫穿|穿透\s*\d|雙擊\s*\d|切割|鈍擊|重擊|格檔\s*\d|共鳴|弱點曝光|出血|一般攻擊|套裝（|臂甲（|單手|雙手|奇古獸|鎖鏈劍|MR|AC|HP|MP|ER|DR|力量\s*[+＋]|敏捷\s*[+＋]|體質\s*[+＋]|智力\s*[+＋]|精神\s*[+＋]|魅力\s*[+＋]|負重\s*[+＋]|傷害減免|攻擊速度|移動速度|爆擊率|每\s*\d+\s*秒|持續\s*\d+|最多\s*\d+|同時裝備|變身|野外頭目|迷魅術|會心一擊|屠宰者|額外傷害|額外命中|額外魔法|魔法傷害|物理傷害|近距離|遠距離|抗性\s*[+＋]|使「.+」|造成.*傷害|恢復量|無視.*抗性|硬皮值/;
+        const _rsParenRe = /[（(][^）)]*(?:%|％|×\d|\+\d|-\d|共鳴|連射|龍的一擊|一般限定|需裝備箭矢|裝於副手|雙手|單手|近距離|魔法傷害|HP\/MP|受魔抗|經典模式)[^）)]*[）)]/g;
+        const _parts = desc.trim().split('。').map(p => p.trim()).filter(Boolean);
+        const _kept = [];
+        for (let i = 0; i < _parts.length; i++) {
+            let p = _parts[i];
+            if (i > 0 && _rsMechRe.test(p)) continue;
+            p = p.replace(_rsParenRe, '').trim();
+            if (p.includes('；')) {
+                const sub = p.split('；').map(x => x.trim()).filter(Boolean);
+                p = sub.filter((x, idx) => idx === 0 || !_rsMechRe.test(x)).join('；');
+            }
+            if (p.includes('——')) {
+                const sub = p.split('——');
+                if (sub.length === 2 && _rsMechRe.test(sub[1])) p = sub[0].trim();
+            }
+            if (p.includes('，')) {
+                const segs = p.split('，');
+                while (segs.length > 1 && /(%|％|[+＋]\s*\d|×\s*\d|恢復\s*\d|使「.+」|使體力回復術|受到異常狀態|傷害加倍)/.test(segs[segs.length - 1])) segs.pop();
+                p = segs.join('，').trim();
+            }
+            p = p.replace(/[，、；：\-—]+$/, '').trim();
+            if (p) _kept.push(p);
+        }
+        if (!_kept.length && _parts.length) _kept.push(_parts[0].replace(_rsParenRe, '').trim());
+        return _kept.join('。') + (_kept.length ? '。' : '');
+    }
 
     const statPatterns = [];
     const addValue = (label, value, suffix) => {
@@ -1822,8 +1851,8 @@ function buildItemDescHTML(item) {
         }
     }
 
-    // 👇 裝備特效標籤：顯示「名稱＋精簡機制說明」，讓玩家不必只靠特效名稱猜用途。涵蓋 武器/防具/飾品。
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 👇 裝備特效標籤：顯示「名稱＋精簡機制說明」，讓玩家不必只靠特效名稱猜用途。涵蓋 武器/防具/飾品（💎 遺物石專屬能力與王魂傳奇已統一整合於下方 rsBuildStoneDescHTML，不重複顯示舊裝備特效）。
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         let _eff = [];
         if (d.unBonus) _eff.push('不死／狼人加成（額外造成1D20傷害）');   // 🧹 v3.5.87 #128：unDice / sp:'elf' 全 DB.items 零定義（恆假死運算元）→ 只留 unBonus
         if (d.eff === 'pierce')     _eff.push('穿透 ' + (d.pierceChance !== undefined ? d.pierceChance : 100) + '%（命中後追加攻擊另一名敵人）');

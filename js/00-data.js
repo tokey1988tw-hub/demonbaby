@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.63.5-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.63.6-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -1301,7 +1301,7 @@ const DB = {
         "relic_wind_barrier":    { n: "風元素屏障",       type: "arm", slot: "shield", relic: true, noEnhance: true, ac: 1, dex: 1, mr: 10, resWind: 20, req: "royal,knight,elf,mage,illusion", p: 10000, gachaWeight: 0, d: "【遺物】風元素環繞而成的護盾，疾風之力卸去來襲之勢。" },
         "relic_ghoul_fang":      { n: "兇殘惡鬼的毒牙",   type: "wpn", relic: true, noEnhance: true, dmgS: 9, dmgL: 11, hit: 15, dmgBonus: 15, ele: "earth", eleBonusDmg: { ele: "wind", add: 10 }, req: "royal,knight,elf,mage,dark,dragon", p: 10000, gachaWeight: 0, d: "【遺物】殘暴食屍鬼口中兇殘的毒牙，咬痕間纏繞著克制疾風的地脈之力。" },
         "relic_sparto_shard":    { n: "殘暴骸骨的破片",   type: "wpn", relic: true, noEnhance: true, dmgS: 4, dmgL: 5, hit: 14, dmgBonus: 13, unBonus: true, req: "royal,knight,elf,mage,dark,dragon", p: 10000, gachaWeight: 0, d: "【遺物】殘暴史巴托碎裂的骸骨破片，殘存著獵殺不死生物與狼人的執念。" },
-        "relic_corpse_needle":   { n: "屍毒之針",         type: "wpn", isBow: true, ranged: true, oneHand: true, rapidfire: 65, relic: true, noEnhance: true, dmgS: 3, dmgL: 2, hit: 16, dmgBonus: 15, procStatusSkill: { skId: "sk_relic_paralyze", rate: 3 }, immParalyzeBonusDmg: 5, req: "knight,elf,dark,illusion", p: 10000, gachaWeight: 0, d: "【遺物】淬滿屍毒的細針，可單手持握、連射如雨，麻痺獵物後仍能刺穿其頑強的抵抗（需裝備箭矢）。" },
+        "relic_corpse_needle":   { n: "屍毒之針",         type: "wpn", isBow: true, ranged: true, oneHand: true, rapidfire: 65, relic: true, noEnhance: true, dmgS: 3, dmgL: 2, hit: 16, dmgBonus: 15, procStatusSkill: { skId: "sk_relic_paralyze", rate: 3 }, immParalyzeBonusDmg: 5, req: "knight,elf,dark,illusion", p: 10000, gachaWeight: 0, d: "【遺物】淬滿屍毒的細針，連射如雨，麻痺獵物後仍能刺穿其頑強的抵抗。" },
         "relic_morph_blade":     { n: "不定形的變幻劍",   type: "wpn", w2h: true, chainsword: true, weakExpose: true, relic: true, noEnhance: true, dmgS: 21, dmgL: 17, hit: 17, dmgBonus: 15, str: 1, counterAllEle: true, req: "dragon", p: 10000, gachaWeight: 0, d: "【遺物】不斷變幻形貌的鎖鏈劍，能隨敵人的力量改變姿態，反制地、水、火、風四大屬性。" },
         "relic_croc_leather":    { n: "巨大鱷魚的皮革盔甲", type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 15, weightCap: 250, dr: 5, mhp: 50, req: "elf,dark,dragon,illusion", p: 10000, gachaWeight: 0, d: "【遺物】巨大鱷魚厚實皮革縫製的盔甲，堅韌耐重，足以卸去迎面而來的鋒芒。" },
         "relic_kasta_hump":      { n: "妖鬼王的畸形背瘤", type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 12, hpR: 10, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】卡司特王背上腫脹的畸形背瘤，搏動之間源源不絕地湧出生機。" },
