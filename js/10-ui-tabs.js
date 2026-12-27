@@ -627,6 +627,69 @@ function matchInvEquipFilter(type, item, d) {
     return true;
 }
 
+function _isEquipWindowVisible() {
+    if (typeof document === 'undefined' || !document.getElementById) return false;
+    let win = document.getElementById('equipment-window');
+    return !!(win && !win.classList.contains('hidden'));
+}
+function _isTabPanelVisible(tabId) {
+    if (typeof document === 'undefined' || !document.getElementById) return false;
+    let el = document.getElementById(tabId);
+    if (!el || el.classList.contains('hidden')) return false;
+    // 手機雙 UI 模式下，位於 battle/map/more 導覽時右側欄整體隱藏，背包／裝備／技能分頁皆不可見
+    if (document.body && document.body.classList.contains('ui-mobile')) {
+        let nav = document.body.getAttribute('data-mob-nav');
+        if (tabId === 'tab-weapons' || tabId === 'tab-armors' || tabId === 'tab-items') return nav === 'bag';
+        if (tabId === 'tab-equip' || tabId === 'tab-skill') return nav === 'char';
+    }
+    return true;
+}
+function updateArrowSlotCountInPlace(cnt) {
+    if ((typeof state !== 'undefined' && state && state.ff) || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+    let n = Math.max(0, Math.floor(Number(cnt) || 0));
+    if (_isTabPanelVisible('tab-equip')) {
+        let eDiv = document.getElementById('tab-equip');
+        let arrowEl = eDiv && eDiv.querySelector('[data-eq-slot="arrow"]');
+        if (arrowEl && arrowEl.classList.contains('tip-host')) {
+            let badge = arrowEl.querySelector('.classic-icon-corner-value.is-count');
+            if (n > 1) {
+                let txt = n.toLocaleString();
+                if (badge) { if (badge.textContent !== txt) badge.textContent = txt; }
+                else {
+                    let box = arrowEl.querySelector('.classic-icon-box');
+                    if (box) {
+                        let sp = document.createElement('span');
+                        sp.className = 'classic-icon-corner-value is-count';
+                        sp.textContent = txt;
+                        box.appendChild(sp);
+                    }
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    }
+    if (_isEquipWindowVisible()) {
+        let host = document.getElementById('equipment-window-slots');
+        let slotEl = host && host.querySelector('[data-eq-slot="arrow"]');
+        if (slotEl && slotEl.classList.contains('is-filled')) {
+            let badge = slotEl.querySelector('.equipment-slot-count');
+            if (n > 1) {
+                let txt = n.toLocaleString();
+                if (badge) { if (badge.textContent !== txt) badge.textContent = txt; }
+                else {
+                    let sp = document.createElement('span');
+                    sp.className = 'equipment-slot-count';
+                    sp.textContent = txt;
+                    slotEl.appendChild(sp);
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    }
+}
+
 function renderTabs(force) {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderTabs, arguments)) return;
     if(state.ff || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
@@ -635,7 +698,7 @@ function renderTabs(force) {
     // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(節流 250ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
     if(!force && state.inTick) { if(!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, TAB_REBUILD_THROTTLE_MS); return; }
     if(_tabThrottleTimer) { clearTimeout(_tabThrottleTimer); _tabThrottleTimer = null; }
-    // ===== 分頁子簽章（v4.47）：各分頁獨立比對，只重建有變動的分頁（window.__uiDiffOff=true 可一鍵回退整包重建） =====
+    // ===== 分頁子簽章（v4.47 / v4.63.3 P-4）：各分頁獨立比對，跳過隱藏分頁且不覆寫跳過分頁之 _subSig =====
     let _dd = player.d || {};
     let _statSum = (_dd.str||0)+(_dd.dex||0)+(_dd.con||0)+(_dd.int||0)+(_dd.wis||0);
     let _skSig = (player.skills||[]).join(',');
@@ -662,15 +725,37 @@ function renderTabs(force) {
         item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}#${_invSearchTerm}#${_qjItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
-    let _prevSub = renderTabs._subSig;
-    let _fullRebuild = !!(force || window.__uiDiffOff || !_prevSub);
-    let _dirtyEquip = _fullRebuild || _sub.equip !== _prevSub.equip;
-    let _dirtyWpn   = _fullRebuild || _sub.wpn   !== _prevSub.wpn;
-    let _dirtyArm   = _fullRebuild || _sub.arm   !== _prevSub.arm;
-    let _dirtyItem  = _fullRebuild || _sub.item  !== _prevSub.item;
-    let _dirtySkill = _fullRebuild || _sub.skill !== _prevSub.skill;
+    let _prevSub = renderTabs._subSig || {};
+    let _fullRebuild = !!(force || window.__uiDiffOff || !renderTabs._subSig);
+    let _wantEquip = _fullRebuild || _sub.equip !== _prevSub.equip;
+    let _wantWpn   = _fullRebuild || _sub.wpn   !== _prevSub.wpn;
+    let _wantArm   = _fullRebuild || _sub.arm   !== _prevSub.arm;
+    let _wantItem  = _fullRebuild || _sub.item  !== _prevSub.item;
+    let _wantSkill = _fullRebuild || _sub.skill !== _prevSub.skill;
+
+    let _lazySkip = !window.__uiDiffOff;
+    let _visEquip = !_lazySkip || _isTabPanelVisible('tab-equip') || _isEquipWindowVisible();
+    let _visWpn   = !_lazySkip || _isTabPanelVisible('tab-weapons');
+    let _visArm   = !_lazySkip || _isTabPanelVisible('tab-armors');
+    let _visItem  = !_lazySkip || _isTabPanelVisible('tab-items');
+    let _visSkill = !_lazySkip || _isTabPanelVisible('tab-skill');
+
+    let _dirtyEquip = _wantEquip && _visEquip;
+    let _dirtyWpn   = _wantWpn   && _visWpn;
+    let _dirtyArm   = _wantArm   && _visArm;
+    let _dirtyItem  = _wantItem  && _visItem;
+    let _dirtySkill = _wantSkill && _visSkill;
+
+    // 僅更新實際有重建的分頁簽章；被跳過的隱藏分頁絕不覆寫（force 時清除其快取簽章以保證切頁必重畫）
+    let _nextSub = Object.assign({}, _prevSub);
+    if (_dirtyEquip) _nextSub.equip = _sub.equip; else if (force) delete _nextSub.equip;
+    if (_dirtyWpn)   _nextSub.wpn   = _sub.wpn;   else if (force) delete _nextSub.wpn;
+    if (_dirtyArm)   _nextSub.arm   = _sub.arm;   else if (force) delete _nextSub.arm;
+    if (_dirtyItem)  _nextSub.item  = _sub.item;  else if (force) delete _nextSub.item;
+    if (_dirtySkill) _nextSub.skill = _sub.skill; else if (force) delete _nextSub.skill;
+    renderTabs._subSig = _nextSub;
+
     if (!_dirtyEquip && !_dirtyWpn && !_dirtyArm && !_dirtyItem && !_dirtySkill) return;
-    renderTabs._subSig = _sub;
     // 真的要重建時，只記錄將被重建分頁的捲動位置，重建後還原（未變動分頁完全不動 DOM 與捲動）
     let _scroll = {};
     let _dirtyMap = { 'tab-equip': _dirtyEquip, 'tab-weapons': _dirtyWpn, 'tab-armors': _dirtyArm, 'tab-items': _dirtyItem, 'tab-skill': _dirtySkill };
@@ -739,6 +824,7 @@ function renderTabs(force) {
         let _setCls = isSetActive ? ` set-slot-lit ${_setN >= 5 ? 'set-tier-5' : (_setN >= 3 ? 'set-tier-3' : 'set-tier-2')}` : '';
 
         let el = document.createElement('div');
+        el.setAttribute('data-eq-slot', s.k);
         // 🔧 底色優先序：席琳套裝(綠) > 舊套裝(琥珀金，原綠色讓給席琳) > 一般
         el.className = `list-item text-base rounded mb-1 ${isSherineActive
             ? 'bg-green-900 border border-green-400 ring-1 ring-green-400/60 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
@@ -3850,6 +3936,7 @@ function switchTab(t, btn) {
     if (_invSb) _invSb.classList.toggle('hidden', !(t === 'weapons' || t === 'armors' || t === 'items'));
     if (t === 'automation' && window.FullBackup && typeof window.FullBackup.renderQuotaBanners === 'function') window.FullBackup.renderQuotaBanners();
     if(typeof setEquipmentPanelEmbedded === 'function') setEquipmentPanelEmbedded(t === 'equip');
+    if (t === 'equip' || t === 'weapons' || t === 'armors' || t === 'items' || t === 'skill') renderTabs();
     if(t === 'audit' && typeof renderAuditTab === 'function') renderAuditTab();
     if(t === 'pvp' && typeof renderPvpTab === 'function') renderPvpTab();
     if(t === 'clan' && typeof renderClanTab === 'function') renderClanTab();

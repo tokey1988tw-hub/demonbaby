@@ -2383,7 +2383,7 @@ function renderStatusEffects() {
 }
 
 function _updateUIImpl() {
-    if(state.ff) return; // 補跑期間不刷新畫面
+    if (state.ff || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
     updatePrideFloorIndicator();   // 🗼 攀登中右上角顯示目前樓層（背景補跑後回到前景時同步）
     try { if (typeof updateMercRoleHint === 'function') updateMercRoleHint(); } catch (e) {}   // 🧑‍🤝‍🧑 v3.7.84 「目前擔任隊員中」提示（受僱/解散由其他分頁造成→靠這裡每輪自動同步）
     try { renderPandoraBanner(); } catch (e) {}   // 🔧 潘朵拉黑市稀有商品公告橫幅
@@ -2590,6 +2590,9 @@ function _updateUIImpl() {
     if (typeof renderStatPointBreakdown === 'function') renderStatPointBreakdown();   // 📊 v4.43 A11：能力點數來源分解（始／升／藥／總）
     if (typeof renderRelicStoneSummary === 'function') renderRelicStoneSummary();   // 💎 已裝備遺物石加成總覽
     if (typeof storyRenderTracker === 'function') storyRenderTracker(false);   // 📜 v4.15 主線進度追蹤條同步
+    if (typeof window !== 'undefined' && typeof window._onMobilePostUpdateUI === 'function') {
+        try { window._onMobilePostUpdateUI(); } catch (e) {}
+    }
 }
 
 let _statBreakdownSig = '';

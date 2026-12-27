@@ -2753,11 +2753,13 @@ function bossApplyResilienceCap(target, dmg, probe) {
 }
 
 function consumeArrow() {
+    let refilled = false;
     if (!player.eq.arrow || player.eq.arrow.cnt <= 0) {
         // 1. 嘗試從背包尋找任何箭矢自動裝上
         let invArrow = player.inv.find(i => DB.items[i.id] && DB.items[i.id].isArrow);
         if (invArrow) {
             equipItem(invArrow);
+            refilled = true;
             logSys(`自動裝備了 ${DB.items[invArrow.id].n}。`);
         } else {
             // 2. 背包也沒箭，檢查是否開啟自動購買
@@ -2769,7 +2771,7 @@ function consumeArrow() {
                     gainItem('wpn_22', 1000, true, true);
                     logSys(`自動花費 ${cost} 金幣購買了 1000 銀箭。`);
                     let freshArrow = player.inv.find(i => i.id === 'wpn_22');
-                    if (freshArrow) equipItem(freshArrow);
+                    if (freshArrow) { equipItem(freshArrow); refilled = true; }
                 } else {
                     logCombat(`沒有箭矢，且金幣不足無法自動購買！`, 'miss');
                     return null;
@@ -2783,13 +2785,21 @@ function consumeArrow() {
     
     // 扣除 1 根箭，並回傳箭矢資料提供傷害判定
     let arrowId = player.eq.arrow.id;
+    let consumed = false, depleted = false;
     if (arrowId !== 'wpn_shaha_arrow' && !(DB.items[arrowId] && DB.items[arrowId].noConsume)) {   // 🏝️ 沙哈之箭：彈藥無限，不扣減；🏺 遺物 改造便利箭筒(noConsume)：視同箭矢但不消耗
+        consumed = true;
         player.eq.arrow.cnt--;
         if (player.eq.arrow.cnt <= 0) {
             player.eq.arrow = null; // 耗盡時清空欄位
+            depleted = true;
         }
     }
-    renderTabs(); // 👈 移到 if 判斷式外面，每次攻擊扣箭後都會即時刷新畫面！
+    // 🚀 v4.63.3 (P-4 / P2-1)：無限箭零重繪；一般箭僅就地更新箭矢格數量角標，耗盡歸零或剛自動補裝箭矢時全量重建裝備分頁
+    if (depleted || refilled) {
+        renderTabs();
+    } else if (consumed && player.eq.arrow) {
+        if (typeof updateArrowSlotCountInPlace === 'function') updateArrowSlotCountInPlace(player.eq.arrow.cnt);
+    }
     return DB.items[arrowId];
 }
 

@@ -2764,6 +2764,8 @@ body.ui-mobile .mob-ps-dimnow {
   font-weight: 700;
   cursor: pointer;
 }
+/* 🌙 v4.63.3 (P-5)：黑屏省電期間隱藏底層舞台，徹底凍結所有 CSS 關鍵幀動畫、drop-shadow 與 GPU 重繪（#mob-afk-dim 直接掛載於 document.body 不受影響） */
+body.mob-ps-dimmed #app-stage { display: none !important; }
 #mob-afk-dim {
   position: fixed;
   inset: 0;

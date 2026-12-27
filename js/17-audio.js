@@ -126,6 +126,7 @@ const WPN_ATTACK_SFX = {
 
 function playSfx(key) {
     if (typeof catchupActive === 'function' && catchupActive()) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     if (!_sfxCfg.on) return;
     if (!_sfxPreloaded) _sfxPreloadAll();
     var def = SFX_DEFS[key]; if (!def) return;
@@ -474,6 +475,7 @@ function _sfxPlayPool(poolKey, vol) {   // 直接播放指定 pool key（不查 
 function _sfxDynLoad(poolKey, file) { if (typeof catchupActive === 'function' && catchupActive()) return; if (_sfxDynTried[poolKey]) return; _sfxDynTried[poolKey] = true; _sfxTryLoad(poolKey, { file: file || poolKey }); }
 function playMobHurt(mob) {
     if (!_sfxCfg.on || !mob) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var n = MOB_HURT_SFX[mob.n]; if (n === undefined) return;   // 沒對應→不出聲（不退回通用，避免亂套）
     var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     if (now - _mobHurtLast < 90) return;   // 全域節流：多目標／連擊不洗版
@@ -484,6 +486,7 @@ function playMobHurt(mob) {
 }
 function playSpellCast(skn) {
     if (!_sfxCfg.on) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var _msk = (typeof _morphSkillOverride === 'function') ? _morphSkillOverride() : null;   // 🌑 v3.4.83 冥皇變身施法音覆蓋（死亡騎士技能音 91·取代 per-法術；其他變身→null 維持原音）
     if (_msk) {
         var nowM = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -503,6 +506,7 @@ function playSpellCast(skn) {
 
 function playMobKill(mob) {
     if (!_sfxCfg.on) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var n = (mob && mob.n != null) ? MOB_KILL_SFX[mob.n] : undefined;
     if (n === undefined) { playSfx('kill'); return; }   // 無對應→通用擊殺音
     var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -517,6 +521,7 @@ function playMobKill(mob) {
 //   查 MOB_ATTACK_SFX[mob.n]→播 <n>；查無→靜音（無通用退回·避免亂套，同 playMobHurt）。全域節流避免多怪同回合洗版。
 function playMobAttack(mob) {
     if (!_sfxCfg.on || !mob) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var n = _mobAtkSfxNum(mob.n);   // 精確→別名→最長子字串借用（名稱相近就套用）
     var sw = MOB_ATTACK_SWING[mob.n];   // 🗡️ 持刀劍怪：攻擊額外疊一記揮刀聲
     if (n === undefined && sw === undefined) return;   // 兩者皆無→不出聲
@@ -530,6 +535,7 @@ function playMobAttack(mob) {
 // 🔊 怪物「技能(施法)」音效（掛 js/04 castMobMagic·怪施放技能一次觸發一次）。查 MOB_SKILL_SFX[mob.n]→播 <n>；查無→靜音（無通用退回·同 playMobAttack）。全域節流避免多怪同 tick 洗版。
 function playMobSkill(mob) {
     if (!_sfxCfg.on || !mob) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var n = (mob.n != null) ? MOB_SKILL_SFX[mob.n] : undefined;
     if (n === undefined) return;   // 無對應→靜音（不亂套）
     var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -571,6 +577,7 @@ function _morphSkillOverride() {   // 🌑 v3.4.83 變身施法音 pool key（op
 }
 function playMorphDeathSfx() {   // js/09 玩家變身死亡動作首次觸發時呼叫：播該怪物死亡音（無對應→職業語音·再無→靜默）
     if (!_sfxCfg.on) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     var mn = _morphSfxName(); if (!mn) return;
     var n = (typeof MOB_KILL_SFX !== 'undefined') ? MOB_KILL_SFX[mn] : undefined;
     if (n !== undefined) { var k = 'kill_' + n; if (_sfxPool[k] === undefined) { _sfxDynLoad(k, '' + n); return; } _sfxPlayPool(k, 0.60); return; }
@@ -689,11 +696,12 @@ function _bgmCrossfade(oldEl, newEl) {
 
 function _bgmSwitch(scene) {
     if (!_bgmCfg.on || !_bgmUnlocked) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
     if (scene === _bgmScene) return;
     var url = _bgmUrl[scene];
     if (url === undefined && BGM_TRACKS[scene]) {
         _bgmResolve(scene, BGM_TRACKS[scene], function () {
-            if (_bgmCfg.on && _bgmUnlocked && _bgmDetectScene() === scene) _bgmSwitch(scene);
+            if (_bgmCfg.on && _bgmUnlocked && !(typeof isAfkDimmed === 'function' && isAfkDimmed()) && _bgmDetectScene() === scene) _bgmSwitch(scene);
         });
         return;
     }
@@ -713,10 +721,42 @@ function _bgmStopAll() {
     for (var i = 0; i < 2; i++) { if (_bgmEls[i]) { try { _bgmEls[i].pause(); } catch (e) {} _bgmEls[i].volume = 0; } }
     _bgmActive = -1;
 }
+// 🌙 v4.63.3 (P-5 / P1-2)：黑屏省電期間主動暫停 BGM（不改動使用者開關設定）；解鎖與每秒輪詢共用 _bgmEnsurePlaying()，即使首次手勢授權被拒或新曲載入中仍可無縫補播／維持舊曲
+function _bgmEnsurePlaying() {
+    if (!_bgmCfg.on || !_bgmUnlocked) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    var el = (_bgmActive >= 0) ? _bgmEls[_bgmActive] : null;
+    if (!el || !el.src || !el.paused) return;
+    if (!_bgmFadeTimer) el.volume = _bgmTargetVol();
+    var p = el.play();
+    if (p && p.catch) p.catch(function () {});
+}
+function bgmPauseForAfkDim() {
+    if (_bgmFadeTimer) { clearInterval(_bgmFadeTimer); _bgmFadeTimer = null; }
+    for (var i = 0; i < 2; i++) {
+        if (_bgmEls[i]) { try { _bgmEls[i].pause(); } catch (e) {} }
+    }
+}
+function bgmResumeFromAfkDim() {
+    if (!_bgmCfg.on || !_bgmUnlocked) return;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
+    try {
+        _bgmSwitch(_bgmDetectScene());
+        _bgmEnsurePlaying();
+    } catch (e) {}
+}
 function _bgmTick() {
     if (!_bgmInited || !_bgmUnlocked) return;
-    if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
-    try { _bgmSwitch(_bgmDetectScene()); } catch (e) {}
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) {
+        for (var i = 0; i < 2; i++) { if (_bgmEls[i] && !_bgmEls[i].paused) { try { _bgmEls[i].pause(); } catch (e) {} } }
+        return;
+    }
+    if (typeof document !== 'undefined' && document.hidden) return;
+    try {
+        _bgmSwitch(_bgmDetectScene());
+        _bgmEnsurePlaying();
+    } catch (e) {}
 }
 
 function setBgmOn(on) { _bgmCfg.on = !!on; _bgmSaveCfg(); if (!on) { _bgmStopAll(); _bgmScene = null; } else { _bgmUnlocked = true; _bgmScene = null; _bgmTick(); } }

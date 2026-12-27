@@ -123,10 +123,14 @@ const TOWN_BG_1920 = {
     town_elder_council: '長老會議廳'   // 🌑 v3.3.33 黑暗妖精聖地樞紐安全區
 };
 function mapDisplayName(v) { for (let _c in MAP_CATEGORIES) { let _e = MAP_CATEGORIES[_c].find(x => x.v === v); if (_e) return _e.t; } return null; }
+let _lastAppliedAreaBg = null;
 function applyAreaBackground() {
-    let cur = mapState.current, cat = mapCategoryOf(cur);
-    let ov = a => `linear-gradient(rgba(15,23,42,${a}), rgba(15,23,42,${a}))`;
+    let cur = mapState.current;
     let bv = document.getElementById('battle-view');
+    // 🚀 v4.63.3 (N-6 / P2-2)：_updateUIImpl 每拍皆會呼叫 applyAreaBackground；地圖鍵未變動時於 mapCategoryOf 前即 O(1) 早退
+    if (bv && _lastAppliedAreaBg === cur && bv.dataset && bv.dataset.areaBgApplied === cur) return;
+    let cat = mapCategoryOf(cur);
+    let ov = a => `linear-gradient(rgba(15,23,42,${a}), rgba(15,23,42,${a}))`;
     if (bv && cur.startsWith('town_')) {   // 🏙️ v2.6.0：安全區(town_)戰鬥框恆隱藏、絕不套狩獵背景。必須清掉 area-fit/has-bg——否則 CSS `#battle-view.area-fit{display:flex}`(1,1,0) 會蓋過 `.hidden`(0,1,0) 使隱藏的戰鬥框又顯示、露出與安全區同名的狩獵圖(如象牙塔/傲慢之塔安全區顯示名＝有同名 assets/area/<名>.jpg)。
         bv.style.backgroundImage = ''; bv.style.backgroundSize = ''; bv.classList.remove('area-fit'); bv.classList.remove('has-bg'); bv.classList.remove('dom-tower-bg'); bv.classList.remove('ut-temple-bg'); bv.classList.remove('balrog-fort-bg'); bv.classList.remove('sandworm-bg'); bv.classList.remove('zeros-bg'); bv.classList.remove('rasta-silent-bg');
     } else if (bv) {
@@ -157,6 +161,11 @@ function applyAreaBackground() {
         // 🏘️ v3.2.84 城鎮改地圖式 NPC 後，場景背景改由 #town-npc-map(800×450·自帶 _townMapBg) 承載
         //   → town-view 不再鋪舊的半透明底圖與 has-bg 圓角框（移除城鎮舊 assets/background 底圖與框架，只保留新區域）
         tv.style.backgroundImage = ''; tv.classList.remove('has-bg');
+    }
+    _lastAppliedAreaBg = cur;
+    if (bv && bv.dataset) bv.dataset.areaBgApplied = cur;
+    if (typeof window !== 'undefined' && typeof window._onMobileMapBgApplied === 'function') {
+        try { window._onMobileMapBgApplied(cur); } catch (e) {}
     }
 }
 function applyElfBorder() {

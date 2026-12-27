@@ -353,7 +353,13 @@
       const onSlide = () => {
         if (Number(slider.value) >= 85) { slider.value = '0'; mobExitAfkDim(); }
       };
-      const onEnd = () => { if (Number(slider.value) < 85) slider.value = '0'; };
+      const onEnd = () => {
+        if (Number(slider.value) < 85) slider.value = '0';
+        // 🎵 P1-2：iOS Safari 在 touchend／pointerup 媒體手勢授權最可靠，解鎖後補呼叫一次確保續播
+        if (!(typeof isAfkDimmed === 'function' && isAfkDimmed()) && typeof bgmResumeFromAfkDim === 'function') {
+          try { bgmResumeFromAfkDim(); } catch (e) {}
+        }
+      };
       slider.addEventListener('input', onSlide);
       slider.addEventListener('change', onEnd);
       slider.addEventListener('touchend', onEnd, { passive: true });
@@ -369,6 +375,7 @@
     ov.classList.remove('hidden');
     document.body.classList.add('mob-ps-dimmed');
     try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); } catch (e) {}
+    try { if (typeof bgmPauseForAfkDim === 'function') bgmPauseForAfkDim(); } catch (e) {}
     try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(true); } catch (e) {}
     _psUpdateDimInfo();
   }
@@ -376,16 +383,40 @@
   function mobExitAfkDim() {
     const ov = document.getElementById('mob-afk-dim');
     if (ov) ov.classList.add('hidden');
+    const wasDimmed = !!(document.body && document.body.classList.contains('mob-ps-dimmed'));
     if (document.body) document.body.classList.remove('mob-ps-dimmed');
     try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(false); } catch (e) {}
     _psTouch();
+    if (!wasDimmed) return; // 🛡️ P2-5：原本就未處於黑屏時不打斷進行中動作與重繪
+    _lastMobSyncedMapKey = '';
+    // 🛡️ P2-4：各喚醒復原步驟各自獨立 try/catch，避免單一步驟例外阻斷後續重繪
     try {
-      if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      if (typeof window._syncVfxBaselinesAfterDim === 'function') {
+        window._syncVfxBaselinesAfterDim();
+      } else if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
         mapState.mobs.forEach(m => { if (m) m._vfxHp = m.curHp; });
       }
-      if (typeof renderMobs === 'function') renderMobs();
-      if (typeof updateUI === 'function') updateUI();
-      if (typeof renderTabs === 'function') renderTabs();
+    } catch (e) {}
+    try { if (typeof bgmResumeFromAfkDim === 'function') bgmResumeFromAfkDim(); } catch (e) {}
+    try { if (typeof renderMobs === 'function') renderMobs(); } catch (e) {}
+    try { if (typeof updateUI === 'function') updateUI(); } catch (e) {}
+    try { if (typeof renderTabs === 'function') renderTabs(true); } catch (e) {}
+    // 🛡️ P1-1：若黑屏期間發生旋轉／resize，裝備面板可能錯過尺寸重算，解鎖後補算一次嵌入式版面高度與寬度
+    try {
+      if (_mState.nav === 'char' && _mState.charSub === 'equip' && typeof setEquipmentPanelEmbedded === 'function') {
+        setEquipmentPanelEmbedded(true);
+      }
+    } catch (e) {}
+    // 🛡️ P2-3：黑屏期間 #app-stage display:none 使自動捲底無效，解鎖後對未手動鎖定的日誌補捲到底部
+    try {
+      const _scrollBottomIfUnlocked = (id, locked) => {
+        if (locked) return;
+        const el = document.getElementById(id);
+        if (el) el.scrollTop = el.scrollHeight;
+      };
+      _scrollBottomIfUnlocked('combat-log', typeof _combatLogLocked !== 'undefined' && _combatLogLocked);
+      _scrollBottomIfUnlocked('sys-log', typeof _sysLogLocked !== 'undefined' && _sysLogLocked);
+      _scrollBottomIfUnlocked('world-log', typeof _worldLogLocked !== 'undefined' && _worldLogLocked);
     } catch (e) {}
   }
 
@@ -422,7 +453,7 @@
     else {
       _startAfkDimWatcher();
       if (typeof logSys === 'function') {
-        logSys('<span class="text-emerald-300 font-bold">🔋 省電模式已開啟：</span>已停用粒子／光暈／神話掃光／毛玻璃；閒置 <b>60 秒</b>無操作將自動進入黑屏省電掛機（戰鬥與掉落照常運作），向右滑動即可解鎖。');
+        logSys('<span class="text-emerald-300 font-bold">🔋 省電模式已開啟：</span>已停用粒子／光暈／神話掃光／毛玻璃；閒置 <b>60 秒</b>無操作將自動進入黑屏省電掛機（凍結動畫與音樂，戰鬥與掉落照常運作），向右滑動即可解鎖。');
       }
     }
     _refreshModeButtons();
@@ -463,6 +494,7 @@
     }
     // 🛡️ Android 軟鍵盤彈出會觸發 window.resize；僅在手機／電腦版版型真正切換時才重繪倉庫與潘朵拉，避免 innerHTML 砍掉焦點輸入框導致鍵盤秒收
     if (mobLayoutChanged) {
+      if (typeof renderTabs === 'function') { try { renderTabs(); } catch (e) {} }
       if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen() && typeof renderWarehouseNPC === 'function') {
         try { renderWarehouseNPC(document.getElementById('warehouse-window-content')); } catch (e) {}
       }
@@ -2046,22 +2078,61 @@
     _refreshModeButtons();
   }
 
-  // ---------- 7. 安全掛鉤既有 updateUI / changeMap / renderTownNPCMap ----------
+  // ---------- 7. 安全掛鉤（v4.63.3 P-1 + N-6：廢除繞過合併閘的外層 updateUI/renderMobs/applyAreaBackground 包裝，改走單一渲染後出口） ----------
+  let _lastMobSyncedMapKey = '';
+  function _mobRenderSuppressed() {
+    if (!document.body || !document.body.classList.contains('ui-mobile')) return true;
+    if (typeof state !== 'undefined' && state && state.ff) return true;
+    if (typeof catchupActive === 'function' && catchupActive()) return true;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return true;
+    return false;
+  }
+
+  function _onMobilePostUpdateUI() {
+    if (_mobRenderSuppressed()) return;
+    try {
+      _syncMobileHud();
+      const mk = (typeof mapState !== 'undefined' && mapState && mapState.current) ? String(mapState.current) : '';
+      if (mk !== _lastMobSyncedMapKey) {
+        _lastMobSyncedMapKey = mk;
+        _syncMobileNpcGrid(false);
+        _syncMobileBattleStage();
+        _syncMobileSkillBar(false);
+      } else if (_mState.inTown) {
+        _syncMobileNpcGrid(false);
+      }
+    } catch (e) {}
+  }
+
+  function _onMobilePostRenderMobs() {
+    if (_mobRenderSuppressed()) return;
+    try { _syncMobileBattleStage(); } catch (e) {}
+  }
+
+  function _onMobileMapBgApplied(curMap) {
+    if (_mobRenderSuppressed()) return;
+    const mk = String(curMap || '');
+    if (mk === _lastMobSyncedMapKey) return;
+    _lastMobSyncedMapKey = mk;
+    try {
+      _syncMobileNpcGrid(false);
+      _syncMobileBattleStage();
+      _syncMobileSkillBar(false);
+    } catch (e) {}
+  }
+
   function _hookGameApis() {
-    if (typeof window.updateUI === 'function' && !window.updateUI._mobWrapped) {
-      const orig = window.updateUI;
-      window.updateUI = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileHud(); _syncMobileNpcGrid(false); } catch (e) {}
-        return res;
-      };
-      window.updateUI._mobWrapped = true;
-    }
+    window._onMobilePostUpdateUI = _onMobilePostUpdateUI;
+    window._onMobilePostRenderMobs = _onMobilePostRenderMobs;
+    window._onMobileMapBgApplied = _onMobileMapBgApplied;
+
     if (typeof window.renderTownNPCMap === 'function' && !window.renderTownNPCMap._mobWrapped) {
       const orig = window.renderTownNPCMap;
       window.renderTownNPCMap = function () {
         const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(true); } catch (e) {}
+        if (!_mobRenderSuppressed()) {
+          try { _syncMobileNpcGrid(true); } catch (e) {}
+        }
         return res;
       };
       window.renderTownNPCMap._mobWrapped = true;
@@ -2070,28 +2141,18 @@
       const orig = window.changeMap;
       window.changeMap = function () {
         const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(true); _syncMobileMapList(true); _syncMobileBattleStage(); _syncMobileSkillBar(true); } catch (e) {}
+        if (!_mobRenderSuppressed()) {
+          try {
+            _lastMobSyncedMapKey = (typeof mapState !== 'undefined' && mapState && mapState.current) ? String(mapState.current) : '';
+            _syncMobileNpcGrid(true);
+            _syncMobileMapList(true);
+            _syncMobileBattleStage();
+            _syncMobileSkillBar(true);
+          } catch (e) {}
+        }
         return res;
       };
       window.changeMap._mobWrapped = true;
-    }
-    if (typeof window.applyAreaBackground === 'function' && !window.applyAreaBackground._mobWrapped) {
-      const orig = window.applyAreaBackground;
-      window.applyAreaBackground = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(false); _syncMobileBattleStage(); _syncMobileSkillBar(false); } catch (e) {}
-        return res;
-      };
-      window.applyAreaBackground._mobWrapped = true;
-    }
-    if (typeof window.renderMobs === 'function' && !window.renderMobs._mobWrapped) {
-      const orig = window.renderMobs;
-      window.renderMobs = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileBattleStage(); } catch (e) {}
-        return res;
-      };
-      window.renderMobs._mobWrapped = true;
     }
     ['startGame', 'loadGame'].forEach(fnName => {
       if (typeof window[fnName] === 'function' && !window[fnName]._mobWrapped) {
@@ -2099,6 +2160,7 @@
         window[fnName] = function () {
           const res = orig.apply(this, arguments);
           try {
+            _lastMobSyncedMapKey = '';
             mobApplyUiMode();
             if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') {
               window.XmasGiftEvent.renderBanner();

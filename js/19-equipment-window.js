@@ -102,6 +102,7 @@
             const slot = document.createElement('button');
             slot.type = 'button';
             slot.className = 'equipment-visual-slot' + (item ? ' is-filled' : ' is-empty');
+            slot.setAttribute('data-eq-slot', actualKey);
             slot.style.cssText = `left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;`;
             if (item && data) {
                 const img = document.createElement('img');
@@ -186,12 +187,14 @@
     }
 
     function fitEquipmentWindowToViewport() {   // 嵌入模式唯一版型：貼齊 #tab-content-panel、寬度以 183×408 底圖比例夾擠
+        if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return;
         const frame = el('equipment-window-frame');
         const win = el('equipment-window');
         if (!frame || !win || win.classList.contains('hidden')) return;
         const host = el('tab-content-panel');
         if (!host) return;
         let hostRect = host.getBoundingClientRect();
+        if (hostRect.width <= 0 || hostRect.height <= 0) return;
         const maxFrameWidth = 366;
         if (innerWidth <= 768) {
             const mobileFrameWidth = Math.min(hostRect.width, maxFrameWidth);
