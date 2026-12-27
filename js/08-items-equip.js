@@ -1330,6 +1330,18 @@ function equipItem(item) {
     //    player.d 仍計入盾牌加成」的殘缺狀態（且不呼叫 calcStats/renderTabs/closeModal）。
     let invItem = player.inv.find(i => i.uid === item.uid);
     if (!invItem) { logSys('<span class="text-slate-400">該物品已不在背包中。</span>'); closeModal(); renderTabs(); return; }
+    // 💎 v4.63.5 遺物石全身唯一防呆阻止（選項 A）：穿戴前檢查該裝備是否與身上其他部位鑲嵌了同名遺物石
+    if (typeof rsCheckEquipDuplicateStones === 'function' && Array.isArray(invItem.relicStones) && invItem.relicStones.length) {
+        let _rsDup = rsCheckEquipDuplicateStones(invItem, slot);
+        if (!_rsDup.ok) {
+            if (typeof rsShowEquipConflictModal === 'function') rsShowEquipConflictModal(invItem, _rsDup.conflicts);
+            if (typeof logSys === 'function' && _rsDup.conflicts && _rsDup.conflicts[0]) {
+                let _c0 = _rsDup.conflicts[0];
+                logSys(`<span class="text-rose-300 font-bold">🚫 無法裝備【${d.n}】：</span>遺物石【${_c0.stoneName}】與身上【${_c0.otherSlotLabel}・${_c0.otherHostName}】同名衝突，請先至奇岩歐林拆石後再穿戴。`);
+            }
+            return;
+        }
+    }
     // 雙手武器（弓 / w2h）無法與盾牌並存：裝雙手武器自動卸盾、裝盾自動卸雙手武器
     // 🛡️ 臂甲（armguard）例外：可與雙手武器並用，故不互相卸下（仍與盾牌共用副手欄、自然互斥）
     if (slot === 'wpn' && effTwoHanded(d, item.id) && player.eq.shield && !DB.items[player.eq.shield.id].armguard) {

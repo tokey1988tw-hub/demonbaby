@@ -2014,8 +2014,9 @@ function buildItemDescHTML(item) {
     }
     // 👆
 
-    // 👇🌟 新增以下這段：統一處理所有裝備的基礎能力加成顯示 🌟👇
+    // 👇🌟 新增以下這段：統一處理所有裝備的基礎能力加成顯示（💎 遺物石已整合於下方 rsBuildStoneDescHTML，不重複顯示未縮放舊能力）🌟👇
     let statsArr = [];
+    if (!d.relicStone) {
     if(d.str) statsArr.push(`力量(STR)${formatBonus(d.str)}`);
     if(d.dex) statsArr.push(`敏捷(DEX)${formatBonus(d.dex)}`);
     if(d.con) statsArr.push(`體質(CON)${formatBonus(d.con)}`);
@@ -2067,6 +2068,7 @@ function buildItemDescHTML(item) {
     if(d.paralyzeResist) statsArr.push(d.paralyzeResist >= 100 ? '免疫麻痺' : `麻痺抵抗+${d.paralyzeResist}%`);
     if(d.slowResist) statsArr.push(d.slowResist >= 100 ? '免疫緩速' : `緩速抵抗+${d.slowResist}%`);
     if(d.poisonResist) statsArr.push(d.poisonResist >= 100 ? '免疫中毒' : `中毒抵抗+${d.poisonResist}%`);
+    }
     
     if (statsArr.length > 0) {
         // 如果前面沒有換行過，就幫它換行
@@ -2121,8 +2123,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span style="color:${_qColors[_qt]};font-weight:bold;">⚒️ 品質：【${_qNames[_qt]}】（裝備自身數值已套用品質倍率）</span>`;
     }
 
-    // 👑 亞丁城遺物突破：武器顯示固定傷害%，防具/飾品顯示綁定的隨機詞綴（讀 window.RELIC_AFFIX_POOLS/RELIC_WEAPON_STAR_BONUS/RELIC_STAR_LABELS/COLORS，跟遺物突破 UI 共用不重複維護）
-    if (item.relicStar && item.relicStar > 0) {
+    // 👑 亞丁城遺物突破：武器顯示固定傷害%，防具/飾品顯示綁定的隨機詞綴（遺物石星級已整合於 rsBuildStoneDescHTML，不重複顯示）
+    if (!d.relicStone && item.relicStar && item.relicStar > 0) {
         let _rLabels = (typeof RELIC_STAR_LABELS !== 'undefined') ? RELIC_STAR_LABELS : ['未突破', '★☆☆', '★★☆', '★★★'];
         let _rColors = (typeof RELIC_STAR_COLORS !== 'undefined') ? RELIC_STAR_COLORS : ['#9ca3af', '#4ade80', '#60a5fa', '#fbbf24'];
         let _rt = Math.min(item.relicStar, _rLabels.length - 1);
@@ -2170,8 +2172,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span class="text-slate-400 text-xs">${d.grantSkillsEquipOnly ? '必須裝備才可使用。' : '騎士／王族／戰士放在背包即可使用；其他職業需裝備。'}</span>`;
     }
 
-    // 🛡️ 適用職業：以職業 logo 顯示可裝備此裝備的職業（騎士/妖精/法師/黑暗妖精/幻術士；黑暗妖精走 darkEquipOk 真實規則）
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 🛡️ 適用職業：以職業 logo 顯示可裝備此裝備的職業（遺物石不限職業皆可鑲嵌，不顯示舊裝備職業限制）
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         const _EQ_CLASSES = [['knight','騎士'], ['elf','妖精'], ['mage','法師'], ['dark','黑暗妖精'], ['illusion','幻術士'], ['dragon','龍騎士'], ['warrior','戰士'], ['royal','王族'], ['fencer','劍士']];
         let _logos = _EQ_CLASSES
             .filter(([c]) => isRelic(d) ? reqAllowsClass(d, c) : (c === 'dark') ? darkEquipOk(d, item.id) : (c === 'illusion') ? illusionEquipOk(d, item.id) : (c === 'dragon') ? dragonEquipOk(d, item.id) : (c === 'warrior') ? warriorEquipOk(d, item.id) : (c === 'royal') ? royalEquipOk(d, item.id) : (c === 'fencer') ? fencerEquipOk(d, item.id) : reqAllowsClass(d, c))   // 🏺 遺物：職業適用純以 req 白名單判定（同 checkCanEquip 短路）
@@ -2185,8 +2187,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span class="text-amber-300">重量: ${ITEM_WEIGHTS[d.n]}</span>`;
     }
 
-    // 🔧 安定值 / 無法強化 / 神話強化專用 / 材料強化專用（武器/防具/飾品）
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 🔧 安定值 / 無法強化 / 神話強化專用 / 材料強化專用（武器/防具/飾品；遺物石改於歐林洗練，不顯示無法強化）
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         if (d.noEnhance) desc += `<br><span class="text-rose-300 font-bold">無法強化</span>`;
         else if (typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d)) {
             let _mCap = (typeof enhanceCap === 'function') ? enhanceCap(d) : 15;
