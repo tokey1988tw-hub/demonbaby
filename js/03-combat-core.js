@@ -2295,7 +2295,10 @@ function spawnMob(idx) {
        && DB.maps[mapState.current] && DB.maps[mapState.current].includes(player.tracking.mob)
        && DB.mobs[player.tracking.mob] && !DB.mobs[player.tracking.mob].boss) {
         let _trkRate = 0.5;
-        try { for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].trackBoost) { _trkRate = 0.7; break; } } } catch (e) {}
+        try {
+            for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].trackBoost) { _trkRate = 0.7; break; } }
+            if (_trkRate < 0.7 && typeof rsHasFlag === 'function' && rsHasFlag(player, 'trackBoost')) _trkRate = 0.7;
+        } catch (e) {}
         if (Math.random() < _trkRate) mobId = player.tracking.mob;
     }
     // 🔧 卡瑞（BOSS）：身上「同時」攜帶 飛龍的爪子/蜥蜴的角/水晶球/妖魔戰士護身符 時，

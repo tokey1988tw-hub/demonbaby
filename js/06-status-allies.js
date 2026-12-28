@@ -1764,12 +1764,135 @@ function allyCastPhysicalSkill(ally, sk) {
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
     return true;
 }
+// ⚔️🔮 v4.63.14 傭兵施放天堂R 主動攻擊技（支援全部 lrAtk / lrP9Atk / lrP10Atk，含冰霜彗星、冰之地裂術、治癒逆行、致命藥水、變形術、強力無所遁形術、隱身破壞者及各職業 R 技）
+function allyCastLrActiveSkill(ally, sk) {
+    if (!ally || !sk || (!sk.lrAtk && !sk.lrP9Atk && !sk.lrP10Atk)) return false;
+    if (typeof mapState === 'undefined' || !mapState || !Array.isArray(mapState.mobs)) return false;
+    let d = ally.d || {};
+    let cost = (sk.mp || 0) > 0 ? Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100))) : 0;
+    if (cost > 0 && typeof allyHasMastery === 'function' && allyHasMastery(ally, 'i_mana')) cost *= 2;
+    if (cost > 0 && typeof _allyWpnFullHpMpHalf === 'function') cost = _allyWpnFullHpMpHalf(ally, cost);
+    if (cost > 0 && ally._setApprentice5 && (ally.mp || 0) < (ally.mmp || 0) * 0.3) cost = Math.max(1, Math.ceil(cost / 2));
+    if (cost > 0 && (ally.mp || 0) < cost) return false;
+
+    let live = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+    if (!live.length) return false;
+    let t = (typeof getTarget === 'function') ? getTarget() : null;
+    if (!t || t.curHp <= 0 || t._dead) t = live[0];
+    let isAoe = (sk.target === 'all');
+    let targets = isAoe ? live.slice() : [t];
+
+    if (cost > 0) {
+        ally.mp -= cost;
+        if (typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(ally, cost);
+    }
+
+    let kind = sk.lrP10Atk || sk.lrP9Atk || sk.lrAtk;
+    let now = (typeof _lrNowTicks === 'function') ? _lrNowTicks() : (typeof gameTicks !== 'undefined' ? gameTicks : 0);
+    let isMagic = !!(sk.lrP9Atk || (sk.lrP10Atk && kind !== 'warrior_bind_move') || sk.dmgType === 'magic' || sk.ele);
+    let spTotal = (typeof magicIntSp === 'function' ? magicIntSp(d) : 0) + (typeof magicItemSp === 'function' ? magicItemSp(d) : 0);
+    spTotal = Math.max(8, spTotal || (d.extraMp || 10));
+    let allyMult = (typeof royalAllyMult === 'function') ? royalAllyMult() : 1;
+
+    if (kind === 'mage_polymorph') {
+        if (!ally.buffs) ally.buffs = {};
+        ally.buffs.sk_mage_polymorph = 20;
+    } else if (kind === 'mage_greater_reveal') {
+        if (!ally.buffs) ally.buffs = {};
+        ally.buffs.sk_reveal = Math.max(ally.buffs.sk_reveal || 0, 180);
+    }
+
+    if (typeof playSpellFx === 'function') {
+        try { playSpellFx(sk.n, targets[0], false); } catch (e) {}
+    }
+
+    let totalDmg = 0, killed = 0;
+    targets.forEach(m => {
+        if (!m || m.curHp <= 0 || m._dead) return;
+        let dmg = 0;
+        if (isMagic) {
+            let ele = sk.ele || 'none';
+            let rolled = (typeof roll === 'function') ? roll(6, 9) : 30;
+            let baseAdd = (kind === 'mage_frost_comet' || kind === 'mage_ice_eruption') ? 28 : 24;
+            let core = (typeof magicBaseDamage === 'function')
+                ? magicBaseDamage(rolled, d, baseAdd, false)
+                : (rolled + baseAdd + spTotal * 2);
+            let coef = (typeof magicDamageCoef === 'function')
+                ? magicDamageCoef(d, (typeof magicAttrDefense === 'function' ? magicAttrDefense(m, ele) : 0), sk.lrTier || 7)
+                : (1 + spTotal * 0.04);
+            let mult = 1.0;
+            if (kind === 'mage_polymorph') mult = 1.45;
+            else if (kind === 'mage_greater_reveal') mult = 1.60;
+            else if (kind === 'illu_invis_breaker') mult = 1.70;
+            else if (kind === 'mage_reverse_heal' || kind === 'mage_decay_potion' || kind === 'elf_element_weakness' || kind === 'dark_blind_curse') mult = 0.75;
+            dmg = Math.max(1, Math.floor(core * coef * mult * allyMult * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+            m.justHit = (ele !== 'none') ? ele : 'magic';
+        } else {
+            let wpn = (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null;
+            let wMax = (wpn && (wpn.s || wpn.l)) || (12 + Math.floor((ally.lv || 50) * 0.4));
+            let basePhys = (typeof roll === 'function' ? roll(1, Math.max(4, wMax)) : wMax) + (d.extraDmg || 0) + (d.meleeDmg || d.rangedDmg || 0);
+            let pMult = (sk.grade === '神話' || sk.grade === '唯一') ? 2.1 : (sk.grade === '傳說' ? 1.85 : (sk.grade === '英雄' ? 1.65 : 1.45));
+            dmg = Math.max(1, Math.floor(basePhys * pMult * allyMult * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+            m.justHit = 'normal';
+        }
+
+        m.curHp -= dmg;
+        totalDmg += dmg;
+        if (typeof mobWake === 'function') mobWake(m);
+        if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, m, dmg);
+        if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, isMagic ? 'magic' : 'melee', ally);
+
+        // 附加各 R 技專屬減益／控制效果
+        if (kind === 'mage_frost_comet') {
+            m._lrFrostChillUntil = now + 40;
+        } else if (kind === 'mage_ice_eruption') {
+            m._lrFrostChillUntil = now + 40;
+            if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.freeze = Math.max(m.st.freeze || 0, 20); }
+        } else if (kind === 'mage_reverse_heal') {
+            m._lrReverseHealUntil = now + 80;
+            m._lrReverseHealSp = spTotal;
+        } else if (kind === 'mage_decay_potion') {
+            m._lrDecayPotionUntil = now + 80;
+            m._lrDecayPotionSp = spTotal;
+        } else if (kind === 'mage_polymorph') {
+            m._lrPolyWeakUntil = now + 80;
+        } else if (kind === 'mage_greater_reveal') {
+            m._lrGreatRevealUntil = now + 60;
+        } else if (kind === 'illu_invis_breaker') {
+            m._lrInvisBreakUntil = now + 60;
+        } else if (kind === 'dark_blind_curse') {
+            if (!m.st) m.st = {};
+            m.st.blind = Math.max(m.st.blind || 0, 60);
+        } else if (kind === 'elf_element_weakness') {
+            m._lrEleWeakUntil = now + 80;
+        } else if (kind === 'warrior_bind_move') {
+            if (!m.st) m.st = {};
+            m.st.slow = Math.max(m.st.slow || 0, 60);
+        } else if (kind === 'knight_force_stun' || kind === 'knight_shock_assault') {
+            if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.stun = Math.max(m.st.stun || 0, 20); }
+        }
+
+        if (m.curHp <= 0) {
+            killed++;
+            let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+            if (ri !== -1 && typeof killMob === 'function') killMob(ri);
+        }
+    });
+
+    if (typeof logCombat === 'function') {
+        logCombat(`<span class="text-emerald-300 font-bold">【協力·${ally._allyName}】</span>施放 <span class="font-bold text-cyan-300">【${sk.n}】</span>，對 ${targets.length} 名敵人造成 <b>${totalDmg}</b> 點傷害${killed ? `（擊殺 ${killed} 名）` : ''}！`, 'skill', 'mercenary');
+    }
+    if (typeof renderMobs === 'function') renderMobs();
+    return true;
+}
 // 法師協力的一次行動：有選攻擊魔法且 MP 足夠→施放並扣 MP；否則退回免費基礎光箭
 function allyMageAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) return false;
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
-    if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
+    if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
+    } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
         if (allyHasMastery(ally, 'i_mana')) cost *= 2;   // 🔮 v3.1.78 魔力精通（傭兵）：攻擊技 MP 消耗加倍（與 MP 上限加倍配套·原 inline 公式漏掉·buff 維持走 getMpCost 已含）
         cost = _allyWpnFullHpMpHalf(ally, cost);   // 🏺 v3.1.80 巫師的黑暗魔導書（傭兵）：滿血時攻擊技 MP 減半
@@ -2547,6 +2670,8 @@ function allyElfAct(ally) {
         let cost = Math.max(1, Math.ceil((sk.mp||0) * (1 - (d.mpReduce||0)/100)));
         if (ally._setApprentice5 && (ally.mp||0) < (ally.mmp||0) * 0.3) cost = Math.max(1, Math.ceil(cost / 2));   // 🔮 學徒 5/5（傭兵）：MP<30% 耗魔減半
         if (hasBow && (ally.mp||0) >= cost) { ally.mp -= cost; allyManaMasteryRefund(ally, cost); allyTripleShot(ally); return true; }
+    } else if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
     } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         // 傷害魔法：比照法師，MP 足夠則優先施放（妖精魔法不享有法師倍率，由 allyCastMagic 依職業處理）
         let cost = Math.max(1, Math.ceil((sk.mp||0) * (1 - (d.mpReduce||0)/100)));
@@ -2583,7 +2708,9 @@ function allyDarkAct(ally) {
         if ((_wingDouble && (ally.mp || 0) >= 12) || (!_wingDouble && (ally.mmp || 0) > 0 && (ally.mp || 0) >= (ally.mmp || 0))) return allyDarkCrit(ally, t) !== false;
     } else {
         let _sk = DB.skills[ally._atkSkill]; let d = ally.d || {};
-        if (_sk && _sk.type === 'atk' && _sk.dmgType !== 'physical' && (_sk.dmgDice || _sk.multiDmg)) {
+        if (_sk && _sk.type === 'atk' && (_sk.lrAtk || _sk.lrP9Atk || _sk.lrP10Atk)) {
+            if (allyCastLrActiveSkill(ally, _sk)) return true;
+        } else if (_sk && _sk.type === 'atk' && _sk.dmgType !== 'physical' && (_sk.dmgDice || _sk.multiDmg)) {
             // 🖤 v2.7.92 傷害魔法（光箭/冰箭/風刃/火箭/地獄之牙·黑妖 Lv12/24 可學）：比照騎士，MP 足夠優先施放（無法師倍率，由 allyCastMagic 依職業處理）。修稽核C類：原本只認 status/instakill→純傷害魔法默默退普攻
             let cost = Math.max(1, Math.ceil((_sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
             if (allyHasMastery(ally, 'i_mana')) cost *= 2;   // 🔮 v3.1.78 魔力精通（傭兵）：攻擊技 MP 消耗加倍（與 MP 上限加倍配套·原 inline 公式漏掉·buff 維持走 getMpCost 已含）
@@ -2602,7 +2729,9 @@ function allyKnightAct(ally) {
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
     if (sk && sk.type === 'atk') {
-        if (sk.dmgType === 'physical') {
+        if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) {
+            if (allyCastLrActiveSkill(ally, sk)) return true;
+        } else if (sk.dmgType === 'physical') {
             if (allyCastPhysicalSkill(ally, sk)) return true;                              // 衝擊之暈等物理技
         } else if (sk.dmgDice || sk.multiDmg) {
             let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));   // 騎士可學的傷害魔法（光箭/冰箭/風刃；無法師倍率，由 allyCastMagic 依職業處理）
@@ -2623,7 +2752,9 @@ function allyWarriorAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) { allyAttackOnce(ally); allyRapidfire(ally); return false; }   // 🏹 v3.1.77 稽核中#4：普攻後判定連射（allyRapidfire 自帶 isBow+rapidfire 武器閘·非弓=no-op·原僅妖精路徑觸發）
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
-    if (sk && sk.type === 'atk' && sk.roarFixed) {                                          // ⚔️ 咆哮：全體固定傷害（戰士唯一主動攻擊技）
+    if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
+    } else if (sk && sk.type === 'atk' && sk.roarFixed) {                                          // ⚔️ 咆哮：全體固定傷害（戰士唯一主動攻擊技）
         let targets = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
         if (targets.length) {
             let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
@@ -2788,6 +2919,8 @@ function allyRoyalAct(ally) {
             allies.forEach(a => { try { allyAttackOnce(a); } catch(e){} });                 // 含自己在內各補一次普攻；allyAttackOnce 為純普攻不會再觸發技能→無遞迴
             return true;
         }
+    } else if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
     } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         // 👑 v2.7.92 傷害魔法（一二階＋魔法精通三~五階：光箭~冰錐/極道落雷/燃燒的火球…）：比照騎士，MP 足夠優先施放（無法師倍率，由 allyCastMagic 依職業處理）。修稽核C類：原本只認 callAllies→17 個可學法師魔法全默默退普攻
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
@@ -2814,7 +2947,8 @@ function allyDragonAct(ally) {
         let _aboveSafe = (_hpCost <= 0) || ((ally.curHp || 0) > (ally.mhp || 1) * _safePct / 100);
         if (_aboveSafe) {
             let _cast = false;
-            if (sk.dmgDice || sk.multiDmg) { allyCastMagic(ally, sk); _cast = true; }   // 岩漿噴吐/岩漿之箭/奪命之雷（傷害魔法；奪命之雷的暈由 allyCastMagic 套狀態）
+            if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) { _cast = allyCastLrActiveSkill(ally, sk); }
+            else if (sk.dmgDice || sk.multiDmg) { allyCastMagic(ally, sk); _cast = true; }   // 岩漿噴吐/岩漿之箭/奪命之雷（傷害魔法；奪命之雷的暈由 allyCastMagic 套狀態）
             else if (sk.slaughter) { _cast = allyCastSlaughter(ally, sk); }              // 屠宰者
             else if (sk.fixedStatus) { _cast = allyCastFixedStatus(ally, sk); }          // 護衛毀滅/恐懼無助/驚悚死神
             else if (sk.dmgType === 'physical') { _cast = allyCastPhysicalSkill(ally, sk); }
@@ -2832,7 +2966,9 @@ function allyIllusionAct(ally) {
     let sk = DB.skills[ally._atkSkill]; let d = ally.d || {};
     if (sk && sk.type === 'atk') {
         if (sk.tagReq && !mobHasTag(t, sk.tagReq)) { allyAttackOnce(ally); return false; }   // 骷髏毀壞：只對不死，否則退回奇古獸普攻（與玩家 9196 一致）
-        if (sk.mpDmgPct) {                                          // 心靈破壞
+        if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) {
+            if (allyCastLrActiveSkill(ally, sk)) return true;
+        } else if (sk.mpDmgPct) {                                          // 心靈破壞
             if (allyCastMpDmg(ally, sk)) return true;
         } else if (sk.magScale) {                                   // 粉碎能量：武器傷害＋近/遠傷害＋強化值，整體乘魔法傷害加成
             if (allyCastCrush(ally, sk)) return true;
