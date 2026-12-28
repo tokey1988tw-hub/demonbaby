@@ -1651,12 +1651,18 @@ function changeMap(force) {
         return;
     }
     let _changeTarget = document.getElementById('map-select').value;
-    // 📜 v4.64 七封印墓園（1F~7F）：僅主線推進至第 5 章方可進入
+    // 📜 v4.64.1 七封印墓園（1F~7F）：僅主線第 5 章進行中開放；未到或通關後暫時關閉
     if (!force && /^seals_[1-7]f$/.test(_changeTarget || '')) {
         let _st5 = (typeof storyEnsureState === 'function') ? storyEnsureState() : null;
-        if (!_st5 || (_st5.chIdx || 0) < 4) {
+        let _ch5Idx = _st5 ? (_st5.chIdx || 0) : 0;
+        if (_ch5Idx < 4) {
             syncMapSelectors();
             if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔒【七封印墓園】需推進主線至第 5 章《北征艾爾摩・七封印墓園與雙生使》方可開啟進入！</span>');
+            return false;
+        }
+        if (_ch5Idx > 4) {
+            syncMapSelectors();
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔒【七封印墓園】雙生使封印已平息，墓園暫時關閉，待未來主線推進後再度開放！</span>');
             return false;
         }
     }

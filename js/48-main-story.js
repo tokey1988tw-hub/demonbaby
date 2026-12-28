@@ -1191,15 +1191,15 @@ function storyOnCombatTick() {
   if (dbCfg && !sb.phase2Done) {
     let allB = (mapState.mobs || []).filter(m => m && m._storyBoss && m.boss);
     let aliveB = allB.filter(m => !m._dead && m.curHp > 0);
-    let deadB = allB.filter(m => m._dead || m.curHp <= 0);
-    if (deadB.length >= 1 && aliveB.length === 1) {
+    if (aliveB.length >= 2) sb._dualSeen = true;
+    if (sb._dualSeen && aliveB.length === 1) {
       let survivor = aliveB[0];
       let branch = (survivor.n && survivor.n.includes('安娜金')) ? dbCfg.onLilithDown : dbCfg.onAnakimDown;
       if (branch) {
         sb.phase2Done = true;
-        // ⚖️ v4.64 吸收雙生之力：各項能力全面強化 +50% ＆ 進入瘋狂施放技能狀態！
+        // ⚖️ v4.64.1 吸收雙生之力：各項能力全面強化 +50% ＆ 進入瘋狂施放技能狀態！
         survivor.db = Math.round((survivor.db || 0) * 1.5);
-        if (Array.isArray(survivor.dmg)) survivor.dmg = [Math.round(survivor.dmg[0] * 1.5), Math.round(survivor.dmg[1] * 1.5)];
+        if (Array.isArray(survivor.dmg)) survivor.dmg = [survivor.dmg[0], Math.round(survivor.dmg[1] * 1.5)];
         survivor.hit = Math.round((survivor.hit || 0) * 1.5);
         survivor.dr = Math.round((survivor.dr || 0) * 1.5);
         survivor.mr = Math.round((survivor.mr || 0) * 1.5);
