@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.63.11)</title>
+    <title>放置天堂 - 神話開端 (v4.63.12)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -47,35 +47,56 @@
     <style>
       #boot-progress-overlay {
         position: fixed; inset: 0; z-index: 10500;
-        display: flex; align-items: center; justify-content: center;
-        padding: 20px;
-        background: radial-gradient(circle at top, rgba(23,32,51,0.96) 0%, rgba(6,10,18,0.98) 72%);
-        opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0.2s ease;
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+        padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+        background: #060a12;
+        opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.35s ease, visibility 0.35s ease;
+        overflow: hidden;
       }
       #boot-progress-overlay.bp-visible { opacity: 1; visibility: visible; pointer-events: auto; }
       #boot-progress-overlay.bp-done { display: none; }
+      .bp-cover-wrap {
+        position: absolute; inset: 0; z-index: 0;
+        display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(circle at center, #1a102b 0%, #060a12 76%);
+      }
+      .bp-cover-img {
+        width: 100%; height: 100%;
+        object-fit: cover; object-position: center 22%;
+        max-width: 1024px;
+        filter: drop-shadow(0 0 40px rgba(147, 51, 234, 0.35));
+      }
+      .bp-cover-scrim {
+        position: absolute; inset: 0; z-index: 1; pointer-events: none;
+        background: linear-gradient(180deg, rgba(6,10,18,0.12) 0%, rgba(6,10,18,0.18) 52%, rgba(6,10,18,0.88) 84%, rgba(6,10,18,0.97) 100%);
+      }
       .bp-card {
-        width: 100%; max-width: 380px;
-        background: rgba(15,23,42,0.95);
-        border: 1px solid rgba(251,191,36,0.4);
-        border-radius: 12px; padding: 20px 18px;
-        box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+        position: relative; z-index: 2;
+        width: 100%; max-width: 420px;
+        background: rgba(11, 17, 32, 0.84);
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        border-radius: 14px; padding: 14px 16px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72);
         text-align: center; color: #e2e8f0;
       }
-      .bp-title { font-size: 18px; font-weight: 800; color: #fcd34d; margin-bottom: 10px; letter-spacing: 0.5px; }
-      .bp-track { width: 100%; height: 10px; border-radius: 999px; background: #1e293b; overflow: hidden; border: 1px solid #334155; }
-      #boot-progress-bar { width: 10%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f59e0b, #fcd34d, #34d399); transition: width 0.2s ease; }
-      #boot-progress-stage { margin-top: 9px; font-size: 12.5px; color: #cbd5e1; }
-      #boot-progress-warn { display: none; margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(153,27,27,0.28); border: 1px solid rgba(248,113,113,0.45); color: #fecaca; font-size: 12px; line-height: 1.5; text-align: left; }
-      #boot-progress-actions { display: none; gap: 8px; margin-top: 12px; justify-content: center; flex-wrap: wrap; }
+      .bp-title { font-size: 15px; font-weight: 800; color: #fcd34d; margin-bottom: 8px; letter-spacing: 0.8px; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+      .bp-track { width: 100%; height: 10px; border-radius: 999px; background: rgba(30,41,59,0.9); overflow: hidden; border: 1px solid rgba(251,191,36,0.3); }
+      #boot-progress-bar { width: 12%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #a855f7, #f59e0b, #fcd34d); transition: width 0.22s ease; }
+      #boot-progress-stage { margin-top: 8px; font-size: 12.5px; color: #e2e8f0; font-weight: 600; }
+      #boot-progress-warn { display: none; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(153,27,27,0.35); border: 1px solid rgba(248,113,113,0.5); color: #fecaca; font-size: 12px; line-height: 1.5; text-align: left; }
+      #boot-progress-actions { display: none; gap: 8px; margin-top: 10px; justify-content: center; flex-wrap: wrap; }
       .bp-btn { min-height: 40px; padding: 0 14px; border-radius: 7px; border: 1px solid #64748b; background: #334155; color: #f8fafc; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
       .bp-btn-fix { background: #1d4ed8; border-color: #60a5fa; }
     </style>
 </head>
 <body class="h-screen w-screen overflow-hidden">
-    <div id="boot-progress-overlay" role="status" aria-live="polite">
+    <div id="boot-progress-overlay" class="bp-visible" role="status" aria-live="polite">
+      <div class="bp-cover-wrap">
+        <img class="bp-cover-img" src="assets/ui/boot-cover.jpg?v=v4.63.12" alt="神話放置天堂" fetchpriority="high">
+      </div>
+      <div class="bp-cover-scrim"></div>
       <div class="bp-card">
-        <div class="bp-title">放置天堂 - 神話開端</div>
+        <div class="bp-title">神話放置天堂 — 啟動驗證中</div>
         <div class="bp-track"><div id="boot-progress-bar"></div></div>
         <div id="boot-progress-stage">① 初始化啟動環境…</div>
         <div id="boot-progress-warn"></div>
@@ -86,7 +107,7 @@
         </div>
       </div>
     </div>
-    <script src="js/boot-loader.js?v=v4.62.7"></script>
+    <script src="js/boot-loader.js?v=v4.63.12"></script>
 
     <!-- 🖥️ v2.5.8 流動式版面：#app-stage 由 CSS position:fixed;inset:0 填滿整個視窗，內層三欄 flex 隨視窗大小自然撐開（無固定 1920×1080、無 transform 縮放、無 letterbox）。VFX/提示/游標光點掛在 body（舞台外）→ getBoundingClientRect 取真實視窗座標、天生相容。 -->
     <div id="app-stage">
@@ -120,7 +141,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.63.11-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.63.12-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -857,7 +878,7 @@
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/atlas-manifest.js?v=v4.63.9"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.63.11"></script>
+    <script src="js/00-data.js?v=v4.63.12"></script>
 <script src="js/01-drops-config.js?v=v4.63.4"></script>
 <script src="js/51-hardskin-core.js?v=v4.62.6"></script>
 <script src="js/02-stats-recompute.js?v=v4.63.9"></script>
@@ -913,6 +934,6 @@
 <script src="js/49-backup-storage.js?v=v4.63.11"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
 <script src="js/47-mobile-ui.js?v=v4.63.4"></script>
-<script src="pwa-manager.js?v=v4.63.11"></script>
+<script src="pwa-manager.js?v=v4.63.12"></script>
 </body>
 </html>
