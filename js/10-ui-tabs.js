@@ -1,30 +1,80 @@
 let _tabPointerDown = false, _tabWheelActive = false, _tabWheelTimer = null, _tabRebuildPending = false, _tabThrottleTimer = null;
+let _tabTouchMoving = false, _tabTouchHeld = false, _tabTouchTimer = null, _tabRebuildForce = false;
 const TAB_REBUILD_THROTTLE_MS = 250;
+const TAB_REBUILD_THROTTLE_MOBILE_MS = 1000;
 const TAB_WHEEL_IDLE_MS = 180;
 const CLASSIC_GRID_COLUMNS = 4;
 const CLASSIC_GRID_ROWS = 6;
 const CLASSIC_PAGE_CELLS = CLASSIC_GRID_COLUMNS * CLASSIC_GRID_ROWS;
+function _flushTabRebuild() {
+    if (!_tabRebuildPending) return;
+    let f = _tabRebuildForce;
+    _tabRebuildPending = false;
+    _tabRebuildForce = false;
+    renderTabs(f);
+}
+function _armTabTouch(ms) {
+    _tabTouchMoving = true;
+    if (_tabTouchTimer) clearTimeout(_tabTouchTimer);
+    _tabTouchTimer = setTimeout(function () {
+        _tabTouchTimer = null;
+        if (_tabTouchHeld) { _armTabTouch(200); return; } // 🛡️ 手指未離開，維持延後不重建
+        _tabTouchMoving = false;
+        _flushTabRebuild();
+    }, ms);
+}
 // 🗑️ v3.5.83 移除 plainInventoryItemName()：零引用，且與實際使用中的 _autoSellPlainItemName 功能重複。
 function _initTabGuard() {
     let panel = document.getElementById('tab-content-panel');
     if (!panel || panel._tabGuardInit) return;
     panel._tabGuardInit = true;
     panel.addEventListener('pointerdown', function(){ _tabPointerDown = true; });
-    // 狩獵掉落、箭矢消耗會要求重建背包。滾輪操作期間若直接替換 DOM，
-    // 瀏覽器會中斷慣性捲動，物品越多時越容易看起來像整頁卡住。
+    // 狩獵掉落、箭矢消耗會要求重建背包。滾輪／觸控慣性捲動期間若直接替換 DOM，
+    // 瀏覽器會中斷慣性捲動並在 iOS WebKit 造成圖層記憶體尖峰。
+    const _opt = { passive: true, capture: true };
     panel.addEventListener('wheel', function(){
         _tabWheelActive = true;
         if (_tabWheelTimer) clearTimeout(_tabWheelTimer);
         _tabWheelTimer = setTimeout(function(){
             _tabWheelTimer = null;
             _tabWheelActive = false;
-            if (_tabRebuildPending) {
-                _tabRebuildPending = false;
-                renderTabs();
-            }
+            _flushTabRebuild();
         }, TAB_WHEEL_IDLE_MS);
-    }, { passive:true, capture:true });
-    let _release = function(){ if (!_tabPointerDown) return; _tabPointerDown = false; if (_tabRebuildPending) { _tabRebuildPending = false; setTimeout(function(){ renderTabs(); }, 0); } };   // 放開後(讓 click 先觸發)再補一次重建
+    }, _opt);
+    let _touchDone = function (ev) {
+        if (ev && ev.touches && ev.touches.length) return; // 仍有其他手指在螢幕上
+        _tabTouchHeld = false;
+        if (_tabTouchMoving) _armTabTouch(200);
+    };
+    panel.addEventListener('touchstart', function (ev) {
+        _tabTouchHeld = true;
+        _armTabTouch(1500);
+        if (ev && ev.target && typeof ev.target.addEventListener === 'function') {
+            ev.target.addEventListener('touchend', _touchDone, { once: true, passive: true });
+            ev.target.addEventListener('touchcancel', _touchDone, { once: true, passive: true });
+        }
+    }, _opt);
+    panel.addEventListener('touchmove', function () { _tabTouchHeld = true; _armTabTouch(1500); }, _opt);
+    panel.addEventListener('scroll', function () {
+        if (_tabTouchMoving) _armTabTouch(_tabTouchHeld ? 1500 : 200);
+    }, _opt);
+    document.addEventListener('touchend', _touchDone, _opt);
+    document.addEventListener('touchcancel', _touchDone, _opt);
+    // 真正的點擊立即解除延後，維持操作回饋
+    document.addEventListener('click', function () {
+        if (!_tabTouchMoving) return;
+        if (_tabTouchTimer) { clearTimeout(_tabTouchTimer); _tabTouchTimer = null; }
+        _tabTouchMoving = false;
+        _tabTouchHeld = false;
+        setTimeout(_flushTabRebuild, 0);
+    }, true);
+    let _release = function (ev) {
+        if (!_tabPointerDown) return;
+        _tabPointerDown = false;
+        // 🛡️ v4.63.10：iOS 接管捲動時會送出 pointercancel，此時正開始捲動不可立即重建
+        if (ev && ev.type === 'pointercancel') { _armTabTouch(200); return; }
+        setTimeout(_flushTabRebuild, 0);
+    };
     document.addEventListener('pointerup', _release);
     document.addEventListener('pointercancel', _release);
 }
@@ -693,10 +743,18 @@ function updateArrowSlotCountInPlace(cnt) {
 function renderTabs(force) {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderTabs, arguments)) return;
     if(state.ff || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
-    // 🚀 使用者正按住分頁面板(點擊中)或正在輸入法組字中：延後非強制重建，避免按鈕失效或中斷組字
-    if(!force && (_tabPointerDown || _tabWheelActive || _invSearchComposing)) { _tabRebuildPending = true; return; }
-    // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(節流 250ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
-    if(!force && state.inTick) { if(!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, TAB_REBUILD_THROTTLE_MS); return; }
+    // 🚀 v4.63.10：觸控／慣性捲動期間（含 force=true）一律延後重建，避免 iOS WebKit 滑動中重建引發圖層記憶體尖峰
+    if (_tabTouchMoving || (!force && (_tabPointerDown || _tabWheelActive || _invSearchComposing))) {
+        _tabRebuildPending = true;
+        if (force) _tabRebuildForce = true;
+        return;
+    }
+    // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(桌機 250ms／手機 1000ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
+    if (!force && state.inTick) {
+        let _ms = (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) ? TAB_REBUILD_THROTTLE_MOBILE_MS : TAB_REBUILD_THROTTLE_MS;
+        if (!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, _ms);
+        return;
+    }
     if(_tabThrottleTimer) { clearTimeout(_tabThrottleTimer); _tabThrottleTimer = null; }
     // ===== 分頁子簽章（v4.47 / v4.63.3 P-4）：各分頁獨立比對，跳過隱藏分頁且不覆寫跳過分頁之 _subSig =====
     let _dd = player.d || {};
@@ -933,7 +991,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
     let _sbFrame = (d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') ? getSkillBookFrameClass(d) : '';
     let _rsFrame = (d.relicStone && typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(i) : '';
     let _dimStyle = dimIcon ? ' style="opacity:0.3;filter:grayscale(0.6);"' : '';   // 🔅 無法裝備→圖示黯淡＋去彩度
-    let imgHtml = `<img src="${imgUrl}" onerror="this.style.opacity='0';" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
+    let imgHtml = `<img loading="lazy" src="${imgUrl}" onerror="this.style.opacity='0';" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
     let _invCornerTier = '';
     let _invTopSlot = '';
     if (d.relicStone && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[i.id] && typeof rsTierMeta === 'function') {

@@ -1,6 +1,6 @@
 {
-  "version": "v4.63.9",
-  "label": "v4.63.9-神話開端",
-  "updatedAt": "2026-12-27",
-  "notes": "手機端（iOS / Android）切換地圖精靈空白修復＋雙端自適應 TLRU 雪碧圖快取升級：手機端切片改用 dataURL 杜絕 blob 回收空白；共用單一切片 canvas 序列佇列與歸零釋放＋4 秒逾時保護；雪碧圖載入加 10 秒逾時並保留晚到快取；雙端自適應 TLRU（手機 90 秒／PC 300 秒閒置自動釋放、iOS 4 張／Android 8 張上限與背景回前景補掃）；新增第 5 章雙生頭目「安娜金」「莉莉絲」無損 WebP 動作圖集預載"
+  "version": "v4.63.10",
+  "label": "v4.63.10-神話開端",
+  "updatedAt": "2026-12-28",
+  "notes": "iOS Safari 滑道具欄到底閃退修復：手機背包停用無限 drop-shadow 與偽元素閃光動畫改輕量靜態光暈並啟用 content-visibility:auto；修正 pointercancel 觸發滑動中重建陷阱、補上觸控／慣性捲動延後（含 force=true）與手機 1000ms 節流；背包圖示補 loading=lazy"
 }

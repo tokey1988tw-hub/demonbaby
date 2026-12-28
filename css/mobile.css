@@ -3258,3 +3258,32 @@ body.ui-mobile .mob-ts-tm { color: #fcd34d; font-variant-numeric: tabular-nums; 
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
   font-size: 12.5px; line-height: 1.65;
 }
+
+/* 🚀 v4.63.10：iOS / Android 背包與倉庫長列表 GPU 圖層減量（停用無限 drop-shadow 與偽元素閃光動畫，改輕量靜態光暈＋畫面外跳過繪製） */
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *::before,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *::after,
+body.ui-mobile #warehouse-window *,
+body.ui-mobile #warehouse-window *::before,
+body.ui-mobile #warehouse-window *::after {
+  animation: none !important;
+}
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.relic-glow)::before,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.relic-glow)::after,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.mythic-glow)::before {
+  content: none !important;
+}
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) :is(.relic-glow, .mythic-glow, .legend-glow, .hero-glow, .rare-glow, .uncommon-glow) { filter: none; }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.relic-glow:not(.rs-stone-frame) { box-shadow: 0 0 6px rgba(56, 189, 248, 0.65); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.mythic-glow { box-shadow: 0 0 7px rgba(255, 94, 126, 0.7); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.legend-glow { box-shadow: 0 0 6px rgba(217, 138, 4, 0.65); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.hero-glow { box-shadow: 0 0 6px rgba(192, 132, 252, 0.65); }
+/* 避免 iOS 點擊後 hover 殘留導致整格套用 filter */
+body.ui-mobile .classic-inventory-viewport > .list-item:hover { filter: none; }
+@supports (content-visibility: auto) {
+  body.ui-mobile:not(.mob-bag-list) :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport > .list-item {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 84px;
+  }
+}
+
