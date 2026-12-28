@@ -59,6 +59,8 @@
     };
     let totalBytes = 0;
     let totalKeys = 0;
+    let plaintextCount = 0;
+    let plaintextBytes = 0;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -70,12 +72,18 @@
         const b = buckets[_classifyKey(k)] || buckets.other;
         b.bytes += sz;
         b.count++;
+        if (typeof _isLzManagedStorageKey === 'function' && _isLzManagedStorageKey(k) && v.length >= 1024 && v.slice(0, 4) !== 'LZ1:') {
+          plaintextCount++;
+          plaintextBytes += sz;
+        }
       }
     } catch (e) {}
     const ratio = totalBytes / QUOTA_BYTES;
     return {
       totalBytes,
       totalKeys,
+      plaintextCount,
+      plaintextBytes,
       quotaBytes: QUOTA_BYTES,
       ratio,
       pct: Math.min(100, Math.round(ratio * 1000) / 10),
@@ -237,6 +245,7 @@
         return 0;
       }
       targets.forEach((k) => localStorage.removeItem(k));
+      clearIdbRepairBackups().catch(() => {});
     } catch (e) {}
     renderQuotaBanners();
     renderFullBackupModalBody();
@@ -336,6 +345,174 @@
     });
   }
 
+  // 🚀 v4.63.11 (Phase 1)：冷備份（舊修復快照 fb5_repair_backup_* 與遺留角色舊備份 lineage_idle_save_<n>_bak）
+  //    驗證回讀完全一致後安全卸載至 IndexedDB，釋放 localStorage 5MB 配額；絕不碰正式主存與寵物同步 _bak。
+  const COLD_IDB_NAME = 'myth_lineage_cold_backups_v1';
+  const COLD_IDB_STORE = 'cold_backups';
+  function _isOffloadableColdBackupKey(k) {
+    if (!k || typeof k !== 'string') return false;
+    return /^fb5_repair_backup_/i.test(k) || /^lineage_idle_save_\d+_bak$/i.test(k);
+  }
+  function _openColdBackupDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+        reject(new Error('indexedDB unavailable'));
+        return;
+      }
+      let req;
+      try { req = indexedDB.open(COLD_IDB_NAME, 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(COLD_IDB_STORE)) {
+          db.createObjectStore(COLD_IDB_STORE, { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('open failed'));
+    });
+  }
+  function _idbPutAndVerify(db, key, value) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(COLD_IDB_STORE, 'readwrite');
+      const store = tx.objectStore(COLD_IDB_STORE);
+      let recKey = key;
+      const gReq = store.get(key);
+      gReq.onsuccess = () => {
+        const existing = gReq.result;
+        if (existing && existing.value === value) return; // 已有完全相同的副本，免重複覆寫
+        if (existing) {
+          recKey = key + '@' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        }
+        store.put({ key: recKey, srcKey: key, value, savedAt: Date.now() });
+      };
+      gReq.onerror = () => reject(gReq.error || new Error('pre-get failed'));
+      tx.oncomplete = () => {
+        const rtx = db.transaction(COLD_IDB_STORE, 'readonly');
+        const rreq = rtx.objectStore(COLD_IDB_STORE).get(recKey);
+        rreq.onsuccess = () => {
+          const rec = rreq.result;
+          resolve(!!(rec && rec.key === recKey && rec.value === value));
+        };
+        rreq.onerror = () => reject(rreq.error || new Error('verify read failed'));
+      };
+      tx.onerror = () => reject(tx.error || new Error('put tx failed'));
+      tx.onabort = () => reject(tx.error || new Error('put tx aborted'));
+    });
+  }
+  async function restoreColdBackup(recKey) {
+    if (!recKey || typeof recKey !== 'string') return { ok: false, error: 'invalid key' };
+    let db = null;
+    try {
+      db = await _openColdBackupDb();
+      const rec = await new Promise((resolve, reject) => {
+        const tx = db.transaction(COLD_IDB_STORE, 'readonly');
+        const req = tx.objectStore(COLD_IDB_STORE).get(recKey);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error || new Error('get failed'));
+      });
+      if (!rec || typeof rec.value !== 'string') return { ok: false, error: 'not found' };
+      const targetKey = rec.srcKey || rec.key;
+      if (!_isOffloadableColdBackupKey(targetKey)) return { ok: false, error: 'disallowed target key' };
+      localStorage.setItem(targetKey, rec.value);
+      return { ok: true, targetKey, bytes: _utf16Bytes(rec.value) };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    } finally {
+      if (db && typeof db.close === 'function') { try { db.close(); } catch (e) {} }
+    }
+  }
+  async function clearIdbRepairBackups() {
+    let db = null;
+    try {
+      db = await _openColdBackupDb();
+      const all = await new Promise((resolve, reject) => {
+        const tx = db.transaction(COLD_IDB_STORE, 'readonly');
+        const req = tx.objectStore(COLD_IDB_STORE).getAll();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => reject(req.error || new Error('getAll failed'));
+      });
+      const toDel = all.filter(r => r && /^fb5_repair_backup_/i.test(r.srcKey || r.key || ''));
+      if (!toDel.length) return 0;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(COLD_IDB_STORE, 'readwrite');
+        const store = tx.objectStore(COLD_IDB_STORE);
+        toDel.forEach(r => store.delete(r.key));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('delete failed'));
+      });
+      return toDel.length;
+    } catch (e) {
+      return 0;
+    } finally {
+      if (db && typeof db.close === 'function') { try { db.close(); } catch (e) {} }
+    }
+  }
+  async function offloadColdBackups() {
+    if (typeof _FS !== 'undefined' && _FS) return { ok: true, moved: 0, freedBytes: 0, skipped: 'fs' };
+    if (typeof catchupActive === 'function' && catchupActive()) return { ok: true, moved: 0, freedBytes: 0, skipped: 'catchup' };
+    if (typeof localStorage === 'undefined') return { ok: false, moved: 0, freedBytes: 0, skipped: 'no-ls' };
+    const candidates = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (_isOffloadableColdBackupKey(k)) candidates.push(k);
+      }
+    } catch (e) {
+      return { ok: false, moved: 0, freedBytes: 0, error: String(e) };
+    }
+    if (!candidates.length) return { ok: true, moved: 0, freedBytes: 0 };
+    let db = null;
+    let moved = 0;
+    let freedBytes = 0;
+    try {
+      db = await _openColdBackupDb();
+      for (const k of candidates) {
+        const val = localStorage.getItem(k);
+        if (val == null) continue;
+        const verified = await _idbPutAndVerify(db, k, val);
+        if (verified && localStorage.getItem(k) === val) {
+          localStorage.removeItem(k);
+          moved++;
+          freedBytes += _utf16Bytes(k) + _utf16Bytes(val);
+        }
+      }
+      if (moved > 0 && window._storageTelemetry) {
+        window._storageTelemetry.coldOffloadedCount += moved;
+      }
+      if (moved > 0) {
+        try { renderQuotaBanners(); } catch (e) {}
+      }
+      return { ok: true, moved, freedBytes };
+    } catch (e) {
+      return { ok: false, moved, freedBytes, error: String(e) };
+    } finally {
+      if (db && typeof db.close === 'function') { try { db.close(); } catch (e) {} }
+    }
+  }
+  async function listColdBackups() {
+    let db = null;
+    try {
+      db = await _openColdBackupDb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(COLD_IDB_STORE, 'readonly');
+        const req = tx.objectStore(COLD_IDB_STORE).getAll();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => reject(req.error || new Error('getAll failed'));
+      });
+    } catch (e) {
+      return [];
+    } finally {
+      if (db && typeof db.close === 'function') { try { db.close(); } catch (e) {} }
+    }
+  }
+  function getStorageTelemetry() {
+    const usage = analyzeStorageUsage();
+    return {
+      usage,
+      counters: window._storageTelemetry ? Object.assign({}, window._storageTelemetry) : {}
+    };
+  }
+
   window.openFullBackupModal = openFullBackupModal;
   window.closeFullBackupModal = closeFullBackupModal;
   window.FullBackup = {
@@ -345,6 +522,11 @@
     restoreFullBackupFromJson,
     triggerImportFullBackup,
     cleanRepairBackups,
+    offloadColdBackups,
+    listColdBackups,
+    restoreColdBackup,
+    clearIdbRepairBackups,
+    getStorageTelemetry,
     openFullBackupModal,
     closeFullBackupModal,
     renderQuotaBanners,
@@ -354,6 +536,10 @@
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', () => {
       try { renderQuotaBanners(); } catch (e) {}
+      setTimeout(() => {
+        if (typeof catchupActive === 'function' && catchupActive()) return;
+        offloadColdBackups().catch(() => {});
+      }, 6000);
     });
   }
 })();

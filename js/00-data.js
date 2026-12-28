@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.63.10-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.63.11-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -525,28 +525,65 @@ function _isLzManagedStorageKey(key) {
     key.startsWith('lineage_idle_relicdex') ||
     key.startsWith('fb5_pet_roster');
 }
-function _hasOtherActiveTabSession() {
+// 🚀 v4.63.11 (Phase 1)：儲存空間遙測與高用量估算快取（2 秒快取，熱路徑 O(1)）
+var _storageTelemetry = {
+  syncPreCompressCount: 0,
+  quotaFallbackCount: 0,
+  quotaFailCount: 0,
+  idleRecompressedCount: 0,
+  coldOffloadedCount: 0
+};
+if (typeof window !== 'undefined') window._storageTelemetry = _storageTelemetry;
+var _lsUsageCacheBytes = 0;
+var _lsUsageCacheAt = 0;
+var _LS_PRECOMPRESS_THRESHOLD_BYTES = Math.floor(5 * 1024 * 1024 * 0.70); // 70% of 5MB (3.5MB)
+function _estimateLsUsageBytes(forceRefresh) {
+  if (_FS || typeof localStorage === 'undefined') return 0;
+  var now = Date.now();
+  if (!forceRefresh && (now - _lsUsageCacheAt) < 2000) return _lsUsageCacheBytes;
+  var total = 0;
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (!k) continue;
+      var v = localStorage.getItem(k);
+      total += (k.length + (v ? v.length : 0)) * 2;
+    }
+  } catch (e) {}
+  _lsUsageCacheBytes = total;
+  _lsUsageCacheAt = now;
+  return total;
+}
+function _getOtherActiveTabInfo() {
+  var info = { hasOther: false, slots: Object.create(null) };
   try {
     var raw = _lsGet('fb5_active_role_sessions_v1');
-    if (!raw) return false;
+    if (!raw) return info;
     var reg = JSON.parse(raw);
-    if (!reg || typeof reg !== 'object' || Array.isArray(reg)) return false;
+    if (!reg || typeof reg !== 'object' || Array.isArray(reg)) return info;
     var selfId = (typeof _roleSessionId === 'string') ? _roleSessionId : '';
     var now = Date.now();
     for (var id in reg) {
       if (id === selfId) continue;
       var rec = reg[id];
-      if (rec && (now - (Number(rec.ts) || 0)) <= 90000) return true;
+      if (rec && (now - (Number(rec.ts) || 0)) <= 90000) {
+        info.hasOther = true;
+        if (rec.slot != null) info.slots[String(rec.slot)] = true;
+      }
     }
   } catch (e) {}
-  return false;
+  return info;
+}
+function _hasOtherActiveTabSession() {
+  return _getOtherActiveTabInfo().hasOther;
 }
 function _recompressIdlePlaintextSaves() {
   if (_FS || typeof localStorage === 'undefined') return 0;
+  if (typeof catchupActive === 'function' && catchupActive()) return 0; // 🛡️ 離線補跑期間絕不搶資源或干擾結算
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return 0;
   if (typeof _itemCanWriteStorage === 'function' && !_itemCanWriteStorage()) return 0;
   if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return 0;
-  if (_hasOtherActiveTabSession()) return 0; // 🛡️ L-1：偵測到其他活躍分頁時略過背景補壓，避免與他頁寫入共用桶競態
+  var otherTabs = _getOtherActiveTabInfo();
   var queued = 0;
   try {
     var keys = [];
@@ -556,6 +593,12 @@ function _recompressIdlePlaintextSaves() {
     }
     for (var j = 0; j < keys.length; j++) {
       var key = keys[j];
+      // 🛡️ v4.63.11 (Phase 1)：多開分頁時跳過共用桶與他頁活躍角色格，但仍可安全補壓未開啟的閒置角色明文檔
+      if (otherTabs.hasOther) {
+        var mSlot = key.match(/^lineage_idle_save_(\d+)$/);
+        if (!mSlot) continue;
+        if (otherTabs.slots[mSlot[1]]) continue;
+      }
       if (_lzDebouncePending[key]) continue;
       var raw = _lsGet(key);
       if (typeof raw !== 'string' || raw.length < 1024 || raw.slice(0, 4) === 'LZ1:') continue;
@@ -565,6 +608,7 @@ function _recompressIdlePlaintextSaves() {
       _dispatchLzCompression(key, raw, rev);
       queued++;
     }
+    if (queued > 0) _storageTelemetry.idleRecompressedCount += queued;
   } catch (e) {}
   return queued;
 }
@@ -607,15 +651,31 @@ function _lzSet(key, jsonStr) {
   // _lzGet already accepts both LZ1-compressed and plain values, so old saves remain compatible.
   if (_FS) return _lsSet(key, jsonStr);
   // Web: make the save durable first and move compression off the main thread. This keeps both
-  // manual and timed saves responsive. If raw data exceeds the quota, retain the synchronous
-  // compressed fallback below so an already-large save can still be written safely.
+  // manual and timed saves responsive. When localStorage usage is already high (>=70%), pre-compress
+  // large payloads synchronously before writing so multi-tab / offline settlement never hits a plaintext spike.
   var rev = (_lzWorkerRev[key] || 0) + 1;
   _lzWorkerRev[key] = rev; // Invalidate every older result before either write path starts.
+  var needPreCompress = (typeof jsonStr === 'string' && jsonStr.length >= 16384 &&
+    (_estimateLsUsageBytes(false) + jsonStr.length * 2) >= _LS_PRECOMPRESS_THRESHOLD_BYTES);
+  if (needPreCompress) {
+    var prePacked = null;
+    try { prePacked = 'LZ1:' + LZString.compressToUTF16(jsonStr); } catch (e) { prePacked = null; }
+    if (prePacked != null && _lsSet(key, prePacked)) {
+      if (_lzDebounceTimers[key]) { clearTimeout(_lzDebounceTimers[key]); delete _lzDebounceTimers[key]; }
+      delete _lzDebouncePending[key];
+      _lzCachePut(key, prePacked, jsonStr);
+      _lsUsageCacheAt = 0;
+      _storageTelemetry.syncPreCompressCount++;
+      return true;
+    }
+  }
   if (_lsSet(key, jsonStr)) { _queueLzCompression(key, jsonStr, rev); return true; }
+  _storageTelemetry.quotaFallbackCount++;
   var packed = null;
   try { packed = 'LZ1:' + LZString.compressToUTF16(jsonStr); } catch (e) { packed = null; }
-  if (packed != null && _lsSet(key, packed)) { _lzCachePut(key, packed, jsonStr); return true; }
+  if (packed != null && _lsSet(key, packed)) { _lzCachePut(key, packed, jsonStr); _lsUsageCacheAt = 0; return true; }
   if (_lsSet(key, jsonStr)) return true;   // 退明文（壓縮失敗或寫入失敗）
+  _storageTelemetry.quotaFailCount++;
   if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">⚠ 儲存空間不足，存檔可能未完整寫入。</span>');
   return false;
 }

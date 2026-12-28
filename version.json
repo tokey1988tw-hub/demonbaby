@@ -1,6 +1,6 @@
 {
-  "version": "v4.63.10",
-  "label": "v4.63.10-神話開端",
+  "version": "v4.63.11",
+  "label": "v4.63.11-神話開端",
   "updatedAt": "2026-12-28",
-  "notes": "iOS Safari 滑道具欄到底閃退修復：手機背包停用無限 drop-shadow 與偽元素閃光動畫改輕量靜態光暈並啟用 content-visibility:auto；修正 pointercancel 觸發滑動中重建陷阱、補上觸控／慣性捲動延後（含 force=true）與手機 1000ms 節流；背包圖示補 loading=lazy"
+  "notes": "存檔空間 Phase 1 優化：localStorage 達 70% 高用量時大檔寫入前先同步壓縮防明文峰值撞上限；多開分頁仍可安全補壓閒置角色明文且避開離線補跑；舊修復快照與遺留角色備份驗證回讀後安全卸載至 IndexedDB 釋放配額"
 }
