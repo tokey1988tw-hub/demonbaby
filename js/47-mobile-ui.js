@@ -1533,7 +1533,14 @@
     balrog_throne: '燃燒的炎魔要塞・煉獄玉座',
     rasta_silent_hall: '沉默的拉斯塔巴德・統治迴廊',
     rasta_giltas_throne: '沉默的拉斯塔巴德・吉爾塔斯王座',
-    dom_top: '支配之塔・頂樓死神祭壇'
+    dom_top: '支配之塔・頂樓死神祭壇',
+    seals_1f: '七封印墓園 1F・烈士墓園',
+    seals_2f: '七封印墓園 2F・異端者地下墓穴',
+    seals_3f: '七封印墓園 3F・朝聖者廟宇',
+    seals_4f: '七封印墓園 4F・災星墓園',
+    seals_5f: '七封印墓園 5F・魔導封印陵',
+    seals_6f: '七封印墓園 6F・聖者與罪人迴廊',
+    seals_7f: '七封印墓園 7F・使徒廟宇前廳'
   };
 
   function _resolveMapDisplayName(curKey) {

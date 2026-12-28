@@ -2648,7 +2648,7 @@ window.onload = () => {
             let _isMagTip = (typeof isMagicGradeWeapon === 'function') && isMagicGradeWeapon(id);
             let _qNamesTip = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
             let _qCapTip = _qNamesTip[_gmTip.maxQualityTier] || '大師';
-            let _bonusTip = _gmTip.rank === 1 ? '無階級增傷' : (_isMagTip ? `魔傷 +${_gmTip.magicDmgPct}% / 破魔 +${_gmTip.ignMrPct}%` : `物傷 +${_gmTip.physDmgPct}% / 破甲 +${_gmTip.ignHardPct}%`);
+            let _bonusTip = _gmTip.rank === 1 ? '無階級破防' : (_isMagTip ? `破魔 +${_gmTip.ignMrPct}%` : `破甲 +${_gmTip.ignHardPct}%`);
             parts.push(`<div style="font-size:11px;color:${_gmTip.color};margin-bottom:3px;">⚔️ ${_gmTip.badge}：${_bonusTip} ｜ 重鑄${_gmTip.maxReforgeSlots}槽 ｜ 品質上限【${_qCapTip}】</div>`);
         }
         if(d.type === 'wpn'){

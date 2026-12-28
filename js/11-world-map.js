@@ -42,7 +42,15 @@ const MAP_CATEGORIES = {
         {v:'dark_dragon_1f',t:'闇龍的地監 1樓',c:'#a78bfa'},
         {v:'dark_dragon_2f',t:'闇龍的地監 2樓',c:'#c084fc'},
         {v:'rasta_silent_hall',t:'沉默的拉斯塔巴德・統治迴廊',c:'#e879f9'},
-        {v:'rasta_giltas_throne',t:'沉默的拉斯塔巴德・吉爾塔斯王座',c:'#f43f5e'}
+        {v:'rasta_giltas_throne',t:'沉默的拉斯塔巴德・吉爾塔斯王座',c:'#f43f5e'},
+        // ⚖️ v4.64 第 5 章：七封印墓園（7 層爬塔式地下陵墓，Lv.80～87）
+        {v:'seals_1f',t:'1F 烈士墓園',c:'#fcd34d'},
+        {v:'seals_2f',t:'2F 異端者墓穴',c:'#fbbf24'},
+        {v:'seals_3f',t:'3F 朝聖者廟宇',c:'#f59e0b'},
+        {v:'seals_4f',t:'4F 災星墓園',c:'#fb923c'},
+        {v:'seals_5f',t:'5F 魔導封印陵',c:'#f97316'},
+        {v:'seals_6f',t:'6F 聖者罪人廊',c:'#f43f5e'},
+        {v:'seals_7f',t:'7F 使徒廟宇',c:'#e879f9'}
     ],
     special: [
         {v:'training',t:'新兵修練場'}, {v:'dream_island',t:'夢幻之島'},   // ⚔️ 決鬥競技場刻意不列選單：入口＝古魯丁村莊「鬥技場管理者 巴魯特」（js/28 pvpArenaEnter 臨時補 option 傳送）
@@ -190,6 +198,15 @@ const MAP_REGIONS = [
     ]},
     { key: 'sherine', label: '席琳神殿', maps: [
         {v:'town_sherine', t:'席琳神殿'}
+    ]},
+    { key: 'seals', label: '七封印墓園', maps: [
+        {v:'seals_1f', t:'1F 烈士墓園'},
+        {v:'seals_2f', t:'2F 異端者墓穴'},
+        {v:'seals_3f', t:'3F 朝聖者廟宇'},
+        {v:'seals_4f', t:'4F 災星墓園'},
+        {v:'seals_5f', t:'5F 魔導封印陵'},
+        {v:'seals_6f', t:'6F 聖者罪人廊'},
+        {v:'seals_7f', t:'7F 使徒廟宇'}
     ]}
 ];
 // 由地圖 v 找回 MAP_CATEGORIES 的原始定義（顏色/進入條件/原名）
@@ -1634,6 +1651,15 @@ function changeMap(force) {
         return;
     }
     let _changeTarget = document.getElementById('map-select').value;
+    // 📜 v4.64 七封印墓園（1F~7F）：僅主線推進至第 5 章方可進入
+    if (!force && /^seals_[1-7]f$/.test(_changeTarget || '')) {
+        let _st5 = (typeof storyEnsureState === 'function') ? storyEnsureState() : null;
+        if (!_st5 || (_st5.chIdx || 0) < 4) {
+            syncMapSelectors();
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔒【七封印墓園】需推進主線至第 5 章《北征艾爾摩・七封印墓園與雙生使》方可開啟進入！</span>');
+            return false;
+        }
+    }
     if (_changeTarget !== mapState.current && typeof mercenaryRoleBattleBlocked === 'function' && mercenaryRoleBattleBlocked(_changeTarget)) {
         syncMapSelectors();
         return false;
@@ -3017,8 +3043,8 @@ function renderTownNPCMap(townId) {
             el.style.left = p.x + '%'; el.style.top = p.y + '%'; el.style.zIndex = Math.round(p.y * 10) + 5;
             el.innerHTML =
                 '<div class="tn-label"><span class="story-tros-crown-tag">👑 主線</span><span class="tn-name">' + npc.n + '</span><span class="tn-title">[' + npc.title + ']</span></div>' +
-                (shadow0 ? '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
-                '<img class="tn-body" src="' + body0 + '" alt="">';
+                (shadow0 ? '<img class="tn-shadow" style="height:96px;width:auto;" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
+                '<img class="tn-body" style="height:96px;width:auto;" src="' + body0 + '" alt="">';
             el.onclick = () => { if (typeof storyOpenTrosPanel === 'function') storyOpenTrosPanel('quest'); };
             map.appendChild(el);
             let bodyImg = el.querySelector('.tn-body');

@@ -117,11 +117,40 @@ const STORY_BOSS_DEFS = {
     mag:  { skn: '吸血鬼之吻', cd: 75, chance: 0.35, dmg: [5, 72], db: 185, ele: 'none', alwaysHit: true, vamp: [1, 600] },
     mag2: { skn: '地面震裂', cd: 95, chance: 0.45, dmg: [6, 78], db: 280, ele: 'none', alwaysHit: true },
     mag3: { skn: '集體衝暈', cd: 120, chance: 0.35, dmg: [4, 60], db: 220, ele: 'none', alwaysHit: true, sec: { type: 'stun', pbase: 235, dur: 2 } }
+  },
+  // ===== ⚖️ v4.64 第 5 章：七封印墓園門神 ＆ 雙生使（安娜金・莉莉絲） =====
+  story_arkas: {
+    hard: true, boss: true, noAutoTeleport: true, noHpCurve: true, noDmgCurve: true,
+    n: '【劇情】不朽元帥・阿爾卡斯', img: 'assets/anim/克特/idle_0.png', animKey: '克特',
+    lv: 83, s: 'L', beh: '主動', race: '不死', un: true, e: 'wind',
+    hp: 92000, ac: -86, dr: 24, mr: 122, exp: 26000, goldMin: 40000, goldMax: 65000,
+    atkSpd: 1.0, dmg: [4, 82], db: 105, hit: 102,
+    mag:  { skn: '帝國雷霆斬', cd: 65, chance: 0.45, dmg: [6, 78], db: 250, ele: 'wind', alwaysHit: true },
+    mag2: { skn: '蘇奈瑪威壓', cd: 110, chance: 0.30, dmg: [5, 65], db: 210, ele: 'none', alwaysHit: true, sec: { type: 'stun', pbase: 245, dur: 2 } }
+  },
+  story_anakim: {
+    hard: true, boss: true, noAutoTeleport: true, noHpCurve: true, noDmgCurve: true,
+    n: '【劇情】黎明聖使・安娜金', img: 'assets/anim/安娜金/idle_0.png', animKey: '安娜金',
+    lv: 88, s: 'L', beh: '主動', race: '神族', e: 'fire',
+    hp: 118000, ac: -92, dr: 28, mr: 145, exp: 38000, goldMin: 55000, goldMax: 85000,
+    atkSpd: 0.92, dmg: [5, 86], db: 118, hit: 112,
+    mag:  { skn: '聖火淨化', fx: '流星雨', cd: 70, chance: 0.48, dmg: [7, 84], db: 310, ele: 'fire', alwaysHit: true, vamp: [1, 850] },
+    mag2: { skn: '殷海薩審判', fx: '審判', cd: 115, chance: 0.40, dmg: [8, 92], db: 360, ele: 'fire', alwaysHit: true }
+  },
+  story_lilith: {
+    hard: true, boss: true, noAutoTeleport: true, noHpCurve: true, noDmgCurve: true,
+    n: '【劇情】黃昏聖女・莉莉絲', img: 'assets/anim/莉莉絲/idle_0.png', animKey: '莉莉絲',
+    lv: 88, s: 'L', beh: '主動', race: '惡魔', e: 'none',
+    hp: 112000, ac: -88, dr: 24, mr: 118, exp: 38000, goldMin: 55000, goldMax: 85000,
+    atkSpd: 0.88, dmg: [5, 94], db: 128, hit: 114,
+    mag:  { skn: '深淵星陣', fx: '暗黑盲咒', cd: 68, chance: 0.48, dmg: [7, 88], db: 320, ele: 'none', alwaysHit: true, sec: { type: 'slow', pbase: 250, dur: 8 } },
+    mag2: { skn: '席琳血爪', fx: '屠宰者：深淵巨獸', cd: 105, chance: 0.42, dmg: [8, 96], db: 370, ele: 'none', alwaysHit: true, vamp: [1, 900] }
   }
 };
 
 // 對話快捷建立器（保留乾淨結構，方便擴充與劇情回顧）
-const _DLG_LORE  = (text) => ({ sp: '亞丁編年史', tag: '編年史旁白', icon: '📜', isNarrator: true, text });
+const _DLG_LORE   = (text) => ({ sp: '亞丁編年史', tag: '編年史旁白', icon: '📜', isNarrator: true, text });
+const _DLG_OSMOND = (text) => ({ sp: '守墓史官・歐斯蒙', tag: '艾爾摩古史官', icon: '🕯️', text });
 const _DLG_TROS1 = (text) => ({ sp: '特羅斯', tag: '流亡王子', img: STORY_TROS_PORTRAIT, isPortrait: true, text });
 const _DLG_TROS2 = (text) => ({ sp: '特羅斯王子', tag: '亞丁反抗軍統帥', img: STORY_TROS_PORTRAIT, isPortrait: true, text });
 const _DLG_TROS3 = (text) => ({ sp: '亞丁國王・特羅斯', tag: '光復之君', img: STORY_TROS_PORTRAIT, isPortrait: true, text });
@@ -518,12 +547,142 @@ const STORY_CHAPTERS = [
       }
     ]
   },
-  // --- 以下為第 5～8 章史詩預告（Phase 3 & Phase 4 接續實裝） ---
+  // ===== ⚖️ v4.64 第 5 章完整實裝：北征艾爾摩・七封印墓園（7 層爬塔）＆ 雙生使「光闇天秤」終戰 =====
   {
-    id: 'ch5_elmore', num: 5, upcoming: true,
-    title: '北征艾爾摩大陸・七封印遺跡', era: '天堂2前史・Phase 3 預告', lvRange: 'Lv.80～88', reqLv: 80,
-    summary: '隨亞丁國王特羅斯持北境密令穿越國境要塞，踏入 150 年前艾爾摩亞丁帝國廢墟，探索蘇奈瑪陵墓、挑戰光闇雙生使【安娜金 ＆ 莉莉絲】，奪取【染血之布】。',
-    unlockPreview: '開啟艾爾摩新區域與巴溫入場信物'
+    id: 'ch5_elmore',
+    num: 5,
+    title: '北征艾爾摩・七封印墓園與雙生使',
+    era: '天堂2前史・七封印篇',
+    lvRange: 'Lv.80～88',
+    reqLv: 80,
+    trosTown: 'town_aden',
+    trosTownName: '亞丁城鎮',
+    returnTown: 'town_aden',
+    titleName: '七封印裁決者',
+    titleBonusText: 'HP +450・DR +5・額傷 +10・魔傷 +10・MR +12',
+    passiveBonus: { mhp: 450, dr: 5, extraDmg: 10, magicDmg: 10, mr: 12 },
+    unlockFlags: { bloodCloth: true },
+    summary: '隨亞丁國王特羅斯與守墓史官歐斯蒙北征艾爾摩，一層層貫穿 7 座地下【七封印墓園】，擊敗 4F 蘇奈瑪親衛統領【不朽元帥・阿爾卡斯】，最終踏入使徒廟宇七封印聖壇迎戰【黎明聖使・安娜金】與【黃昏聖女・莉莉絲】雙王「光闇天秤」決戰，奪得【染血之布】！',
+    rewards: { gold: 1500000, items: [{ id: 'item_blood_cloth', cnt: 1 }, { id: 'scroll_weapon_b', cnt: 3 }, { id: 'scroll_armor_b', cnt: 3 }, { id: 'item_relic_shard', cnt: 50 }] },
+    greetings: {
+      talk: '跨過北方國境要塞，風雪裡飄來的不是霜氣，而是百五十年前艾爾摩亞丁帝國滅亡時至今未散的神血。',
+      kill: '七座地下墓園像七道鎖鏈，把大陸最古老的傷口釘在地底。在失去平衡的封印裡，光明與黑暗一樣致命！',
+      report: '七封印墓園傳來的共鳴正在劇烈震盪——快向我回報前線進展！',
+      boss_c5_s5: '4F 災星墓園深處站著蘇奈瑪皇帝最信任的親衛統領【不朽元帥・阿爾卡斯】。整頓好刀鋒，讓我開啟傳送陣向古帝國的忠魂致敬！',
+      boss_c5_s9: '安娜金的聖火與莉莉絲的深淵正在同時撕扯使徒廟宇聖壇！先斬哪一位將決定二階段的狂暴走向——隨時由我開啟聖壇傳送門！'
+    },
+    steps: [
+      {
+        id: 'c5_s1', type: 'talk', title: '北境密令與七封印真相',
+        dialog: [
+          _DLG_LORE('拉斯塔巴德的戰火平息三個月後，亞丁國王特羅斯在亞丁王城召集北征遠征隊。北方凍土彼端，百五十年前覆滅的【艾爾摩亞丁帝國】廢墟中，七座呈北斗狀排列的巨型地下墓園正滲出金白與猩紅雙色光柱。'),
+          _DLG_TROS3('你終於趕到了，我的摯友。看看北方天際那七道直衝雲霄的裂隙——那就是冥皇丹特斯臨死前提及的【七封印墓園】。'),
+          _DLG_OSMOND('百五十年前，艾爾摩開國皇帝【蘇奈瑪】與殷海薩立約鑄造七道封印，將席琳大軍永遠封進這七座地下墓園。而在第七座墓園【使徒廟宇】深處，【黎明聖使・安娜金】與【黃昏聖女・莉莉絲】永恆互相牽制，才讓世界維持脆弱的平衡……'),
+          _DLG_TROS3('直到反王肯恩與冥皇丹特斯偷走封印殘片！如今雙生使同時暴走，而進入傲慢之塔頂端阻止巴溫甦醒的唯一鑰匙【染血之布】，就封存在她們交戰的聖壇中央！請先踏入【七封印墓園 1F・烈士墓園】，淨化 25 名帝國亡靈先鋒！')
+        ]
+      },
+      {
+        id: 'c5_s2', type: 'kill', title: '1F 烈士墓園・打開第一道石門',
+        maps: ['seals_1f'], goMap: 'seals_1f', need: 25,
+        reportDialog: [
+          _DLG_OSMOND('第一道石門已開！但前方【2F 異端者地下墓穴】滿是狂熱的黃昏闇術師，他們正試圖以活祭加速莉莉絲破封——請立刻清剿 25 名異端守衛，切斷深淵魔力！')
+        ]
+      },
+      {
+        id: 'c5_s3', type: 'kill', title: '2F 異端者地下墓穴・切斷黃昏魔力',
+        maps: ['seals_2f'], goMap: 'seals_2f', need: 25,
+        reportDialog: [
+          _DLG_OSMOND('不可思議……【3F 朝聖者廟宇】裡原本守護秩序的天使衛隊，竟也因聖火過載而敵我不分！請擊潰 25 名失控守衛，開闢通往第四座墓園的道路！')
+        ]
+      },
+      {
+        id: 'c5_s4', type: 'kill', title: '3F 朝聖者廟宇・壓制失控聖衛',
+        maps: ['seals_3f'], goMap: 'seals_3f', need: 25,
+        reportDialog: [
+          _DLG_TROS3('第四座【4F 災星墓園】被一道金紅交織的帝王結界徹底封死！歐斯蒙辨認出了結界後的徽章——那是開國皇帝蘇奈瑪最信任的親衛統領【不朽元帥・阿爾卡斯】。準備萬全後就在我這裡啟動門神試煉傳送！')
+        ]
+      },
+      {
+        id: 'c5_s5', type: 'boss', title: '4F 災星墓園門神：不朽元帥・阿爾卡斯',
+        bosses: ['story_arkas'],
+        bg: 'assets/area/1920x1080/龍之谷地監6樓.webp',
+        briefDesc: '蘇奈瑪開國親衛統領殘魂！唯有斬斷他的百年試煉，方能取得【帝國血誓印】踏入後三座地下墓園！',
+        warnText: '高爆發雷霆斬＋蘇奈瑪威壓衝暈',
+        arenaIntroDialog: [
+          _DLG_LORE('霜金色的帝王戰旗在斷裂的石像廣場上無風自揚，披著殘破金鎧的古帝國元帥緩緩舉起巨劍。'),
+          { sp: '【劇情】不朽元帥・阿爾卡斯', tag: '蘇奈瑪親衛統領', img: 'assets/anim/克特/idle_0.png', text: '又一個踏進災星墓園的凡人嗎？巴溫的愚行毀了帝國，後世的竊賊撕裂了封印。若你連吾這具百年枯骨都斬不斷，踏入使徒廟宇也只會成為安娜金與莉莉絲腳下的灰燼——拔劍吧！' }
+        ],
+        deathDialog: [
+          { sp: '【劇情】不朽元帥・阿爾卡斯', tag: '蘇奈瑪親衛統領', img: 'assets/anim/克特/idle_0.png', text: '……鏗……好銳利的殺意，卻不帶絲毫貪婪與傲慢……蘇奈瑪陛下，您等待的繼承者終於來了。拿去這枚【帝國血誓印】吧，切記——在使徒廟宇中，光明與黑暗都不可偏廢……' }
+        ],
+        outroDialog: [
+          _DLG_TROS3('你贏得了古帝國忠魂的認可！後三座墓園的禁制已全數解除——請立刻深入【5F 魔導封印陵】，擊破 30 隻失控的古代魔導守衛！')
+        ],
+        defeatDialog: [
+          _DLG_TROS3('不朽元帥阿爾卡斯的重劍連斬與威壓衝暈極為凌厲！退回亞丁補滿藥水與抗暈配置，隨時回來重戰！')
+        ]
+      },
+      {
+        id: 'c5_s6', type: 'kill', title: '5F 魔導封印陵・重啟古代符文導管',
+        maps: ['seals_5f'], goMap: 'seals_5f', need: 30,
+        reportDialog: [
+          _DLG_OSMOND('魔導導管重新亮起！下一層【6F 聖者與罪人迴廊】是光闇雙軍激烈絞殺的前線，請斬殺 30 名雙系精銳並奪回【染血聖布殘片】！')
+        ]
+      },
+      {
+        id: 'c5_s7', type: 'kill', title: '6F 聖者與罪人迴廊・奪回聖布殘片',
+        maps: ['seals_6f'], goMap: 'seals_6f', need: 30,
+        reportDialog: [
+          _DLG_TROS3('最後一層【7F 使徒廟宇・深層前廳】就在眼前！擊潰 35 名使徒近衛、集齊【七封印調和之鑰】後立刻回亞丁找我——我們將在最後的聖壇，正面終結這場百五十年的光闇宿命！')
+        ]
+      },
+      {
+        id: 'c5_s8', type: 'kill', title: '7F 使徒廟宇前廳・集齊七封印調和之鑰',
+        maps: ['seals_7f'], goMap: 'seals_7f', need: 35,
+        reportDialog: [
+          _DLG_TROS3('【七封印調和之鑰】已集齊！門後就是【使徒廟宇・七封印聖壇】——代表極致光明的安娜金，與代表極致黑暗的莉莉絲都在裡面。看準你的職業優勢決定先斬誰，準備好就由我開啟終局傳送門！')
+        ]
+      },
+      {
+        id: 'c5_s9', type: 'boss', title: '七封印聖壇終戰：安娜金 ＆ 莉莉絲',
+        bosses: ['story_anakim', 'story_lilith'],
+        bg: 'assets/area/1920x1080/底比斯 歐西里斯祭壇.webp',
+        briefDesc: '【方案 C・光闇天秤雙王同場】黎明聖使安娜金（高魔防＋雙長槍連刺＋聖火群補）與黃昏聖女莉莉絲（高爆擊＋雙巨爪吸血＋深淵星陣）同場對決！先擊倒任一方將觸發另一方專屬二階段狂暴！',
+        warnText: '⚖️ 光闇天秤機制：先殺莉莉絲→安娜金聖火狂怒；先殺安娜金→莉莉絲深淵狂潮',
+        dualBalance: {
+          onLilithDown: {
+            survivorId: 'story_anakim',
+            buffBoss: { atkSpdMult: 0.78, dbAdd: 55 },
+            bannerTitle: '☀️ 黃昏殞落！安娜金吸收失衡封印，解放【殷海薩聖火審判】！',
+            bannerSub: '「暗影消散了嗎？很好！殘餘七封印全數歸於聖火——在純白審判下化作灰燼吧！！」'
+          },
+          onAnakimDown: {
+            survivorId: 'story_lilith',
+            buffBoss: { atkSpdMult: 0.76, dbAdd: 62 },
+            bannerTitle: '🌑 黎明熄滅！莉莉絲吞噬殘餘神火，解放【席琳深淵狂潮】！',
+            bannerSub: '「哈哈哈哈！百年宿敵終於倒下了！輪到你成為獻給席琳女神的第一份血祭！！」'
+          }
+        },
+        arenaIntroDialog: [
+          _DLG_LORE('傳送光芒散去，穹頂一半燃燒著熾白聖火、一半翻湧著猩紅血月。左翼白金羽刃齊鳴，右翼黑曜石魔神雙爪震顫——兩股足以撕裂蒼穹的威壓，瞬間鎖定了唯一的闖入者！'),
+          { sp: '【劇情】黎明聖使・安娜金', tag: '殷海薩聖火化身', img: 'assets/anim/安娜金/idle_0.png', text: '格蘭肯的劣等造物，竟敢以沾滿凡塵鮮血的雙足踏進七封印聖壇？封印已裂，唯有用殷海薩的絕對聖火將這座廟宇連同異端一併焚盡，秩序才得以重塑！' },
+          { sp: '【劇情】黃昏聖女・莉莉絲', tag: '席琳暗黑聖女', img: 'assets/anim/莉莉絲/idle_0.png', text: '呵呵呵……安娜金，這百年來你那套虛偽的「秩序」真是令人作嘔。不過有一件事我同意你——既然有隻不知死活的獵物送上門來，不如先聯手把他的靈魂碾碎，再決定誰該統治這片大陸！' }
+        ],
+        deathDialog: [
+          { sp: '【劇情】黎明聖使・安娜金', tag: '殷海薩聖火化身', img: 'assets/anim/安娜金/idle_0.png', text: '……原來如此……不是光明，也不是黑暗……唯有懂得在裂縫中守住平衡的凡人意志，才配得上蘇奈瑪留下的七封印嗎……這塊浸透神血的【染血之布】，交給你了……' },
+          { sp: '【劇情】黃昏聖女・莉莉絲', tag: '席琳暗黑聖女', img: 'assets/anim/莉莉絲/idle_0.png', text: '……哼……別高興得太早，凡人。我們兩人一旦同時沉寂，這世上就再也沒東西能壓制那座高塔頂端的瘋子了……聽見南方傳來的雷鳴了嗎？那位末代皇帝，正張開雙眼看著你呢……' }
+        ],
+        outroDialog: [
+          _DLG_LORE('隨著金白聖火與猩紅星陣同時熄滅，震顫百年的使徒廟宇歸於寂靜。光與闇交匯處，一塊散發溫熱神血波動的【染血之布】緩緩飄落；遙遠南方傲慢之塔頂端，傳來一聲貫穿雲霄的石像崩裂巨響——'),
+          _DLG_TROS3('你真的同時平息了安娜金與莉莉絲！【七封印裁決者】的史詩稱號與【染血之布】都屬於你！'),
+          _DLG_OSMOND('這塊【染血之布】沾染了百五十年前殷海薩神罰的餘燼，是唯一能開啟傲慢聖殿結界的鑰匙！剛剛那聲雷鳴……恐怕正是塔頂的末代皇帝【巴溫】感應到了七封印的劇變！'),
+          _DLG_TROS3('先在亞丁重整軍備吧，我的摯友——下一章，我們將直上【傲慢之巔】，親手終結皇帝巴溫跨越百五十年的傲慢詛咒！（第 6～8 章史詩篇即將開放）')
+        ],
+        defeatDialog: [
+          _DLG_TROS3('同時面對安娜金的雙長槍連刺與莉莉絲的深淵巨爪，本就是神話級難關！建議先集火擊倒其中一位打破「光闇天秤」，並留意二階段狂暴時的減傷與屏障時機——你已全身而退，調整完畢隨時再戰！')
+        ]
+      }
+    ]
   },
   {
     id: 'ch6_baium', num: 6, upcoming: true,
@@ -558,12 +717,35 @@ const STORY_CHAPTERS = [
         MOB_ANIM_ALIAS[def.n] = def.animTarget;
       }
     });
+    // ⚖️ v4.64 自動註冊第 5 章七封印墓園 21 隻 Lv.80～87 專屬墓園怪物動畫別名與陰影層
+    Object.keys(DB.mobs).forEach(id => {
+      if (!id.startsWith('seal_m')) return;
+      let m = DB.mobs[id];
+      if (!m || !m.animTarget) return;
+      if (typeof MOB_ANIM_NAMES !== 'undefined') MOB_ANIM_NAMES.add(m.n);
+      if (typeof MOB_ANIM_SPRITE_SHADOW !== 'undefined') MOB_ANIM_SPRITE_SHADOW.add(m.n);
+      if (typeof MOB_ANIM_ALIAS !== 'undefined' && m.n !== m.animTarget) MOB_ANIM_ALIAS[m.n] = m.animTarget;
+    });
     DB.maps[STORY_ARENA_MAP] = ['story_baphomet'];
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
       SPECIAL_AREA_BG[STORY_ARENA_MAP] = 'assets/area/1920x1080/說話之島地監2樓.jpg';
+      SPECIAL_AREA_BG['seals_1f'] = 'assets/area/1920x1080/古代巨人之墓.webp';
+      SPECIAL_AREA_BG['seals_2f'] = 'assets/area/1920x1080/精靈墓穴.webp';
+      SPECIAL_AREA_BG['seals_3f'] = 'assets/area/1920x1080/底比斯 金字塔內部.webp';
+      SPECIAL_AREA_BG['seals_4f'] = 'assets/area/1920x1080/龍之谷地監6樓.webp';
+      SPECIAL_AREA_BG['seals_5f'] = 'assets/area/1920x1080/暗影神殿.webp';
+      SPECIAL_AREA_BG['seals_6f'] = 'assets/area/1920x1080/席琳神殿.webp';
+      SPECIAL_AREA_BG['seals_7f'] = 'assets/area/1920x1080/崩壞的長老會議廳.webp';
     }
     if (typeof ANTHARAS_AREA_NAMES !== 'undefined') {
       ANTHARAS_AREA_NAMES[STORY_ARENA_MAP] = '📜 史詩劇情戰場';
+      ANTHARAS_AREA_NAMES['seals_1f'] = '⚖️ 七封印墓園 1F・烈士墓園';
+      ANTHARAS_AREA_NAMES['seals_2f'] = '⚖️ 七封印墓園 2F・異端者地下墓穴';
+      ANTHARAS_AREA_NAMES['seals_3f'] = '⚖️ 七封印墓園 3F・朝聖者廟宇';
+      ANTHARAS_AREA_NAMES['seals_4f'] = '⚖️ 七封印墓園 4F・災星墓園';
+      ANTHARAS_AREA_NAMES['seals_5f'] = '⚖️ 七封印墓園 5F・魔導封印陵';
+      ANTHARAS_AREA_NAMES['seals_6f'] = '⚖️ 七封印墓園 6F・聖者與罪人迴廊';
+      ANTHARAS_AREA_NAMES['seals_7f'] = '⚖️ 七封印墓園 7F・使徒廟宇前廳';
     }
   }
   init();
@@ -790,6 +972,7 @@ function storySpawnMob(idx) {
     justHit: false,
     _storyBoss: true,
     _storyMobId: mid,
+    _dualBossPos: (sb.bossIds.length === 2) ? (idx === 0 ? { left: 32, top: 33 } : { left: 68, top: 33 }) : null,
     st: (typeof newMobStatus === 'function') ? newMobStatus() : {}
   });
   mapState.mobs[idx] = inst;
@@ -1003,6 +1186,52 @@ function storyOnCombatTick() {
   if (state.storyBattle.cutscene || state.storyBattle.won) return;
   if (typeof mapState === 'undefined' || mapState.current !== STORY_ARENA_MAP) return;
   let sb = state.storyBattle;
+  // ⚖️ 方案 C 雙王「光闇天秤」雙分支二階段：任一王倒下即觸發倖存者專屬狂暴！
+  let dbCfg = sb.stepRef && sb.stepRef.dualBalance;
+  if (dbCfg && !sb.phase2Done) {
+    let allB = (mapState.mobs || []).filter(m => m && m._storyBoss && m.boss);
+    let aliveB = allB.filter(m => !m._dead && m.curHp > 0);
+    let deadB = allB.filter(m => m._dead || m.curHp <= 0);
+    if (deadB.length >= 1 && aliveB.length === 1) {
+      let survivor = aliveB[0];
+      let branch = (survivor.n && survivor.n.includes('安娜金')) ? dbCfg.onLilithDown : dbCfg.onAnakimDown;
+      if (branch) {
+        sb.phase2Done = true;
+        // ⚖️ v4.64 吸收雙生之力：各項能力全面強化 +50% ＆ 進入瘋狂施放技能狀態！
+        survivor.db = Math.round((survivor.db || 0) * 1.5);
+        if (Array.isArray(survivor.dmg)) survivor.dmg = [Math.round(survivor.dmg[0] * 1.5), Math.round(survivor.dmg[1] * 1.5)];
+        survivor.hit = Math.round((survivor.hit || 0) * 1.5);
+        survivor.dr = Math.round((survivor.dr || 0) * 1.5);
+        survivor.mr = Math.round((survivor.mr || 0) * 1.5);
+        survivor.ac = Math.round((survivor.ac || 0) * 1.5);
+        survivor.atkSpd = Math.max(0.32, (survivor.atkSpd || 1) / 1.5);
+        if (survivor.mag) {
+          survivor.mag = Object.assign({}, survivor.mag, {
+            db: Math.round((survivor.mag.db || 0) * 1.5),
+            cd: Math.max(18, Math.round((survivor.mag.cd || 60) * 0.35)),
+            chance: Math.min(0.95, Math.max(0.85, (survivor.mag.chance || 0.45) + 0.45))
+          });
+        }
+        if (survivor.mag2) {
+          survivor.mag2 = Object.assign({}, survivor.mag2, {
+            db: Math.round((survivor.mag2.db || 0) * 1.5),
+            cd: Math.max(24, Math.round((survivor.mag2.cd || 90) * 0.35)),
+            chance: Math.min(0.95, Math.max(0.85, (survivor.mag2.chance || 0.40) + 0.45))
+          });
+        }
+        survivor._magCd = {};
+        if (typeof logCombat === 'function') {
+          logCombat(`<span class="text-rose-400 font-bold">${branch.bannerTitle}</span>`, 'enemy');
+          logCombat(`<span class="text-amber-200">${branch.bannerSub}（吸收力量：全能力 +50%・瘋狂施放技能！）</span>`, 'enemy');
+        }
+        if (!state.ff) {
+          try { if (typeof vfxCastShake === 'function') vfxCastShake(); } catch (e) {}
+          storyShowPhaseBanner(branch.bannerTitle, branch.bannerSub);
+        }
+        return;
+      }
+    }
+  }
   let p2 = sb.stepRef && sb.stepRef.phase2;
   if (!p2 || sb.phase2Done) return;
   let mainBoss = (mapState.mobs || []).find(m => m && m._storyBoss && !m._dead && m.boss);

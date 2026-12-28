@@ -5801,7 +5801,13 @@ body.ui-mobile .story-arena-badge { display: none !important; }
 
 /* 👑 城鎮地圖主線特羅斯王子 NPC 專屬金光標示 */
 .town-npc.story-tros-npc .tn-body {
+  height: 92px;
+  width: auto;
   filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.72));
+}
+.town-npc.story-tros-npc .tn-shadow {
+  height: 92px;
+  width: auto;
 }
 .town-npc.story-tros-npc .tn-label {
   opacity: 1 !important;
@@ -6283,3 +6289,9 @@ body:has(#offline-reward-modal) #battle-view.is-dead::after {
     font-size: 9px; font-weight: 900; color: #ffffff; text-shadow: 0 1px 2px #000;
     font-variant-numeric: tabular-nums;
 }
+
+/* ⚖️ v4.64 雙王同場：收緊血條與硬皮條間距，確保頭頂不裁切且不擋下方傭兵 */
+.mob-dual-boss .mob-img-wrap { margin-bottom: -42px !important; }
+.mob-dual-boss .mob-stat-row { margin-bottom: 0 !important; }
+.mob-dual-boss .mob-boss-hs-slot, .mob-dual-boss .mob-hp-bar-boss { transform: scale(0.84); transform-origin: top center; }
+

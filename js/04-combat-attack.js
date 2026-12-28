@@ -3528,6 +3528,9 @@ function applyMobMagic(mob, sk) {   // 🌅 statusHealHp 包裝：進入前快�
 }
 function _applyMobMagicInner(mob, sk) {
     if(!sk) return;
+    if (sk.fx && typeof playSpellFxOnPlayer === 'function') {
+        try { playSpellFxOnPlayer(sk.fx, 1.0); } catch (e) {}
+    }
     // 🏺 v3.7.20 十字墓碑盾（undeadImmune·魔法入口）：不死族的魔法/狀態技完全免疫（與物理入口共用同一個冷卻計時）
     if (mob && mob.un) {
         let _tsd = (player.eq && player.eq.shield && DB.items[player.eq.shield.id] && DB.items[player.eq.shield.id].undeadImmune) ? DB.items[player.eq.shield.id] : null;

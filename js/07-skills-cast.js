@@ -1455,7 +1455,11 @@ function autoActions() {
     // 瞬間移動卷軸：戰鬥中出現 BOSS 時自動使用（自動使用必定為未裝備傳送控制戒指的傳送術效果）
     {
         let tChk = document.getElementById('set-teleport');
-        if (tChk && tChk.checked && mapState.mobs.some(m => m && m.boss && !m.noAutoTeleport && shouldAutoAvoidBoss(mapState.current, m)) && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil)) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
+        let _hasAvoidTarget = mapState.mobs.some(m => m && !m.noAutoTeleport && (
+            (m.boss && shouldAutoAvoidBoss(mapState.current, m)) ||
+            (player && player.bossAvoidElites && !m.boss && (m._abyssElite || (Array.isArray(m._affixes) && m._affixes.length > 0)))
+        ));
+        if (tChk && tChk.checked && _hasAvoidTarget && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil)) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；⚡ 勾選 bossAvoidElites 時同步迴避菁英怪（不可個別指定）；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
             let item = player.inv.find(i => i.id === 'scroll_teleport');
             if (!item) {
                 let _tpCost = shopPrice(DB.items.scroll_teleport.p);   // 攻城獲勝 8 折亦適用
@@ -1754,11 +1758,22 @@ function renderBossAvoidModalBody() {
         </label>`;
     }).join('');
 
+    let _avoidElites = !!(player && player.bossAvoidElites);
     body.innerHTML = `
         <div class="text-xs text-slate-300 leading-relaxed">
             勾選「<b class="text-sky-300">迴避頭目(瞬移)</b>」時生效：<b>打勾＝遇見即瞬移避開</b>（預設全部打勾）；<b>取消打勾＝遇見時不瞬移、照常開打</b>。
             ${customizedCnt > 0 ? `<span class="text-amber-300">（目前已有 ${customizedCnt} 張地圖自訂照打名單）</span>` : ''}
         </div>
+        <label class="flex items-center justify-between gap-2 px-3 py-2 rounded border cursor-pointer" style="background:#171026;border-color:${_avoidElites ? 'rgba(192,132,252,0.7)' : 'rgba(71,85,105,0.6)'};">
+            <span class="flex items-center gap-2 min-w-0">
+                <input type="checkbox" class="w-4 h-4 shrink-0" ${_avoidElites ? 'checked' : ''} onchange="if(player){player.bossAvoidElites=this.checked;if(typeof saveGame==='function')saveGame();renderBossAvoidModalBody();}">
+                <span class="min-w-0">
+                    <span class="font-bold text-purple-200 block">⚡ 一併迴避菁英怪（深淵／詞綴菁英）</span>
+                    <span class="text-[11px] text-slate-400 block">全域開關：遇見任何菁英怪即自動瞬移，不提供個別指定去留</span>
+                </span>
+            </span>
+            <span class="text-xs font-bold shrink-0" style="color:${_avoidElites ? '#d8b4fe' : '#94a3b8'};">${_avoidElites ? '🌀 全避' : '⚔️ 照打'}</span>
+        </label>
         <div class="flex items-center gap-2">
             <select id="boss-avoid-map-sel" onchange="_bossAvoidSelMap=this.value;renderBossAvoidModalBody();" class="flex-1 min-w-0 rounded px-2 py-1.5 text-sm" style="background:#020617;color:#f8fafc;border:1px solid #475569;">${opts}</select>
         </div>
