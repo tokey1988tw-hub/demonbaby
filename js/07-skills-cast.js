@@ -1457,7 +1457,7 @@ function autoActions() {
         let tChk = document.getElementById('set-teleport');
         let _hasAvoidTarget = mapState.mobs.some(m => m && !m.noAutoTeleport && (
             (m.boss && shouldAutoAvoidBoss(mapState.current, m)) ||
-            (player && player.bossAvoidElites && !m.boss && (m._abyssElite || (Array.isArray(m._affixes) && m._affixes.length > 0)))
+            (player && player.bossAvoidElites && !m.boss && (m._abyssElite || m._egSpecial || m._grace || (Array.isArray(m._affixes) && m._affixes.length > 0)))
         ));
         if (tChk && tChk.checked && _hasAvoidTarget && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil)) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；⚡ 勾選 bossAvoidElites 時同步迴避菁英怪（不可個別指定）；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
             let item = player.inv.find(i => i.id === 'scroll_teleport');
@@ -1768,8 +1768,8 @@ function renderBossAvoidModalBody() {
             <span class="flex items-center gap-2 min-w-0">
                 <input type="checkbox" class="w-4 h-4 shrink-0" ${_avoidElites ? 'checked' : ''} onchange="if(player){player.bossAvoidElites=this.checked;if(typeof saveGame==='function')saveGame();renderBossAvoidModalBody();}">
                 <span class="min-w-0">
-                    <span class="font-bold text-purple-200 block">⚡ 一併迴避菁英怪（深淵／詞綴菁英）</span>
-                    <span class="text-[11px] text-slate-400 block">全域開關：遇見任何菁英怪即自動瞬移，不提供個別指定去留</span>
+                    <span class="font-bold text-purple-200 block">⚡ 一併迴避菁英／特殊怪（含席琳＆瘋狂席琳）</span>
+                    <span class="text-[11px] text-slate-400 block">全域開關：遇見深淵／詞綴菁英、席琳結晶化身等特殊怪與恩賜怪即自動瞬移，不提供個別指定去留</span>
                 </span>
             </span>
             <span class="text-xs font-bold shrink-0" style="color:${_avoidElites ? '#d8b4fe' : '#94a3b8'};">${_avoidElites ? '🌀 全避' : '⚔️ 照打'}</span>
