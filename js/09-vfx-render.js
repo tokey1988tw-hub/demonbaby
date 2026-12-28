@@ -213,6 +213,18 @@ const SPELL_FX = {
     '鏈式反應':       { dir: 'lr_鏈式反應',     prefix: 'lr', n: 22, fps: 18, blend: 'screen', h: 1.65, ax: 0.46, ay: 0.769 },
     '屠宰者：深淵巨獸': { dir: 'lr_深淵巨獸',   prefix: 'lr', n: 21, fps: 17, blend: 'screen', h: 1.75, ax: 0.446, ay: 0.667 },
     '歐西里斯':       { dir: 'lr_歐西里斯',     prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 1.80, ax: 0.357, ay: 0.629 },
+    // 🌟 v4.64.2 十神神話武器＋反王闇魂巨劍 原廠天堂R專屬特效（直接自 E:\LineageS sprite00~15.pak 抽取並依世界原點校正錨點）
+    '聖光裁決':       { dir: 'lr_神話_聖光裁決',   prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.95, ax: 0.45, ay: 0.80 },
+    '闇黑審判':       { dir: 'lr_神話_闇黑審判',   prefix: 'lr', n: 25, fps: 17, blend: 'screen', h: 1.95, ax: 0.48, ay: 0.68 },
+    '席琳冥斬':       { dir: 'lr_神話_席琳冥斬',   prefix: 'lr', n: 21, fps: 17, blend: 'screen', h: 1.55, ax: 0.50, ay: 0.64 },
+    '暴風裂空箭':     { dir: 'lr_神話_暴風裂空箭', prefix: 'lr', n: 18, fps: 17, blend: 'screen', h: 1.85, ax: 0.50, ay: 0.79 },
+    '究極聖潮':       { dir: 'lr_神話_究極聖潮',   prefix: 'lr', n: 31, fps: 18, blend: 'screen', h: 1.80, ax: 0.50, ay: 0.80 },
+    '大地崩滅':       { dir: 'lr_神話_大地崩滅',   prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.85, ax: 0.48, ay: 0.64 },
+    '炎神狂怒':       { dir: 'lr_神話_炎神狂怒',   prefix: 'lr', n: 25, fps: 17, blend: 'screen', h: 1.95, ax: 0.46, ay: 0.66 },
+    '龍皇貫穿斬':     { dir: 'lr_神話_龍皇貫穿斬', prefix: 'lr', n: 18, fps: 17, blend: 'screen', h: 1.85, ax: 0.46, ay: 0.54 },
+    '冥皇極速連刺':   { dir: 'lr_神話_冥皇極速連刺', prefix: 'lr', n: 15, fps: 17, blend: 'screen', h: 1.55, ax: 0.50, ay: 0.65 },
+    '混沌劍陣':       { dir: 'lr_神話_混沌劍陣',   prefix: 'lr', n: 21, fps: 17, blend: 'screen', h: 1.95, ax: 0.48, ay: 0.84 },
+    '霸王闇劍氣':     { dir: 'lr_神話_霸王闇劍氣', prefix: 'lr', n: 14, fps: 16, blend: 'screen', h: 1.90, ax: 0.48, ay: 0.84 },
     '圈套誘捕':       { dir: 'lr_圈套誘捕',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.50, ax: 0.392, ay: 0.679 },
     // ✨ v6.2 Phase 8 一般／實用職業主動技原廠動畫特效（提取自 E:\LineageS sprite00..15.pak）
     '進階呼喚盟友':   { dir: 'lr_進階呼喚盟友', prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.65, ax: 0.385, ay: 0.622 },

@@ -1514,16 +1514,16 @@ function weaponSpellProc(target, attackHit, instOverride) {
 }
 // ===== 🌟 神話武器專屬權能（十神系列＋泰亞的混沌·單一真相，玩家與傭兵共用） =====
 const MYTHIC_POWER_META = {
-    einhasad_light:    { name: '聖光裁決',     rate: 18, cd: 30, fx: '審判',       color: '#fde047', desc: '攻擊 18%（每強化 +0.5%）召喚聖光轟擊全場敵人，立即回復 5% MHP 並展開 3 秒【殷海薩聖盾】承受傷害 -15%（CD 3 秒）。' },
-    grankain_judge:    { name: '闇黑審判',     rate: 18, cd: 30, fx: '審判落雷',   color: '#fb7185', desc: '攻擊 18%（每強化 +0.5%）斬出 220% 必爆破甲重斬並濺射全場 50%，同時賦予敵軍 4 秒脆弱（承受傷害 +20%，CD 3 秒）。' },
-    shilen_resolve:    { name: '席琳冥斬',     rate: 18, cd: 30, fx: '幻影',       color: '#c084fc', desc: '攻擊 18%（每強化 +0.5%）施展二連必爆暗影斬（共 200% 貫穿傷害），施加 6 秒深度流血並吸取 8% 傷害為 HP（CD 3 秒）。' },
-    sayha_obsession:   { name: '暴風裂空箭',   rate: 18, cd: 30, fx: '雷霆風暴',   color: '#67e8f9', desc: '攻擊 18%（每強化 +0.5%）降下暴風箭雨貫穿全場所有敵人，並獲得 3 秒【沙哈疾風】攻速 +20%（CD 3 秒）。' },
-    eva_oath:          { name: '究極聖潮',     rate: 20, cd: 30, fx: '冰雪颶風',   color: '#38bdf8', desc: '普攻與傷害施法 20%（每強化 +0.5%）捲起聖潮重創全場（吃魔攻與智力加成），並同時回復 6% HP 與 6% MP（CD 3 秒）。' },
-    maphr_doom:        { name: '大地崩滅',     rate: 18, cd: 30, fx: '大地崩裂',   color: '#a3e635', desc: '攻擊 18%（每強化 +0.5%）震裂全場大地造成穿透魔傷，並使敵軍陷入 4 秒虛弱狀態（CD 3 秒）。' },
-    paagrio_terror:    { name: '炎神狂怒',     rate: 18, cd: 30, fx: '流星雨',     color: '#fb923c', desc: '攻擊 18%（每強化 +0.5%）引爆全場熾炎衝擊，25% 機率使非首領敵人暈眩 2 秒並回復自身 6% MHP（CD 3 秒）。' },
-    aurakia_transcend: { name: '龍皇貫穿斬',   rate: 18, cd: 30, fx: '劍士地獄火', color: '#f59e0b', desc: '攻擊 18%（每強化 +0.5%）立即將目標弱點曝光疊滿至 3 層，並斬出 195% 龍炎貫穿與全場 60% 濺射（CD 3 秒）。' },
-    dantes_trial:      { name: '冥皇極速連刺', rate: 18, cd: 25, fx: '幻影：死亡', color: '#34d399', desc: '攻擊 18%（每強化 +0.5%）瞬發三連必中貫穿刺擊（共 200% 傷害），吸取 10% 傷害為 HP 並回復 5% MMP（CD 2.5 秒）。' },
-    theia_chaos:       { name: '混沌劍陣',     rate: 18, cd: 30, fx: '艾斯帕達',   color: '#f472b6', desc: '攻擊 18%（每強化 +0.5%）展開混沌劍陣對主目標斬出 220% 必爆斬擊與全場 60% 劍氣濺射，回復 5% HP 與 4% MP（CD 3 秒）。' }
+    einhasad_light:    { name: '聖光裁決',     rate: 18, cd: 30, fx: '聖光裁決',     color: '#fde047', desc: '攻擊 18%（每強化 +0.5%）召喚聖光轟擊全場敵人，立即回復 5% MHP 並展開 3 秒【殷海薩聖盾】承受傷害 -15%（CD 3 秒）。' },
+    grankain_judge:    { name: '闇黑審判',     rate: 18, cd: 30, fx: '闇黑審判',     color: '#fb7185', desc: '攻擊 18%（每強化 +0.5%）斬出 220% 必爆破甲重斬並濺射全場 50%，同時賦予敵軍 4 秒脆弱（承受傷害 +20%，CD 3 秒）。' },
+    shilen_resolve:    { name: '席琳冥斬',     rate: 18, cd: 30, fx: '席琳冥斬',     color: '#c084fc', desc: '攻擊 18%（每強化 +0.5%）施展二連必爆暗影斬（共 200% 貫穿傷害），施加 6 秒深度流血並吸取 8% 傷害為 HP（CD 3 秒）。' },
+    sayha_obsession:   { name: '暴風裂空箭',   rate: 18, cd: 30, fx: '暴風裂空箭',   color: '#67e8f9', desc: '攻擊 18%（每強化 +0.5%）降下暴風箭雨貫穿全場所有敵人，並獲得 3 秒【沙哈疾風】攻速 +20%（CD 3 秒）。' },
+    eva_oath:          { name: '究極聖潮',     rate: 20, cd: 30, fx: '究極聖潮',     color: '#38bdf8', desc: '普攻與傷害施法 20%（每強化 +0.5%）捲起聖潮重創全場（吃魔攻與智力加成），並同時回復 6% HP 與 6% MP（CD 3 秒）。' },
+    maphr_doom:        { name: '大地崩滅',     rate: 18, cd: 30, fx: '大地崩滅',     color: '#a3e635', desc: '攻擊 18%（每強化 +0.5%）震裂全場大地造成穿透魔傷，並使敵軍陷入 4 秒虛弱狀態（CD 3 秒）。' },
+    paagrio_terror:    { name: '炎神狂怒',     rate: 18, cd: 30, fx: '炎神狂怒',     color: '#fb923c', desc: '攻擊 18%（每強化 +0.5%）引爆全場熾炎衝擊，25% 機率使非首領敵人暈眩 2 秒並回復自身 6% MHP（CD 3 秒）。' },
+    aurakia_transcend: { name: '龍皇貫穿斬',   rate: 18, cd: 30, fx: '龍皇貫穿斬',   color: '#f59e0b', desc: '攻擊 18%（每強化 +0.5%）立即將目標弱點曝光疊滿至 3 層，並斬出 195% 龍炎貫穿與全場 60% 濺射（CD 3 秒）。' },
+    dantes_trial:      { name: '冥皇極速連刺', rate: 18, cd: 25, fx: '冥皇極速連刺', color: '#34d399', desc: '攻擊 18%（每強化 +0.5%）瞬發三連必中貫穿刺擊（共 200% 傷害），吸取 10% 傷害為 HP 並回復 5% MMP（CD 2.5 秒）。' },
+    theia_chaos:       { name: '混沌劍陣',     rate: 18, cd: 30, fx: '混沌劍陣',     color: '#f472b6', desc: '攻擊 18%（每強化 +0.5%）展開混沌劍陣對主目標斬出 220% 必爆斬擊與全場 60% 劍氣濺射，回復 5% HP 與 4% MP（CD 3 秒）。' }
 };
 function triggerMythicWeaponPower(actor, target, inst, wpn, isPlayer) {
     if (!actor || !wpn || !wpn.mythicPower) return false;
