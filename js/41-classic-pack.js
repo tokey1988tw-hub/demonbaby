@@ -642,9 +642,9 @@ function cpBossSpawnChance(mapKey) {
     // 🐉 闇龍的地監 1F / 2F 小怪與 4 大頭目
     ['cp_dd_hound', 'cp_dd_golem', 'cp_dd_priest', 'cp_dd_guard'].forEach(id => {
       setDropsById(id, [
-        ['mat_halpas_obsession', 8.5],
-        ['mat_halpas_scale', 4.0],
-        ['mat_halpas_claw', 3.5],
+        ['mat_halpas_obsession', 3.5],
+        ['mat_halpas_scale', 2.5],
+        ['mat_halpas_claw', 2.0],
         ['mat_black_blood', 10],
         ['mat_rasta_token', 2.5],
         ['scroll_weapon_b', 1.6],
@@ -652,9 +652,9 @@ function cpBossSpawnChance(mapKey) {
       ]);
     });
     setDropsById('cp_dd_minion', [
-      ['mat_halpas_obsession', 13],
-      ['mat_halpas_scale', 6.5],
-      ['mat_halpas_claw', 6.0],
+      ['mat_halpas_obsession', 5],
+      ['mat_halpas_scale', 3.5],
+      ['mat_halpas_claw', 3.0],
       ['mat_halpas_essence', 2.0],
       ['mat_rasta_token', 4.5],
       ['mat_blackmithril_plate', 2.2],

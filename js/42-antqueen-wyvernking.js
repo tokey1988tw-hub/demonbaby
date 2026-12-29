@@ -212,16 +212,16 @@ let _aqwkNpcTab = 'raid';
     if (typeof MOB_DROPS !== 'undefined') {
       Object.assign(MOB_DROPS, {
         '黃金精銳兵蟻': [
-          ['mat_antqueen_shell', 6], ['mat_black_blood', 4], ['new_item_152', 12], ['new_item_158', 12]
+          ['mat_antqueen_shell', 6], ['mat_black_blood', 4], ['new_item_152', 2.5], ['new_item_158', 2.5]
         ],
         '酸液白蟻群': [
-          ['mat_antqueen_shell', 6], ['mat_antqueen_wax', 3], ['new_item_155', 12], ['new_item_161', 12]
+          ['mat_antqueen_shell', 6], ['mat_antqueen_wax', 3], ['new_item_155', 2.5], ['new_item_161', 2.5]
         ],
         '王室巨顎守護蟻': [
-          ['mat_antqueen_shell', 9], ['mat_antqueen_wax', 5], ['mat_blackmithril_plate', 2], ['scroll_armor', 10]
+          ['mat_antqueen_shell', 9], ['mat_antqueen_wax', 5], ['mat_blackmithril_plate', 2], ['scroll_armor', 2]
         ],
         '女皇親衛兵蟻': [
-          ['mat_antqueen_shell', 12], ['mat_antqueen_wax', 7], ['mat_blackmithril_plate', 3], ['scroll_weapon', 10]
+          ['mat_antqueen_shell', 12], ['mat_antqueen_wax', 7], ['mat_blackmithril_plate', 3], ['scroll_weapon', 2]
         ],
         '黃金突擊蟻王': [
           ['mat_antqueen_shell', 60], ['mat_antqueen_wax', 25], ['mat_blackmithril_plate', 15],
