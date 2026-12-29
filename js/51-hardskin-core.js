@@ -524,6 +524,10 @@ function getEntityPersistentHardPen(ent, wpnInst, isRanged) {
     } else if (!isClassic && typeof rsGetHardSkinIgnorePct === 'function') {
         total += Math.min(HS2.RELIC_GROUP_CAP, Math.round(rsGetHardSkinIgnorePct(ent) * 100));
     }
+    // 🐉 v4.65.2 六龍遺物石共鳴（4 龍以上）：獨立無視硬皮 +8 點
+    if (!isClassic && ent._sixDragons && ent._sixDragons.count >= 4) {
+        total += 8;
+    }
 
     // 4. 裝備＋重鑄開天闢地 B 群組（加總封頂 28）
     let equipB = 0;

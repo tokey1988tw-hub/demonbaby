@@ -851,6 +851,7 @@ function playerAttack() {
         if (player._flameSlashFire) { target.justHit = 'fire'; player._flameSlashFire = false; logCombat('<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #ea580c;">【燃燒擊砍】</span>烈焰隨刃迸發！', 'player'); }   // 🐉 燃燒擊砍：本擊轉火屬性
         if (player._setWhiteBird5 && target.curHp > 0) { if (!target.st) target.st = newMobStatus(); target.st.fragile = 30; }   // 🔮 白鳥 5/5：脆弱 3 秒（重複觸發刷新）
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, result.dmg);
+        if (typeof rsOnNormalAttackHitSixDragons === 'function') rsOnNormalAttackHitSixDragons(player, target);
         // ⚔️ 劍聖 5/5：近戰一般攻擊命中 18% 追擊 1.25×【劍聖餘波斬】（無視 30% 硬皮）
         if (!result.ranged && player._setSwordSaint5 && !player.classicMode && !player.dead && target.curHp > 0 && Math.random() < 0.18) {
             let _wd = wpn ? (target.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;

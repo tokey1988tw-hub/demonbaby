@@ -50,7 +50,10 @@ const RELIC_RACE_GROUPS = (function _buildUnifiedRaceGroups() {
 
 // 人工覆寫表（處理多掉落怪異種族或刻意主題設定；key 為 stoneId，值為 tagKey 或 null）
 const RS_STONE_RACE_OVERRIDE = Object.freeze({
-  relic_dantes_crown: 'undead'
+  relic_dantes_crown: 'undead',
+  relic_aurakia_radiant_wing: 'dragon',
+  relic_bonedragon_marrow: 'dragon',
+  relic_darkflame_emberbow: 'demihuman'
 });
 
 const RELIC_ELE_LABELS = { fire: '火屬性', water: '水屬性', wind: '風屬性', earth: '地屬性' };
@@ -169,7 +172,24 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       ['魂騎士', 'relic_soulreaper_dual'],
       ['恐怖的地獄犬', 'relic_cerberus_pin'],
       ['恐怖的伊弗利特', 'relic_genie_wishes'],
-      ['拉斯塔巴德近衛隊', 'relic_lining_chainshirt']
+      ['拉斯塔巴德近衛隊', 'relic_lining_chainshirt'],
+      // 👑 v4.65.2 副本／討伐終極頭目專屬 T4 遺物石（16 顆·含六龍 6 不重疊部位套裝，掛載於此防止 38/40/41/42 覆寫並自動校準 T4 頭目掉率）
+      ['被侵蝕的瘋狂安塔瑞斯', 'relic_antharas_mad_heart'],
+      ['被侵蝕的瘋狂法利昂', 'relic_fafurion_mad_heart'],
+      ['被侵蝕的瘋狂林德拜爾', 'relic_lindvior_mad_crest'],
+      ['被侵蝕的瘋狂巴拉卡斯', 'relic_valakas_mad_jaw'],
+      ['毀滅的闇龍・哈爾巴斯', 'relic_halpas_void_fang'],
+      ['狂亂的光龍・奧拉奇里亞', 'relic_aurakia_radiant_wing'],
+      ['【覺醒】黃金巨蟻女皇', 'relic_antqueen_gold_shell'],
+      ['巨大飛龍王', 'relic_giantwyvern_blaze_claw'],
+      ['【闇魂】反王肯恩', 'relic_ken_darksoul_signet'],
+      ['【闇魂】魔女賽尼斯', 'relic_senis_darksoul_orb'],
+      ['【闇魂】黑騎士隊長・克特', 'relic_kurt_darksoul_shield'],
+      ['炎魔・煉獄真身(最終)', 'relic_balrog_inferno_heart'],
+      ['火焰之影', 'relic_shadowflame_crown'],
+      ['吉爾塔斯・滅世真身(最終)', 'relic_giltas_abyss_eye'],
+      ['傑羅斯', 'relic_zeros_flame_tome'],
+      ['沙蟲', 'relic_sandworm_carapace']
     ];
     for (const [mName, itemId] of _RESTORE_DROPS) {
       if (!DB.items[itemId]) continue;
@@ -1907,6 +1927,35 @@ function rsApplyAllSocketedStats(ent, d) {
   if (subCapped.movespd > 0) d.moveSpeedPct = (d.moveSpeedPct || 0) + Math.min(RELIC_T12_SUB_AFFIXES.movespd.cap, subCapped.movespd);
   if (subCapped.potion > 0)  rc.nums.potionBonus = (rc.nums.potionBonus || 0) + Math.min(RELIC_T12_SUB_AFFIXES.potion.cap, subCapped.potion);
   if (subCapped.resist > 0)  rc.abnormalResist = Math.min(100, rc.abnormalResist + Math.min(RELIC_T12_SUB_AFFIXES.resist.cap, subCapped.resist));
+
+  // 🐉 v4.65.2 六龍遺物石共鳴（2/4/6 件，同龍最多計 1 魂，不突破 50% 減傷與 100% 標籤紅線）
+  let _sd = (typeof rsGetSixDragonsStatus === 'function') ? rsGetSixDragonsStatus(ent) : null;
+  ent._sixDragons = _sd;
+  d._sixDragons = _sd;
+  if (_sd && _sd.count >= 2 && !ent.classicMode) {
+    let _resAdd = _sd.count >= 6 ? 25 : 10;
+    d.resFire  = (d.resFire  || 0) + _resAdd;
+    d.resWater = (d.resWater || 0) + _resAdd;
+    d.resWind  = (d.resWind  || 0) + _resAdd;
+    d.resEarth = (d.resEarth || 0) + _resAdd;
+    d.meleeHit = (d.meleeHit || 0) + 5;
+    d.rangedHit = (d.rangedHit || 0) + 5;
+    d.magicHit = (d.magicHit || 0) + 5;
+    if (_sd.count >= 4) {
+      let _dmgPctAdd = _sd.count >= 6 ? 18 : 8;
+      let _mdmgAdd = _sd.count >= 6 ? 9 : 4;
+      d.meleeDmgPct  = (d.meleeDmgPct  || 0) + _dmgPctAdd;
+      d.rangedDmgPct = (d.rangedDmgPct || 0) + _dmgPctAdd;
+      d.mdmg = (d.mdmg || 0) + _mdmgAdd;
+      d.dr = (d.dr || 0) + 6;
+      d.mr = (d.mr || 0) + 15;
+      d.mhp = (d.mhp || 0) + 300;
+      ent.mhp = (ent.mhp || 0) + 300;
+    }
+    if (_sd.count >= 6) {
+      rc.flags.sixDragonBreath = true;
+    }
+  }
 
   // 評估全身各裝備已啟動的【符文之語】（只用唯一有效石頭計算；同名組合全身限生效 1 組）
   if (ent.eq) {
@@ -4937,7 +4986,10 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   }
 
   let actionableCnt = fit.counts.upgrade + fit.counts.install;
-  let viewSwitcherHtml = `<div class="rs-view-switch" role="tablist">
+  let sixDragonsHtml = (typeof rsBuildSixDragonsBadgeHtml === 'function' && typeof player !== 'undefined')
+    ? rsBuildSixDragonsBadgeHtml(player)
+    : '';
+  let viewSwitcherHtml = `${sixDragonsHtml}<div class="rs-view-switch" role="tablist">
     <button type="button" onclick="window._rsSetSocketView('stone')" class="rs-view-btn ${view === 'stone' ? 'is-active' : ''}">🎒 依石頭（物品欄）${actionableCnt > 0 ? ` <span class="rs-view-cnt">${actionableCnt}</span>` : ''}</button>
     <button type="button" onclick="window._rsSetSocketView('equip')" class="rs-view-btn ${view === 'equip' ? 'is-active' : ''}">🛡️ 依裝備（部位矩陣）</button>
   </div>`;
@@ -6167,7 +6219,165 @@ function rsSyncRecomputeEarly(p, d) {
       let asc = rsComputeExclusiveAscension(item.host, item.stone, item.mult);
       if (asc && asc.stats) _addSix(asc.stats);
     }
+    // 🐉 v4.65.2 六龍共鳴 Phase 1 六圍注入（2 龍 +2、6 龍累計 +5，連動 Phase 2 能力查表）
+    let _sdEarly = (typeof rsGetSixDragonsStatus === 'function') ? rsGetSixDragonsStatus(p) : null;
+    if (_sdEarly && _sdEarly.count >= 2 && !p.classicMode) {
+      let _sdSix = _sdEarly.count >= 6 ? 5 : 2;
+      d.str += _sdSix; d.dex += _sdSix; d.con += _sdSix; d.int += _sdSix; d.wis += _sdSix; d.cha += _sdSix;
+    }
     d._rsEarlySixStatsApplied = true;
+  }
+}
+
+// =========================================================================
+// 🐉 v4.65.2 六龍遺物石共鳴套裝（2/4/6 件）＋ 6 龍【六龍滅世吐息】全畫面持續攻擊
+//   - 普通攻擊累積 10 次命中觸發，3 秒內分 3 波全場連環穿透吐息，結束後冷卻 10 秒
+//   - 視覺直接複用天堂 R 原廠全體魔法特效（震裂術+冰雪暴 → 龍捲風+流星雨 → 黑闇之影+究極光裂術）
+// =========================================================================
+const RELIC_SIX_DRAGONS_SET = Object.freeze([
+  { key: 'earth', name: '地龍', full: '安塔瑞斯', color: '#d97706', ids: ['relic_antharas_mad_heart', 'relic_antharas_mad_fang', 'relic_antaras_horn'] },
+  { key: 'water', name: '水龍', full: '法利昂',   color: '#38bdf8', ids: ['relic_fafurion_mad_heart', 'relic_fafurion_tear'] },
+  { key: 'wind',  name: '風龍', full: '林德拜爾', color: '#4ade80', ids: ['relic_lindvior_mad_crest', 'relic_lindvior_feather'] },
+  { key: 'fire',  name: '火龍', full: '巴拉卡斯', color: '#fb7185', ids: ['relic_valakas_mad_jaw', 'relic_valakas_scale'] },
+  { key: 'dark',  name: '闇龍', full: '哈爾巴斯', color: '#a855f7', ids: ['relic_halpas_void_fang'] },
+  { key: 'light', name: '光龍', full: '奧拉奇里亞', color: '#fef08a', ids: ['relic_aurakia_radiant_wing'] }
+]);
+
+function rsGetSixDragonsStatus(ent) {
+  const lit = [];
+  if (ent && ent.eq) {
+    const equippedIds = new Set();
+    const entries = _rsCollectEquippedStones(ent);
+    for (let i = 0; i < entries.length; i++) {
+      let sid = entries[i] && entries[i].stone && entries[i].stone.id;
+      if (sid) equippedIds.add(sid);
+    }
+    for (let i = 0; i < RELIC_SIX_DRAGONS_SET.length; i++) {
+      let dr = RELIC_SIX_DRAGONS_SET[i];
+      if (dr.ids.some(id => equippedIds.has(id))) lit.push(dr.key);
+    }
+  }
+  const count = lit.length;
+  return { count, lit, tier: count >= 6 ? 6 : (count >= 4 ? 4 : (count >= 2 ? 2 : 0)) };
+}
+
+function rsBuildSixDragonsBadgeHtml(ent) {
+  const st = rsGetSixDragonsStatus(ent);
+  const pills = RELIC_SIX_DRAGONS_SET.map(dr => {
+    const on = st.lit.includes(dr.key);
+    return `<span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid ${on ? dr.color : 'rgba(148,163,184,0.28)'};background:${on ? 'rgba(15,23,42,0.85)' : 'rgba(15,23,42,0.35)'};color:${on ? dr.color : '#64748b'};opacity:${on ? '1' : '0.6'};">${dr.name}</span>`;
+  }).join('');
+  const tierLabel = st.count >= 6
+    ? '<span style="color:#facc15;font-weight:800;">✨ 6龍覺醒：六龍滅世吐息已就緒</span>'
+    : (st.count >= 4
+      ? '<span style="color:#60a5fa;font-weight:700;">4龍啟動：全傷+8%・無視硬皮+8・DR+6・HP+300</span>'
+      : (st.count >= 2
+        ? '<span style="color:#4ade80;font-weight:700;">2龍啟動：全六圍+2・四抗+10・全命中+5</span>'
+        : '<span style="color:#94a3b8;">鑲嵌不同龍王遺物石啟動 2 / 4 / 6 龍共鳴</span>'));
+  return `<div style="margin-bottom:8px;padding:7px 10px;border-radius:10px;background:linear-gradient(90deg,rgba(30,27,75,0.72),rgba(15,23,42,0.88));border:1px solid ${st.count >= 6 ? 'rgba(250,204,21,0.7)' : 'rgba(129,140,248,0.38)'};font-size:12px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:4px;">
+      <span style="font-weight:800;color:#e2e8f0;">🐉 六龍遺物石共鳴 (${st.count}/6)</span>
+      ${tierLabel}
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px;">${pills}</div>
+  </div>`;
+}
+
+function _rsShowSixDragonsBanner(waveIdx, label, color) {
+  try {
+    if (typeof window !== 'undefined' && window.__vfxOff) return;
+    if (typeof document === 'undefined') return;
+    const layer = (typeof _vfxLayer === 'function') ? _vfxLayer() : document.getElementById('vfx-layer');
+    if (!layer) return;
+    const el = document.createElement('div');
+    el.style.cssText = `position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:39;pointer-events:none;padding:6px 18px;border-radius:999px;background:rgba(15,23,42,0.86);border:1.5px solid ${color};color:${color};font-weight:900;font-size:15px;letter-spacing:1px;text-shadow:0 0 12px ${color};box-shadow:0 0 24px rgba(0,0,0,0.65);white-space:nowrap;transition:opacity 0.45s ease;`;
+    el.textContent = label;
+    layer.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; }, 700);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1180);
+  } catch (e) {}
+}
+
+function rsOnNormalAttackHitSixDragons(ent, primaryTarget) {
+  if (!ent || ent.dead || ent.classicMode || ent !== (typeof player !== 'undefined' ? player : null)) return;
+  if (!ent._sixDragons || ent._sixDragons.count < 6) return;
+  const now = Date.now();
+  if ((ent._sdCdUntil || 0) > now) return;
+  ent._sdHitCount = (ent._sdHitCount || 0) + 1;
+  if (ent._sdHitCount < 10) return;
+
+  // 普通攻擊滿 10 擊 → 啟動 3 秒連環吐息，結束後冷卻 10 秒（總計 13 秒鎖定）
+  ent._sdHitCount = 0;
+  ent._sdCdUntil = now + 13000;
+  const startMap = (typeof mapState !== 'undefined' && mapState) ? mapState.current : '';
+  if (typeof logCombat === 'function' && !(typeof state !== 'undefined' && state && state.ff)) {
+    logCombat('<span class="font-bold" style="color:#facc15;text-shadow:0 0 10px #a855f7;">🐉 【六龍滅世吐息】</span>六龍共鳴覺醒！全場 3 秒連環穿透吐息降臨！（結束後冷卻 10 秒）', 'player-special');
+  }
+
+  const WAVES = [
+    { delay: 0,    fx1: '震裂術',   fx2: '冰雪暴',     label: '🐉 六龍滅世吐息・地水崩裂！', color: '#38bdf8' },
+    { delay: 1000, fx1: '龍捲風',   fx2: '流星雨',     label: '🐉 六龍滅世吐息・風火焚天！', color: '#fb923c' },
+    { delay: 2000, fx1: '黑闇之影', fx2: '究極光裂術', label: '🐉 六龍滅世吐息・光闇審判！', color: '#facc15' }
+  ];
+
+  const runWave = (wIdx) => {
+    try {
+      if (!ent || ent.dead || ent.hp <= 0) return;
+      if (typeof mapState === 'undefined' || !mapState || mapState.current !== startMap) return;
+      const w = WAVES[wIdx];
+      _rsShowSixDragonsBanner(wIdx, w.label, w.color);
+
+      // 每波回復 2% 最大 HP 與 1% 最大 MP（3 波合計 6% HP / 3% MP）
+      const healHp = Math.max(1, Math.floor((ent.mhp || 100) * 0.02));
+      const healMp = Math.max(1, Math.floor((ent.mmp || 50) * 0.01));
+      ent.hp = Math.min(ent.mhp || 100, (ent.hp || 0) + healHp);
+      ent.mp = Math.min(ent.mmp || 50, (ent.mp || 0) + healMp);
+
+      const mobs = Array.isArray(mapState.mobs) ? mapState.mobs : [];
+      const baseAtk = Math.max(ent.meleeDmg || 0, ent.rangedDmg || 0, (ent.mdmg || 0) * 8);
+      const rawWaveDmg = Math.max(180, Math.round((baseAtk * 1.45 + (ent.lv || 1) * 4.5) * 1.15));
+
+      let totalDealt = 0;
+      let hitCnt = 0;
+      for (let i = mobs.length - 1; i >= 0; i--) {
+        const m = mobs[i];
+        if (!m || m._dead || m.curHp <= 0) continue;
+        // 無視 50% 硬皮與抗性之無屬性穿透傷害
+        let dmg = rawWaveDmg;
+        if (m.hard && typeof HS2 !== 'undefined') {
+          let effHard = Math.max(0, ((m.hardSkin || 0) * 0.5));
+          dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.45, effHard / 200))));
+        }
+        if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
+        m.curHp = Math.max(0, m.curHp - dmg);
+        m.justHit = 'magic';
+        m._spellHurt = true;
+        if (typeof mobWake === 'function') mobWake(m);
+        if (typeof _dpsAdd === 'function') _dpsAdd('player', dmg);
+        if (typeof showVfxDmg === 'function' && !(typeof window !== 'undefined' && window.__vfxOff)) {
+          showVfxDmg(m, dmg, true, w.color);
+        }
+        if (typeof playSpellFxBurstOnMob === 'function' && !(typeof window !== 'undefined' && window.__vfxOff)) {
+          playSpellFxBurstOnMob(w.fx1, m, 0, 1.05);
+          playSpellFxBurstOnMob(w.fx2, m, 140, 1.10);
+        }
+        totalDealt += dmg;
+        hitCnt++;
+        if (m.curHp <= 0 && typeof killMob === 'function') {
+          const curIdx = mapState.mobs.indexOf(m);
+          if (curIdx !== -1) killMob(curIdx);
+        }
+      }
+      if (hitCnt > 0 && typeof logCombat === 'function' && !(typeof state !== 'undefined' && state && state.ff)) {
+        logCombat(`<span style="color:${w.color};font-weight:700;">【六龍吐息・第 ${wIdx + 1} 波】</span>貫穿 ${hitCnt} 名敵人，共造成 ${totalDealt} 點傷害（回復 +${healHp} HP / +${healMp} MP）。`, 'player-special');
+      }
+    } catch (e) {}
+  };
+
+  for (let wi = 0; wi < WAVES.length; wi++) {
+    const delay = WAVES[wi].delay;
+    if (delay === 0) runWave(wi);
+    else setTimeout(() => runWave(wi), delay);   // ⚠️ 改用原生 setTimeout（內建 startMap/dead 守衛），避免 gameLoop 補幀 _vfxClearAll() 誤殺第 2／3 波持續吐息
   }
 }
 
