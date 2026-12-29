@@ -2750,7 +2750,7 @@ function renderRelicStoneSummary() {
         if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
             let sc = rsComputeScaledStone(st, item.mult);
             if (sc) {
-                let arr = rsFormatStoneBriefEffects(sc);
+                let arr = rsFormatStoneBriefEffects(sc, { html: true });
                 if (Array.isArray(arr) && arr.length) brief = arr.join('、');
             }
         }
@@ -2801,7 +2801,7 @@ function renderRelicStoneSummary() {
     if (rc.magicDmgReducePct > 0) combatPairs.push(`魔減 +${rc.magicDmgReducePct}%`);
     if (rc.hardSkinPenPct > 0) combatPairs.push(`無視硬皮 +${rc.hardSkinPenPct}%`);
     if (rc.spellIgnoreMrPct > 0) combatPairs.push(`無視魔抗 +${rc.spellIgnoreMrPct}%`);
-    if (rc.exclFinalDmgPct > 0) combatPairs.push(`專屬終傷 +${rc.exclFinalDmgPct}%`);
+    if (rc.exclFinalDmgPct > 0) combatPairs.push(`專屬標籤增傷 +${rc.exclFinalDmgPct}%`);
 
     let combatHtml = combatPairs.length
         ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11px;color:#cbd5e1;">${combatPairs.map(t => `<span>• ${t}</span>`).join('')}</div>`

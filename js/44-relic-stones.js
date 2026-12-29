@@ -15,19 +15,43 @@
 
 const RELIC_SHARD_ID = 'item_relic_shard';
 
-// 10 大怪物種族族群對照表（涵蓋 DB.mobs 70+ 細分 race）
-const RELIC_RACE_GROUPS = {
-  undead:  { label: '不死族',   races: new Set(['不死','殭屍','吸血鬼','巫妖','死神','靈魂']) },
-  demon:   { label: '惡魔族',   races: new Set(['惡魔','思克巴','地獄犬','異界生物']) },
-  dragon:  { label: '龍族',     races: new Set(['龍','飛龍','龍龜']) },
-  element: { label: '元素魔物', races: new Set(['元素','魔法生物','高崙','鬼火','地靈','史萊姆']) },
-  beast:   { label: '野獸水生', races: new Set(['動物','野獸','狼人','水生','飛禽','魔狼','鯊魚','獨角獸','螃蟹','寄居蟹','鮟鱇','海星','人魚','奇美拉','哈維','格利芬','亞力安','邪惡蜥蜴','安特']) },
-  insect:  { label: '昆蟲蜘蛛', races: new Set(['昆蟲','蜘蛛','毒蠍','螞蟻','蜈蚣']) },
-  demihum: { label: '亞人妖魔', races: new Set(['妖魔','巨人','亞人','歐姆','蜥蜴人','食人妖精','牛人','哥布林','侏儒','歐吉','鼠人','多羅','強盜','安普','潘','雪怪','變形怪','爆彈花','蘑菇']) },
-  rasta:   { label: '暗精拉巴', races: new Set(['拉斯塔巴德','黑暗妖精','黑暗精靈','黑騎士','長老','四色','長者','黑暗棲林者']) },
-  thebes:  { label: '神殿古衛', races: new Set(['底比斯','提卡爾','墳墓守護者','卡司特','阿西塔基奧']) },
-  yokai:   { label: '日出妖怪', races: new Set(['妖怪','梅杜莎','蛇女']) }
-};
+// 🏷️ v4.65 統一 15 大魔物主種族標籤（單一真相由 js/52-tag-registry.js 提供，保留 RELIC_RACE_GROUPS 介面相容）
+const RELIC_RACE_GROUPS = (function _buildUnifiedRaceGroups() {
+  if (typeof MONSTER_TAG_DEFS !== 'undefined' && typeof RACE_TO_TAG_MAP !== 'undefined') {
+    const out = {};
+    for (const k in MONSTER_TAG_DEFS) {
+      const def = MONSTER_TAG_DEFS[k];
+      if (!def || def.layer !== 'race' || def.noTagBonus) continue;
+      out[k] = { label: def.name, races: new Set() };
+    }
+    for (const r in RACE_TO_TAG_MAP) {
+      const tk = RACE_TO_TAG_MAP[r];
+      if (out[tk]) out[tk].races.add(r);
+    }
+    return out;
+  }
+  return {
+    undead:    { label: '不死',     races: new Set(['不死','不死族','殭屍','吸血鬼','巫妖','靈魂','墳墓守護者']) },
+    demon:     { label: '惡魔',     races: new Set(['惡魔','眼魔','思克巴','地獄犬','阿西塔基奧','死神','異界生物']) },
+    dragon:    { label: '龍族',     races: new Set(['龍','龍族','飛龍']) },
+    divine:    { label: '神族',     races: new Set(['神族','天使','天使族']) },
+    beast:     { label: '野獸',     races: new Set(['動物','野獸','鯊魚','人魚','螃蟹','海星','龍龜','鮟鱇','寄居蟹','格利芬','邪惡蜥蜴','獨角獸','水生','飛禽','魔狼','奇美拉']) },
+    insect:    { label: '蟲類',     races: new Set(['昆蟲','蜘蛛','毒蠍','螞蟻','蜈蚣']) },
+    demihuman: { label: '亞人',     races: new Set(['妖魔','哥布林','侏儒','安普','潘','狼人','蜥蜴人','亞人','巨人','鼠人','卡司特','食人妖精','蛇女','哈維','歐吉','多羅','雪怪','亞力安','牛人','梅杜莎','歐姆','喀瑪','黑暗棲林者']) },
+    human:     { label: '人類',     races: new Set(['血盟','玩家','黑騎士','長老','強盜','長者','法師','人形','四色']) },
+    darkelf:   { label: '黑暗妖精', races: new Set(['黑暗精靈','黑暗妖精','拉斯塔巴德']) },
+    element:   { label: '元素',     races: new Set(['元素','地靈','鬼火','不死鳥','精靈']) },
+    plant:     { label: '植物',     races: new Set(['蘑菇','安特','爆彈花']) },
+    construct: { label: '魔法造物', races: new Set(['魔法生物','高崙','魔像','變形怪','史萊姆','寶箱']) },
+    yokai:     { label: '妖怪',     races: new Set(['妖怪']) },
+    temple:    { label: '古神殿',   races: new Set(['底比斯','提卡爾']) }
+  };
+})();
+
+// 人工覆寫表（處理多掉落怪異種族或刻意主題設定；key 為 stoneId，值為 tagKey 或 null）
+const RS_STONE_RACE_OVERRIDE = Object.freeze({
+  relic_dantes_crown: 'undead'
+});
 
 const RELIC_ELE_LABELS = { fire: '火屬性', water: '水屬性', wind: '風屬性', earth: '地屬性' };
 const RELIC_SLOT_LABELS = {
@@ -133,6 +157,9 @@ const RELIC_MOB_BOSS_NAMES = new Set();
 // ----- 一、資料重構：註冊遺物碎片並將 374 件裝備型遺物轉為遺物石 -----
 (function initRelicStonesSystem() {
   if (typeof DB === 'undefined' || !DB || !DB.items) return;
+  if (typeof getMobTags !== 'function' && typeof console !== 'undefined' && console.warn) {
+    console.warn('[relic-stones] 52-tag-registry.js 尚未載入，將降級執行；請確認 index.html 將 52-tag-registry.js 排於 44-relic-stones.js 之前！');
+  }
 
   // 0a. 補回 6 顆曾被後續掉落表覆寫洗掉之遺物石（確保防重複掛回對應怪物，並正確納入階級與掉率正規化）
   if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
@@ -160,10 +187,14 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       const m = DB.mobs[k];
       if (!m || !m.n) continue;
       let rec = mobStatsByName[m.n];
-      if (!rec) rec = mobStatsByName[m.n] = { isBoss: false, isNormal: false, maxLv: 0, minLv: 999 };
+      if (!rec) rec = mobStatsByName[m.n] = { isBoss: false, isNormal: false, maxLv: 0, minLv: 999, raceTags: new Set() };
       const lv = Math.max(0, Number(m.lv) || 0);
       if (lv > rec.maxLv) rec.maxLv = lv;
       if (lv > 0 && lv < rec.minLv) rec.minLv = lv;
+      if (typeof getMobTags === 'function') {
+        const mt = getMobTags(k);
+        if (mt && mt.race && !mt.noTagBonus) rec.raceTags.add(mt.race);
+      }
       if (m.boss) {
         rec.isBoss = true;
         RELIC_MOB_BOSS_NAMES.add(m.n);
@@ -186,7 +217,10 @@ const RELIC_MOB_BOSS_NAMES = new Set();
         if (!Array.isArray(row) || !row[0]) continue;
         const itemId = row[0];
         let src = dropSourceByItemId[itemId];
-        if (!src) src = dropSourceByItemId[itemId] = { hasBoss: false, hasNormal: false, maxBossLv: 0, maxNormalLv: 0, maxLv: 0 };
+        if (!src) src = dropSourceByItemId[itemId] = { hasBoss: false, hasNormal: false, maxBossLv: 0, maxNormalLv: 0, maxLv: 0, dropTagCounts: {} };
+        if (ms && ms.raceTags) {
+          for (const rt of ms.raceTags) src.dropTagCounts[rt] = (src.dropTagCounts[rt] || 0) + 1;
+        }
         if (isBoss) {
           src.hasBoss = true;
           if (lv > src.maxBossLv) src.maxBossLv = lv;
@@ -222,13 +256,15 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       [/長槍$|尖頭槍$|之矛$|長矛$|槍$|矛$/, '槍魂'],
       [/魔杖$|拐杖$|錫杖$|木棍$|長棍$|放牧棍$|棍棒$/, '法核'],
       [/巨斧$|戰斧$|釘錘$|粉碎鎚$|重拳$|拳$/, '戰魂'],
+      [/臂甲$/, '臂紋'],
+      [/脛甲$|護腿$/, '脛紋'],
+      [/面甲$/, '冠魂'],
       [/盔甲$|鎖子甲$|鎧甲$|胸甲$|鱗甲$|甲$/, '護核'],
-      [/頭盔$|王冠$|頭巾$|頭飾$|面甲$|兜$/, '冠魂'],
+      [/頭盔$|王冠$|頭巾$|頭飾$|兜$/, '冠魂'],
       [/斗篷$|披風$|外套$/, '披紋'],
       [/手套$|鐵拳$|護手$/, '手紋'],
       [/長靴$|涼鞋$|靴$|雙足$/, '步紋'],
-      [/脛甲$|護腿$/, '脛紋'],
-      [/塔盾$|盾牌$|盾$|臂甲$/, '盾核'],
+      [/塔盾$|盾牌$|盾$/, '盾核'],
       [/T恤$|內衣$|服裝$/, '衣紋'],
       [/項鍊$|護身符$|吊墜$/, '鍊核'],
       [/耳環$|耳飾$/, '耳核'],
@@ -273,32 +309,73 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     return 1;
   }
 
-  function _inferRaceBonus(id, it, tier) {
+  function _inferRaceBonusByText(id, it, tier) {
     let txt = (it.n || '') + ' ' + (it.d || '') + ' ' + id;
     const pctByTier = [0, 18, 24, 30, 36];
     let pct = pctByTier[tier] || 20;
-    if (/不死|殭屍|骷髏|史巴托|吸血鬼|巫妖|死神|骨龍|木乃伊|靈魂|白骨/.test(txt)) return { group: 'undead',  label: '不死族',   pct };
-    if (/惡魔|巴風特|巴列斯|思克巴|地獄犬|炎魔|混沌|魔神|魅魔|山羊惡魔|羊魔/.test(txt)) return { group: 'demon',   label: '惡魔族',   pct };
-    if (/屠龍|安塔瑞斯|巴拉卡斯|法利昂|林德拜爾|飛龍|龍龜|幼龍|火龍|水龍|風龍|地龍|龍鱗|龍角|龍牙/.test(txt)) return { group: 'dragon',  label: '龍族',     pct };
-    if (/精靈王|高崙|地靈|鬼火|史萊姆|元素|火炎|冰原|水精靈|火精靈|風精靈|地精靈/.test(txt)) return { group: 'element', label: '元素魔物', pct };
-    if (/拉斯塔巴德|冥皇|丹特斯|長老|黑騎士|暗黑|闇精靈|黑暗妖精|暗殺|魔獸軍王|法令|冥法|四色/.test(txt)) return { group: 'rasta',   label: '暗精拉巴', pct };
-    if (/底比斯|提卡爾|曼陀羅|阿茲特|庫庫爾坎|奧西里斯|羽蛇神|阿努比斯|荷魯斯|墳墓/.test(txt)) return { group: 'thebes',  label: '神殿古衛', pct };
-    if (/牛鬼|鐮鼬|玉藻|九尾|殺生石|酒吞|河童|天狗|妖怪|日出|鬼武|大蛇|百目/.test(txt)) return { group: 'yokai',   label: '日出妖怪', pct };
-    if (/蜘蛛|巨蟻|螞蟻|毒蠍|蠍|蜈蚣|蜂|昆蟲|蟲/.test(txt)) return { group: 'insect',  label: '昆蟲蜘蛛', pct };
-    if (/狼|虎|鯊|蟹|海星|哈士奇|杜賓|獨角獸|鱷魚|魚|馬|熊|野獸|動物|鷹|鳥|狗|狐|獅/.test(txt)) return { group: 'beast',   label: '野獸水生', pct };
-    if (/哥布林|妖魔|歐吉|巨人|牛頭|歐姆|蜥蜴|侏儒|鼠人|食人|牧神|安普|雪怪|盜賊|海賊|艾爾摩|士兵/.test(txt)) return { group: 'demihum', label: '亞人妖魔', pct };
+    const make = g => (RELIC_RACE_GROUPS[g] ? { group: g, label: RELIC_RACE_GROUPS[g].label, pct } : null);
+    if (/神族|(^|[^墮])天使|安娜金|熾天使/.test(txt)) return make('divine');
+    if (/不死(?!鳥)|殭屍|骷髏|史巴托|吸血鬼|巫妖|木乃伊|白骨|艾爾摩|墳墓守護者/.test(txt)) return make('undead');
+    if (/惡魔|巴風特|巴列斯|思克巴|地獄犬|炎魔|混沌|魔神|魅魔|山羊惡魔|羊魔|眼魔|死神|墮天使/.test(txt)) return make('demon');
+    if (/屠龍|安塔瑞斯|巴拉卡斯|法利昂|林德拜爾|飛龍|幼龍|火龍|水龍|風龍|地龍|龍鱗|龍角|龍牙/.test(txt)) return make('dragon');
+    if (/拉斯塔巴德|闇精靈|黑暗妖精|暗殺軍王|魔獸軍王|法令軍王|冥法軍王|冥皇|長老．|巴陸德|拉曼斯|安迪斯|泰瑪斯|巴洛斯|巴塔斯|艾迪爾|琪娜蕾雅/.test(txt)) return make('darkelf');
+    if (/底比斯|提卡爾|阿茲特|庫庫爾坎|奧西里斯|羽蛇神|阿努比斯|荷魯斯|斯芬克斯|人面獅身|聖甲蟲/.test(txt)) return make('temple');
+    if (/牛鬼|鐮鼬|玉藻|九尾|殺生石|酒吞|河童|天狗|妖怪|日出|鬼武|大蛇|百目/.test(txt)) return make('yokai');
+    if (/高崙|魔像|密密|活鎧甲|變形怪|史萊姆/.test(txt)) return make('construct');
+    if (/精靈王|地靈|鬼火|(^|[^四])元素(?!抗)|火炎蛋|火炎靈魂|水精靈|火精靈|風精靈|地精靈|不死鳥/.test(txt)) return make('element');
+    if (/蘑菇|安特|爆彈花/.test(txt)) return make('plant');
+    if (/蜘蛛|巨蟻|螞蟻|毒蠍|蠍|蜈蚣|蟑螂|昆蟲|殺人蜂/.test(txt)) return make('insect');
+    if (/狼人|妖魔|哥布林|巨人|歐吉|牛頭|歐姆|蜥蜴人|侏儒|鼠人|食人妖精|安普|雪怪|卡司特|喀瑪|哈維|梅杜莎|蛇女|牧神|暗黑火焰戰士/.test(txt)) return make('demihuman');
+    if (/黑騎士|強盜|海賊|四色|黑長者|象牙塔長者|長老|士兵|馴獸師|黑法師|黑暗法師/.test(txt)) return make('human');
+    if (/狼|虎|鯊|蟹|海星|哈士奇|杜賓|獨角獸|鱷魚|熊|野獸|龍龜|飛禽|格利芬|奇美拉|人魚|深海魚|狐|黑豹|蜥蜴/.test(txt)) return make('beast');
     return null;
   }
 
-  function _inferEleBonus(id, it, tier) {
-    let txt = (it.n || '') + ' ' + (it.d || '');
+  function _inferRaceBonus(id, it, tier, srcInfo) {
     const pctByTier = [0, 18, 24, 30, 36];
     let pct = pctByTier[tier] || 20;
-    // 依石頭屬性給予剋制屬性增傷（水/冰剋火、火/熔岩剋地/水、風/雷剋水、地/岩剋風）
-    if (it.ele === 'water' || /寒冰|冰原|冰雪|極寒|海洋|水靈|水精靈|法利昂|海星|鯊魚/.test(txt)) return { ele: 'fire',  label: '火屬性', pct };
-    if (it.ele === 'fire'  || /烈焰|熔岩|火焰|火炎|煉獄|巴拉卡斯|不死鳥|鳳凰|灼燒/.test(txt))   return { ele: 'earth', label: '地屬性', pct };
-    if (it.ele === 'wind'  || /暴風|旋風|狂風|雷電|閃電|林德拜爾|風精靈|鐮鼬|風羽/.test(txt))   return { ele: 'water', label: '水屬性', pct };
-    if (it.ele === 'earth' || /大地|地裂|岩石|石化|安塔瑞斯|高崙|地精靈|沙漠/.test(txt))       return { ele: 'wind',  label: '風屬性', pct };
+    const make = g => (g && RELIC_RACE_GROUPS[g] ? { group: g, label: RELIC_RACE_GROUPS[g].label, pct } : null);
+    // 1. 人工覆寫表優先
+    if (Object.prototype.hasOwnProperty.call(RS_STONE_RACE_OVERRIDE, id)) {
+      return make(RS_STONE_RACE_OVERRIDE[id]);
+    }
+    // 2. 道具原生 it.raceBonus 優先（特攻目標不等於掉落者，避免被掉落來源覆蓋）
+    const ownRace = it && it.raceBonus && it.raceBonus.race;
+    if (ownRace) {
+      const normOwn = (typeof normalizeRaceTagKey === 'function') ? normalizeRaceTagKey(ownRace) : null;
+      if (normOwn && RELIC_RACE_GROUPS[normOwn]) return make(normOwn);
+    }
+    // 3. 文字主題判定（明確特攻詞「屠／特攻／剋制」直接採信，不因掉落怪覆寫）
+    let textCandidate = _inferRaceBonusByText(id, it, tier);
+    if (textCandidate && /屠|特攻|剋制/.test((it.n || '') + (it.d || ''))) {
+      return textCandidate;
+    }
+    // 4. 僅為具備種族主題之石頭，以「真實掉落怪主種族標籤」對齊（票數相同時依字典序固定結果）
+    if (!textCandidate) return null;
+    if (srcInfo && srcInfo.dropTagCounts) {
+      let entries = Object.entries(srcInfo.dropTagCounts).filter(([g]) => !!RELIC_RACE_GROUPS[g]);
+      if (entries.length > 0) {
+        entries.sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+        return make(entries[0][0]);
+      }
+    }
+    return textCandidate;
+  }
+
+  function _inferEleBonus(id, it, tier) {
+    const pctByTier = [0, 18, 24, 30, 36];
+    let pct = pctByTier[tier] || 20;
+    // 1. 優先讀取明確的 it.ele（防止文字關鍵字蓋掉武器本身屬性）
+    if (it.ele === 'water') return { ele: 'fire',  label: '火屬性', pct };
+    if (it.ele === 'fire')  return { ele: 'earth', label: '地屬性', pct };
+    if (it.ele === 'wind')  return { ele: 'water', label: '水屬性', pct };
+    if (it.ele === 'earth') return { ele: 'wind',  label: '風屬性', pct };
+    // 2. 無明確 it.ele 時，才由名稱與說明推導剋制屬性（水剋火、火剋地、風剋水、地剋風）
+    let txt = (it.n || '') + ' ' + (it.d || '');
+    if (/寒冰|冰原|冰雪|極寒|海洋|水靈|水精靈|法利昂|海星|鯊魚/.test(txt)) return { ele: 'fire',  label: '火屬性', pct };
+    if (/烈焰|熔岩|火焰|火炎|煉獄|巴拉卡斯|不死鳥|鳳凰|灼燒/.test(txt))   return { ele: 'earth', label: '地屬性', pct };
+    if (/暴風|旋風|狂風|雷電|閃電|林德拜爾|風精靈|鐮鼬|風羽/.test(txt))   return { ele: 'water', label: '水屬性', pct };
+    if (/大地|地裂|岩石|石化|安塔瑞斯|高崙|地精靈|沙漠/.test(txt))       return { ele: 'wind',  label: '風屬性', pct };
     return null;
   }
 
@@ -354,7 +431,7 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     const tier = _inferTier(id, it, srcInfo, isExclusive);
     const normalExclusiveDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss && isExclusive && tier === 4);
     const stoneName = isExclusive ? exSpec.name : _stripEquipNoun(origName);
-    const raceBonus = _inferRaceBonus(id, it, tier);
+    const raceBonus = _inferRaceBonus(id, it, tier, srcInfo);
     const eleBonus = _inferEleBonus(id, it, tier);
     const baseStatBonus = _inferBaseStatBonus(it, origType, origSlot, tier);
 
@@ -1377,7 +1454,8 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
     'lowHpPotionX2', 'relicDropX2', 'trackBoost', 'showMobEle', 'autoReviveScroll',
     'summonCtrl', 'petReviveBuff', 'statArray', 'liningChain', 'stoneEssence',
     'playerHardSkin', 'aggroHide', 'corrosiveJellySkin', 'charmOnHit', 'golemMarkDebuff',
-    'necroBook', 'stealth', 'autocastBacklash', 'strictAvatar', 'wishRing', 'hasteStrike'
+    'necroBook', 'stealth', 'autocastBacklash', 'strictAvatar', 'wishRing', 'hasteStrike',
+    'weakExpose'
   ];
   for (const fk of PASSIVE_FLAGS) {
     if (op[fk]) {
@@ -1670,7 +1748,8 @@ function rsApplyAllSocketedStats(ent, d) {
       }
     }
     if (sc.raceDmg) {
-      rc.racePctByGroup[sc.raceDmg.group] = Math.min(60, (rc.racePctByGroup[sc.raceDmg.group] || 0) + sc.raceDmg.pct);
+      let rgKey = (typeof normalizeRaceTagKey === 'function') ? (normalizeRaceTagKey(sc.raceDmg.group) || sc.raceDmg.group) : sc.raceDmg.group;
+      rc.racePctByGroup[rgKey] = Math.min(60, (rc.racePctByGroup[rgKey] || 0) + sc.raceDmg.pct);
     }
     if (sc.eleDmg) {
       rc.elePctByEle[sc.eleDmg.ele] = Math.min(60, (rc.elePctByEle[sc.eleDmg.ele] || 0) + sc.eleDmg.pct);
@@ -1865,29 +1944,54 @@ function rsApplyAllSocketedStats(ent, d) {
 }
 
 function rsMobMatchesRaceGroup(mob, groupKey) {
-  if (!mob || !mob.race || !RELIC_RACE_GROUPS[groupKey]) return false;
+  if (!mob) return false;
+  if (typeof mobHasRaceTag === 'function') return mobHasRaceTag(mob, groupKey);
+  if (!mob.race || !RELIC_RACE_GROUPS[groupKey]) return false;
   return RELIC_RACE_GROUPS[groupKey].races.has(mob.race);
 }
 
-// 唯一傷害乘算點：種族增傷 %(最高+60%) × 屬性增傷 %(最高+60%) × 專屬武器最終增傷 × 條件倍率
+// 精準匹配 raceBonus / raceFlat / raceDr：細分種族名（如「蜘蛛」「動物」「拉斯塔巴德」）僅精確比對，避免無意擴張成整大族；正式大族 key（如 'dragon'/'divine'）才套用統一種族匹配
+function rsRaceSpecMatches(mob, want) {
+  if (!mob || !want) return false;
+  if (mob.race === want) return true;
+  if (typeof MONSTER_TAG_DEFS !== 'undefined' && MONSTER_TAG_DEFS[want] && MONSTER_TAG_DEFS[want].layer === 'race' && typeof mobHasRaceTag === 'function') {
+    return mobHasRaceTag(mob, want);
+  }
+  return false;
+}
+
+// 🏷️ v4.65 選項 2 統一標籤增傷桶：種族標籤＋屬性標籤＋專屬昇華合併加算，>60% 折半遞減、硬上限 100%；建築豁免種族／屬性增傷（保留專屬昇華）
 function rsGetTargetDmgMult(attacker, target) {
   if (!attacker || !attacker._rsCombat || !target) return 1.0;
   let rc = attacker._rsCombat;
+  let mobTags = (typeof getMobTags === 'function') ? getMobTags(target) : null;
+  let m = 1.0;
+
   let racePct = 0;
-  for (let g in rc.racePctByGroup) {
-    if (rsMobMatchesRaceGroup(target, g)) racePct += rc.racePctByGroup[g];
+  let elePct = 0;
+  if (!mobTags || !mobTags.noTagBonus) {
+    if (mobTags && mobTags.race) {
+      racePct = rc.racePctByGroup[mobTags.race] || 0;
+    } else {
+      for (let g in rc.racePctByGroup) {
+        if (rsMobMatchesRaceGroup(target, g)) racePct += rc.racePctByGroup[g];
+      }
+    }
+    let eleKey = (mobTags && mobTags.ele) ? mobTags.ele : (target.e || 'none');
+    elePct = (eleKey && eleKey !== 'none' && rc.elePctByEle[eleKey]) ? rc.elePctByEle[eleKey] : 0;
   }
-  racePct = Math.min(60, racePct);
-  let elePct = (target.e && target.e !== 'none' && rc.elePctByEle[target.e]) ? Math.min(60, rc.elePctByEle[target.e]) : 0;
-  let m = (1 + racePct / 100) * (1 + elePct / 100);
-  if (rc.exclFinalDmgPct > 0) m *= (1 + rc.exclFinalDmgPct / 100);
+  let rawTagPct = racePct + elePct + (rc.exclFinalDmgPct || 0);
+  let effTagPct = (typeof calcEffectiveTagDmgPct === 'function')
+    ? calcEffectiveTagDmgPct(rawTagPct)
+    : (rawTagPct <= 60 ? rawTagPct : Math.min(100, 60 + (rawTagPct - 60) * 0.5));
+  if (effTagPct > 0) m *= (1 + effTagPct / 100);
 
   let hs = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : ((target && (target.hardSkinMax || target.hardSkin)) || 0);
   for (let mu of rc.mults) {
     if (mu.fullHpMult > 1 && target.curHp === target.hp) m *= mu.fullHpMult;
     if (mu.hardSkinMult > 1 && hs > 0) m *= mu.hardSkinMult;
     if (mu.softMult > 1 && hs <= 0) m *= mu.softMult;
-    if (mu.raceBonus && target.race === mu.raceBonus.race) m *= mu.raceBonus.mult;
+    if (mu.raceBonus && rsRaceSpecMatches(target, mu.raceBonus.race)) m *= mu.raceBonus.mult;
   }
   let nowT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
   // ⚡ 符文之語【極寒碎雷】：對緩速／冰凍／潮濕敵人全傷害 +25%
@@ -1915,8 +2019,9 @@ function rsGetSpellIgnoreMrPct(ent) {
 function rsGetDmgTakenMult(ent) {
   if (!ent || !ent._rsCombat) return 1.0;
   let rc = ent._rsCombat;
-  let m = (rc.dmgReducePct > 0) ? Math.max(0.5, 1 - rc.dmgReducePct / 100) : 1.0;
-  return Math.max(0.45, m);
+  // 嚴格維持通用遺物石減傷上限 50%（raceDr 由 js/04 raceDrMult 單點乘算，避免重複套用）
+  let pct = Math.min(50, rc.dmgReducePct || 0);
+  return pct > 0 ? Math.max(0.5, 1 - pct / 100) : 1.0;
 }
 
 function rsStatusResistBonus(ent, kind) {
@@ -2336,7 +2441,7 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       extraFix += Math.floor(Math.max(0, Math.floor((ent.d.aspd - 0.10) / 0.05)) * rc.nums.slowScaleDmgScale);
     }
     for (const mu of rc.mults) {
-      if (mu.raceFlat && target.race === mu.raceFlat.race) extraFix += mu.raceFlat.add;
+      if (mu.raceFlat && rsRaceSpecMatches(target, mu.raceFlat.race)) extraFix += mu.raceFlat.add;
       if (mu.eleBonusDmg && (target.e || 'none') === mu.eleBonusDmg.ele) extraFix += mu.eleBonusDmg.add;
     }
     if (rc.runewords && rc.runewords.rw_iron_thorns && ctx && ctx.heavy && ent.d) {
@@ -3410,43 +3515,67 @@ function rsMigrateLegacyRelics(optWarehouse) {
 }
 
 // ----- 七、Tooltip 與描述產生器（遺物石本體 + 已鑲嵌裝備孔位預覽） -----
-function rsFormatStoneBriefEffects(sc) {
+// opts.html = true 時輸出彩色標籤徽章 HTML；預設輸出純文字，確保搜尋索引與 _rsEscHtml 呼叫端絕不外洩 raw HTML
+function rsFormatStoneBriefEffects(sc, opts) {
   if (!sc) return [];
+  let useHtml = !!(opts && opts.html);
   let lines = [];
   const LABELS = {
     hit:'命中', dmgBonus:'傷害', ac:'AC', dr:'DR', mr:'MR', er:'ER',
     str:'力量', dex:'敏捷', con:'體質', int:'智力', wis:'精神', cha:'魅力',
     atkSpdPct:'攻速', mdmg:'魔傷', extraMp:'SP', mhp:'HP', mmp:'MP', hpR:'回血', mpR:'回魔',
     meleeHit:'近命', rangedHit:'遠命', meleeDmg:'近傷', rangedDmg:'遠傷',
-    meleeDmgPct:'近傷%', rangedDmgPct:'遠傷%', extraHit:'命中', extraDmg:'傷害',
+    meleeDmgPct:'近傷', rangedDmgPct:'遠傷', extraHit:'額外命中', extraDmg:'額外傷害',
     mcrit:'爆率', mcritDmg:'爆傷', rcrit:'遠爆', rcritDmg:'遠爆傷',
     resFire:'火抗', resWater:'水抗', resWind:'風抗', resEarth:'地抗', resNone:'無抗',
-    block:'格檔', weightCap:'負重', moveSpeedPct:'移速', magicHit:'魔命',
+    block:'格擋', weightCap:'負重', moveSpeedPct:'移速', magicHit:'魔命',
     thorns:'反傷', dmgReflect:'魔反', dotMpRefund:'異常回魔', statusHealHp:'異常回血',
-    physDrGated:'隔減傷%', abnormalResist:'全異常抗', freezeResist:'冰凍抗',
-    sleepResist:'睡眠抗', stunResist:'暈眩抗', potionBonus:'藥水%',
+    physDrGated:'週期物減', abnormalResist:'全異常抗', freezeResist:'冰凍抗',
+    sleepResist:'睡眠抗', stunResist:'暈眩抗', potionBonus:'藥水回復',
     petDmgAll:'寵傷', petHitAll:'寵命', petHpAll:'寵血', petMdmgAll:'寵魔', petMpRAll:'寵回魔',
     summonDmg:'召傷', summonHit:'召命', summonMdmg:'召魔', weakHitBonus:'弱點洞察',
-    heavyBonusDmg:'重擊固傷', frozenBonusDmg:'冰傷追加', poisonedBonusDmg:'毒傷追加',
-    slowedBonusDmg:'緩傷追加', silencedBonusDmg:'默傷追加'
+    heavyBonusDmg:'重擊固傷', eleBonusDmgFlat:'元素固傷',
+    immParalyzeBonusDmg:'抗麻追加傷', frozenBonusDmg:'冰傷追加', poisonedBonusDmg:'毒傷追加',
+    slowedBonusDmg:'緩傷追加', silencedBonusDmg:'默傷追加',
+    crushDr:'重擊減傷', hitstunReduce:'僵直減免', lowMpRegenBonus:'低魔回魔',
+    aggroWeight:'仇恨權重', extraMpPerEn:'每強化SP'
   };
   let statParts = [];
   for (let k in sc.stats) {
     let v = sc.stats[k];
     if (!v) continue;
     let disp = (k === 'ac') ? -v : v;
-    let unit = /Pct|crit|res|block|moveSpeed|Resist|DrGated|potionBonus/.test(k) ? '%' : '';
+    let unit = /Pct|crit|res|block|moveSpeed|Resist|DrGated|crushDr|potionBonus|hitstunReduce/.test(k) ? '%' : '';
     statParts.push(`${LABELS[k] || k} ${disp > 0 ? '+' : ''}${disp}${unit}`);
   }
   if (statParts.length) lines.push(statParts.join(' / '));
-  if (sc.raceDmg) lines.push(`🎯 對【${sc.raceDmg.label}】傷害 +${sc.raceDmg.pct}%`);
-  if (sc.eleDmg)  lines.push(`✨ 對【${sc.eleDmg.label}】怪物傷害 +${sc.eleDmg.pct}%`);
+  const _tagB = (k) => {
+    let defName = (typeof MONSTER_TAG_DEFS !== 'undefined' && MONSTER_TAG_DEFS[k] && MONSTER_TAG_DEFS[k].name)
+      || (RELIC_RACE_GROUPS[k] && RELIC_RACE_GROUPS[k].label)
+      || RELIC_ELE_LABELS[k] || k;
+    if (useHtml && typeof renderTagBadge === 'function' && typeof MONSTER_TAG_DEFS !== 'undefined' && MONSTER_TAG_DEFS[k]) {
+      return renderTagBadge(k, { compact: true });
+    }
+    return `【${defName}】`;
+  };
+  const _specRaceB = (rawRace) => (typeof MONSTER_TAG_DEFS !== 'undefined' && MONSTER_TAG_DEFS[rawRace] && MONSTER_TAG_DEFS[rawRace].layer === 'race')
+    ? _tagB(rawRace)
+    : `【${rawRace}】`;
+  if (sc.raceDmg) lines.push(`🎯 對 ${_tagB(sc.raceDmg.group)} 傷害 +${sc.raceDmg.pct}%`);
+  if (sc.eleDmg)  lines.push(`✨ 對 ${_tagB(sc.eleDmg.ele)} 傷害 +${sc.eleDmg.pct}%`);
   if (sc.vampPct > 0) lines.push(`🩸 命中吸血 +${+(sc.vampPct * 100).toFixed(1)}%`);
   if (sc.specials.hardSkinPenPct) lines.push(`🗡️ 穿透硬皮 ${sc.specials.hardSkinPenPct}%`);
   if (sc.specials.spellIgnoreMrPct) lines.push(`🔮 無視魔抗 ${sc.specials.spellIgnoreMrPct}%`);
+  if (sc.specials.weakExpose) lines.push(`🎯 近戰命中機率觸發【弱點曝光】`);
   if (sc.specials.poisonResist) lines.push(`🛡️ 毒抗 +${sc.specials.poisonResist}%`);
-  if (sc.specials.freezeResist) lines.push(`❄️ 冰抗 +${sc.specials.freezeResist}%`);
+  if (sc.specials.freezeResist && !sc.stats.freezeResist) lines.push(`❄️ 冰抗 +${sc.specials.freezeResist}%`);
   if (sc.specials.paralyzeResist) lines.push(`⚡ 麻痺抗性 +${sc.specials.paralyzeResist}%`);
+  if (sc.specials.sleepResist && !sc.stats.sleepResist) lines.push(`💤 睡眠抗性 +${sc.specials.sleepResist}%`);
+  if (sc.specials.slowResist) lines.push(`🐢 緩速抗性 +${sc.specials.slowResist}%`);
+  if (sc.specials.burnResist) lines.push(`🔥 灼燒抗性 +${sc.specials.burnResist}%`);
+  if (sc.specials.blindResist) lines.push(`🕶️ 致盲抗性 +${sc.specials.blindResist}%`);
+  if (sc.specials.silenceResist) lines.push(`🔇 沉默抗性 +${sc.specials.silenceResist}%`);
+  if (sc.specials.stoneResist) lines.push(`🗿 石化抗性 +${sc.specials.stoneResist}%`);
   if (sc.specials.comboForceCritChance) lines.push(`💥 雙擊必爆機率 ${Math.round(sc.specials.comboForceCritChance * 100)}%`);
   if (sc.specials.counterBarrierX2Chance) lines.push(`🛡️ 反擊屏障×2 機率 ${Math.round(sc.specials.counterBarrierX2Chance * 100)}%`);
   if (sc.specials.eleConvert) {
@@ -3499,7 +3628,33 @@ function rsFormatStoneBriefEffects(sc) {
   if (sc.procs.onDmgHeal) lines.push(`🩹 受擊自動施放治癒 (${sc.procs.onDmgHeal.cd}s冷卻)`);
   if (sc.procs.procInstakill) lines.push(`☠️ 非首領即死機率 ${+(sc.procs.procInstakill.p * 100).toFixed(2)}%`);
   if (sc.mults.fullHpMult) lines.push(`🏹 對滿血敵人傷害 ×${sc.mults.fullHpMult}`);
+  if (sc.mults.fullHpMultTriple) lines.push(`🏹 滿血三重矢傷害 ×${sc.mults.fullHpMultTriple}`);
   if (sc.mults.hardSkinMult) lines.push(`🔨 對硬皮敵人傷害 ×${sc.mults.hardSkinMult}`);
+  if (sc.mults.softMult) lines.push(`⚔️ 對無硬皮敵人傷害 ×${sc.mults.softMult}`);
+  if (sc.mults.heavyMult) lines.push(`💥 重擊傷害 ×${sc.mults.heavyMult}`);
+  if (sc.mults.raceBonus) {
+    lines.push(`🎯 特攻：對 ${_specRaceB(sc.mults.raceBonus.race)} 傷害 ×${sc.mults.raceBonus.mult}`);
+  }
+  if (sc.mults.raceFlat) {
+    lines.push(`🗡️ 特攻：對 ${_specRaceB(sc.mults.raceFlat.race)} 額外固傷 +${sc.mults.raceFlat.add}`);
+  }
+  if (sc.mults.raceDr) {
+    lines.push(`🛡️ 防禦：受 ${_specRaceB(sc.mults.raceDr.race)} 攻擊傷害 -${sc.mults.raceDr.pct}%`);
+  }
+  if (sc.mults.eleBonusDmg) {
+    let elTxt = sc.mults.eleBonusDmg.ele === 'none' ? '【無屬性】' : _tagB(sc.mults.eleBonusDmg.ele);
+    lines.push(`✨ 對 ${elTxt} 敵人額外固傷 +${sc.mults.eleBonusDmg.add}`);
+  }
+  if (sc.mults.eleWpnMult) {
+    lines.push(`🔮 裝備 ${_tagB(sc.mults.eleWpnMult.ele)} 武器時傷害 ×${sc.mults.eleWpnMult.mult}`);
+  }
+  if (sc.mults.petSkillDmgMult) lines.push(`🐾 寵物技能傷害 ×${sc.mults.petSkillDmgMult}`);
+  if (sc.mults.groupHealMult) lines.push(`💚 群體治癒效果 ×${sc.mults.groupHealMult}`);
+  if (sc.mults.poisonMult) lines.push(`☠️ 劇毒持續傷害 ×${sc.mults.poisonMult}`);
+  if (sc.mults.poisonHealMult) lines.push(`🧪 毒傷轉治療倍率 ×${sc.mults.poisonHealMult}`);
+  if (sc.mults.firePrisonMult) lines.push(`🔥 【火牢】傷害 ×${sc.mults.firePrisonMult}`);
+  if (sc.mults.pierceMainMult) lines.push(`🔱 穿透主目標傷害 ×${sc.mults.pierceMainMult}`);
+  if (sc.mults.autoCastDmgMult) lines.push(`⚡ 自動施法傷害 ×${sc.mults.autoCastDmgMult}`);
   if (sc.mults.skillDmgMultMap) {
     for (let sid in sc.mults.skillDmgMultMap) {
       let snm = (DB.skills && DB.skills[sid] && DB.skills[sid].n) || sid;
@@ -3518,7 +3673,7 @@ function rsBuildStoneDescHTML(stoneInst) {
   let effPct = rsEffectivePowerPct(stoneInst);
   let qm = rsQualityMeta(stoneInst.relicPowerPct || 10, stoneInst.relicStar || 0);
   let sc = rsComputeScaledStone(stoneInst);
-  let lines = rsFormatStoneBriefEffects(sc);
+  let lines = rsFormatStoneBriefEffects(sc, { html: true });
   let starTxt = (stoneInst.relicStar || 0) > 0 ? ` <span style="color:#fbbf24;">${'★'.repeat(stoneInst.relicStar)}</span>` : '';
   let tagBadges = rsFormatTagBadgesHtml(stoneInst);
   let html = `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;border:1px solid ${qm.border};background:${qm.bg};">`;
@@ -3568,7 +3723,7 @@ function rsBuildHostSocketsHTML(hostItem) {
     let effPct = rsEffectivePowerPct(st);
     let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
     let sc = rsComputeScaledStone(st);
-    let brief = rsFormatStoneBriefEffects(sc).slice(0, 3).join('；');
+    let brief = rsFormatStoneBriefEffects(sc, { html: true }).slice(0, 3).join('；');
     let tagBadges = rsFormatTagBadgesHtml(st);
     let conflict = hostKey ? cmap.inactiveSlots.get(`${hostKey}:${i}`) : null;
     if (conflict) {

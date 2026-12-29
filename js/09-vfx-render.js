@@ -2149,7 +2149,8 @@ function _renderMobsImpl() {
             }
 
             let _badgeTags = '';
-            let _eleBadge = (_showMobEleFlag && m.e && m.e !== 'none')
+            // 若統一標籤系統已載入且狀態列開啟，屬性徽章由 renderMobTagStripHtml(m, { showEle: _showMobEleFlag }) 統一呈現；若關閉狀態列則退回顯示 _eleBadge 保留複眼價值
+            let _eleBadge = ((!_showMobStatus || typeof renderMobTagStripHtml !== 'function') && _showMobEleFlag && m.e && m.e !== 'none')
                 ? `<span class="px-1 rounded text-[10px] font-bold border" style="color:${(typeof RELIC_ELE_COLOR !== 'undefined' && RELIC_ELE_COLOR[m.e]) || '#cbd5e1'};background:rgba(15,23,42,.72);border-color:${(typeof RELIC_ELE_COLOR !== 'undefined' && RELIC_ELE_COLOR[m.e]) || '#cbd5e1'};" title="敵人屬性（巨大螞蟻的複眼）">${(typeof RELIC_ELE_LABEL !== 'undefined' && RELIC_ELE_LABEL[m.e]) || ''}屬性</span>`
                 : '';
             if(_showMobStatus && m.st) {   // 🩹 狀態開關關閉時不顯示異常狀態徽章
@@ -2163,7 +2164,11 @@ function _renderMobsImpl() {
             if(_showMobStatus && m._grace) _badgeTags = `<span class="px-1 rounded bg-red-950/80 grace-badge text-[10px] font-bold">席琳恩賜</span>` + (_badgeTags ? ' ' + _badgeTags : '');
             if(_showMobStatus && m._reflectWallWarn && state.ticks < m._reflectWallWarn.activateTick) { let _rwWK = { melee: '近距離', ranged: '遠距離', magic: '魔法' }[m._reflectWallWarn.kind] || ''; let _rwWSec = Math.max(1, Math.ceil((m._reflectWallWarn.activateTick - state.ticks) / 10)); _badgeTags = `<span class="px-1 rounded bg-amber-950/90 text-amber-300 border border-amber-400/75 text-[10px] font-bold">⏳將反射${_rwWK} ${_rwWSec}s</span>` + (_badgeTags ? ' ' + _badgeTags : ''); }
             if(_showMobStatus && m._reflectWall && state.ticks <= m._reflectWall.until) { let _rwK = { melee: '近距離', ranged: '遠距離', magic: '魔法' }[m._reflectWall.kind] || ''; _badgeTags = `<span class="px-1 rounded ${m._reflectWall.block ? 'bg-violet-950/80 text-violet-300' : 'bg-red-950/80 text-red-300'} text-[10px] font-bold">${m._reflectWall.block ? '免疫' : '反射'}${_rwK}</span>` + (_badgeTags ? ' ' + _badgeTags : ''); }   // 🌅 恐怖的面貌（免疫·紫）／血壁空間（反射·紅）自增益徽章
-            // 🔧 頭目標籤：BOSS 名字下方常駐金色「頭目」標籤（置於最前）；🩹 狀態開關關閉時亦隱藏
+            // 🔧 頭目標籤：BOSS 名字下方常駐金色「頭目」標籤（置於最前）；🏷️ v4.65 統一主種族標籤徽章（命中裝備遺物石標籤時自動發光＋▲）
+            if(_showMobStatus && typeof renderMobTagStripHtml === 'function') {
+                let _utag = renderMobTagStripHtml(m, { compact: true, showEle: _showMobEleFlag });
+                if (_utag) _badgeTags = _utag + (_badgeTags ? ' ' + _badgeTags : '');
+            }
             if(_showMobStatus && m.boss) _badgeTags = `<span class="px-1 rounded bg-amber-900/80 text-amber-200 text-[10px] font-bold border border-amber-500/60">頭目</span>` + (_badgeTags ? ' ' + _badgeTags : '');
             if(_showMobStatus && m._squadP > 1) { let _sqTip = `多角色組隊縮放：有效人數 ×${m._squadP}（HP ×${m._squadHpMult || m._squadP}${m._squadDrAdd ? `・DR +${m._squadDrAdd}` : ''}${m._squadDmgMult > 1 ? `・傷害 +${Math.round((m._squadDmgMult - 1) * 100)}%` : ''}${m._squadAcAdd < 0 ? `・AC ${m._squadAcAdd}` : ''}${m._squadMrAdd > 0 ? `・MR +${m._squadMrAdd}` : ''}${m._squadEleResPct > 0 ? `・四屬抗 +${m._squadEleResPct}%` : ''}${m._squadMagicDrPct > 0 ? `・魔減 ${m._squadMagicDrPct}%` : ''}）`; _badgeTags = (_badgeTags ? _badgeTags + ' ' : '') + `<span class="px-1 rounded bg-sky-950/85 text-sky-200 border border-sky-500/50 text-[10px] font-bold" title="${_sqTip}">${m.boss ? '👑' : '👥'}隊伍×${m._squadP}</span>`; }
             if(_showMobStatus && m._egSpecial && m._egBadge) _badgeTags = (_badgeTags ? _badgeTags + ' ' : '') + `<span class="px-1 rounded bg-amber-950/90 text-yellow-200 border border-yellow-400/75 text-[10px] font-bold">${m._egBadge}</span>`;
@@ -2268,7 +2273,7 @@ function _renderMobsImpl() {
                         <div class="flex flex-wrap justify-center items-center gap-1 text-sm mb-1 mob-name">
                             ${_abyssTag}<span class="${getMobNameClass(m)}" title="${m.n}${m._npcClanName ? '・' + m._npcClanName : ''}"${(typeof pvpNameStyle === 'function') ? pvpNameStyle(m) : ''}>${m.n}</span>${_npcClanNameTag}
                         </div>
-                        <div class="mob-badge-row">`;
+                        <div class="mob-badge-row" style="position:relative;z-index:6;">`;
             let _shellMid = `</div>
                         <div class="flex justify-center mb-1 mob-img-wrap">
                             <span class="mob-img-inner${_innerAnimCls}${_mobNormCls}"${_mobNormStyle}>${_shadowLayer}<img src="${_mi.src}" data-fb="${_mi.fb.concat(['https://placehold.co/100x100/1e293b/ffffff?text=?']).join('|')}" alt="${m.n}" onerror="_mobImgErr(this)" class="w-24 h-24 p-1 object-contain pointer-events-none${m._grace ? ' grace-glow' : ''}">${_weaponLayer}${_weaponLayer2}${_npcClanCrown}</span>

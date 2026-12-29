@@ -1228,12 +1228,12 @@ d.mr += (baseMr + bonusMr);
     // 🏺 人面獅身的漆黑羽翼（drPerEr）：傷害減免 +（完整 ER ÷ N）。ER 的迴避效益遞減由 effResistPct 處理，此處不設上限。
     if (p.eq) { for (let _dk in p.eq) { let _de = p.eq[_dk]; if (!_de) continue; let _dd = DB.items[_de.id];
         if (_dd && _dd.drPerEr) d.dr += relicDrPerErBonus(d.er, _dd.drPerEr); } }
-    // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受重擊後 3 秒 MR-100（js/04 授予·js/03 到期重算；置於所有 MR 來源之後·可為負值＝魔法傷害被放大）
+    // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受重擊後 3 秒 MR-100（js/04 授予·js/03 到期重算；置於所有 MR 來源之後·可為負值＝魔法傷害被放大；含遺物石串聯）
     d.mr += golemMarkMrPenalty(
         (p._golemMrDebuffUntil || 0) > state.ticks,
-        !!(p.eq && p.eq.helm && (DB.items[p.eq.helm.id] || {}).golemMarkDebuff));
-    // 🏺 v3.7.54 專精劍術的魔劍士之刀（spellbladeBuff）：消耗MP施放傷害法術後 10 秒·依法術階級提升近傷/近命（1:+1 2:+2 3:+3 4:+6 5:+9 6:+12 7:+15 8:+18 9:+21 10:+25）
-    if ((p._spellbladeUntil || 0) > state.ticks && p.eq && p.eq.wpn && (DB.items[p.eq.wpn.id] || {}).spellbladeBuff) {
+        !!(p.eq && p.eq.helm && (DB.items[p.eq.helm.id] || {}).golemMarkDebuff) || (typeof rsHasFlag === 'function' && rsHasFlag(p, 'golemMarkDebuff')));
+    // 🏺 v3.7.54 專精劍術的魔劍士之刀（spellbladeBuff）：消耗MP施放傷害法術後 10 秒·依法術階級提升近傷/近命（1:+1 2:+2 3:+3 4:+6 5:+9 6:+12 7:+15 8:+18 9:+21 10:+25；含遺物石串聯）
+    if ((p._spellbladeUntil || 0) > state.ticks && ((p.eq && p.eq.wpn && (DB.items[p.eq.wpn.id] || {}).spellbladeBuff) || (typeof rsHasFlag === 'function' && rsHasFlag(p, 'spellbladeBuff')))) {
         let _sbB = spellbladeMeleeBonus(p._spellbladeTier);
         d.meleeDmg += _sbB; d.meleeHit += _sbB;
     }

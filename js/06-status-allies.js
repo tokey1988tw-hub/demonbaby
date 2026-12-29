@@ -1296,7 +1296,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (!_grazeA && wpn && wpn.dblStrikeRate && Math.random() * 100 < wpn.dblStrikeRate) { _dualX2A = true; dmg = Math.max(1, dmg * 2); }   // 🏺 v3.7.20 艾爾摩古戰場巨劍（傭兵）：3% 機率 2 倍傷害
         if (wpn && wpn.hardSkinMult && _hsT > 0) dmg = Math.max(1, Math.floor(dmg * wpn.hardSkinMult));   // 🦀 目標有硬皮→一般攻擊傷害×1.5（傭兵鏡像玩家）
         if (wpn && wpn.softMult && _hsT <= 0) dmg = Math.max(1, Math.floor(dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：對「無硬皮」敵人傷害×1.3（傭兵鏡像玩家）
-        { let _fhmA = wpn && (_allyInTriple ? (!_allyTripleFhmUsed ? wpn.fullHpMultTriple : null) : wpn.fullHpMult); if (_fhmA && t.curHp === t.hp) { dmg = Math.max(1, Math.floor(dmg * _fhmA)); if (_allyInTriple) _allyTripleFhmUsed = true; } }   // 🏺 遺忘者的狙擊弓：三重矢對滿血×2（每次施放最多 1 箭·對齊玩家「僅第一箭」·防第1箭擊殺滿血怪後轉目標再吃×2）／一般攻擊對滿血×3（傭兵鏡像玩家·_allyInTriple 區分兩者）
+        { let _rsTri = (_allyInTriple && !_allyTripleFhmUsed && typeof rsGetTripleFullHpMult === 'function') ? (rsGetTripleFullHpMult(ally) || 1) : 1; let _fhmA = _allyInTriple ? (!_allyTripleFhmUsed ? Math.max((wpn && wpn.fullHpMultTriple) || 1, _rsTri) : 1) : ((wpn && wpn.fullHpMult) || 1); if (_fhmA > 1 && t.curHp === t.hp) { dmg = Math.max(1, Math.floor(dmg * _fhmA)); if (_allyInTriple) _allyTripleFhmUsed = true; } }   // 🏺 遺忘者的狙擊弓／遺物石：三重矢對滿血×N（每次施放最多 1 箭）／一般攻擊對滿血×3（傭兵鏡像玩家）
         if (wpn && wpn.silencedBonusDmg && t.st && t.st.magicseal > 0) dmg += wpn.silencedBonusDmg;   // 🏺 沉默的毒液：對沉默(magicseal)敵人額外固定傷害 +20（傭兵鏡像玩家）
         if (wpn && wpn.poisonedBonusDmg && t.st && t.st.poison > 0) dmg += wpn.poisonedBonusDmg;   // 🐍 艾庫卡伊拉的毒牙：對中毒敵人額外固定傷害 +15（傭兵鏡像玩家）
         if (wpn && wpn.slowedBonusDmg && t.st && t.st.slow > 0) dmg += wpn.slowedBonusDmg;   // 🐍 艾庫艾托的鞭笞藤：對緩速敵人額外固定傷害 +10（傭兵鏡像玩家）
@@ -1306,7 +1306,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (wpn && wpn.immParalyzeBonusDmg && (t.boss || t.immParalyze || t.immStun)) dmg += wpn.immParalyzeBonusDmg;   // 🏺 屍毒之針：對免疫麻痺目標額外固定傷害 +N（傭兵鏡像玩家）
         if (wpn && wpn.slowScaleDmg) dmg += Math.max(0, Math.floor((((ally.d && ally.d.aspd) || 0) - 0.10) / 0.05));   // 🏺 v3.6.44 大地碎裂劍（傭兵鏡像）：攻擊間隔每慢 0.05 秒近傷 +1
         if (_ocA && _ocA.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocA.dmgMult));   // ⚡ v4.5 傭兵主手超頻第二段最終傷害
-        if (wpn && wpn.pierceMainMult) dmg = Math.max(1, Math.floor(dmg * wpn.pierceMainMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：一般攻擊主目標傷害 ×1.3
+        { let _aRsPM = (typeof rsGetPierceConfig === 'function') ? rsGetPierceConfig(ally) : null; let _aPmm = Math.max((wpn && wpn.pierceMainMult) || 1, (_aRsPM && _aRsPM.mainMult) || 1); if (_aPmm > 1) dmg = Math.max(1, Math.floor(dmg * _aPmm)); }   // 🏺 v3.6.44+v4.65 艾爾摩尖頭槍／遺物石（傭兵鏡像）：一般攻擊主目標傷害 ×N
         if (wpn && wpn.selfBreakProc && Math.random() < 0.03) { dmg = Math.max(1, Math.floor(dmg * 1.5)); if (!ally.statuses) ally.statuses = {}; ally.statuses.broken = (wpn.selfBreakProc.dur || 5) * 10; }   // 🐍 v3.1.76 特產易碎泥偶（傭兵）：3% 傷害×1.5＋自身壞物術（期間傷害-20%·鏡像玩家 js/04:122）
         if (ally.d && ally.d.instakillFull && t.curHp === t.hp) { let _rif = mapState.mobs.findIndex(m => m && m.uid === t.uid); if (_rif !== -1 && tryInstakill(t, { p: ally.d.instakillFull, tag: null }, `【協力·${ally._allyName}】隱蔽的死亡草葉`, _rif)) return; }   // 🏺 v3.1.76 隱蔽的死亡草葉（傭兵）：命中滿血非BOSS怪機率即死（鏡像玩家 js/04:72）
         markBossPhysicalHit(t);
@@ -1546,10 +1546,10 @@ function allyCastMagic(ally, sk) {
     // 🏺 遺物 烈焰巫師的正式長袍（傭兵）：裝備者施放「燃燒的火球」時化為「爆裂的火球」（傭兵施放此技即視為已習得·MP 差額由外層 inline cost 承擔·忽略 4 點微差）
     if (sk === DB.skills.sk_fireball && ally && ally.eq && ally.eq.armor && DB.items[ally.eq.armor.id] && DB.items[ally.eq.armor.id].fireballBurst) sk = DB.skills.sk_fireball_burst;
     if (typeof _allySpriteTrigger === 'function') _allySpriteTrigger(ally, 'skill', sk && sk.n);   // 🤝 v3.0.70 隊員戰場 sprite：施法動作
-    // 🏺 v3.7.54 專精劍術的魔劍士之刀（傭兵鏡像）：施放傷害法術後 10 秒依階級提升近傷/近命，並記錄最後施放法術屬性供 getWpnEle 使用。
-    if (sk && sk.type === 'atk' && ally && ally.eq && ally.eq.wpn) {
-        let _sbw = DB.items[ally.eq.wpn.id];
-        if (_sbw && _sbw.spellbladeBuff) {
+    // 🏺 v3.7.54 專精劍術的魔劍士之刀（傭兵鏡像＋遺物石串聯）：施放傷害法術後 10 秒依階級提升近傷/近命，並記錄最後施放法術屬性供 getWpnEle 使用。
+    if (sk && sk.type === 'atk' && ally) {
+        let _sbw = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
+        if ((_sbw && _sbw.spellbladeBuff) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'spellbladeBuff'))) {
             let _sbEle = spellbladeSkillElement(sk.ele) || null;
             let _sbwWas = (ally._spellbladeUntil || 0) > state.ticks && ally._spellbladeTier === (sk.tier || 1) && ally._spellbladeEle === _sbEle;
             ally._spellbladeUntil = state.ticks + spellbladeDurationTicks(); ally._spellbladeTier = sk.tier || 1; ally._spellbladeEle = _sbEle;
@@ -2502,6 +2502,7 @@ function allyOnHitEffects(ally, t, res) {
             let _pT = _allyPierce ? others : [others[Math.floor(Math.random() * others.length)]];
             let _pd = res.dmg;
             if (wpn.pierceSubMult) _pd = Math.max(1, Math.floor(_pd * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：穿透波及目標傷害 −10%（res.dmg 未含主目標 ×1.3 加成）
+            else if (_aRsP && _aRsP.subMult < 1) _pd = Math.max(1, Math.floor(_pd * _aRsP.subMult));
             if (_allyPierce) {
                 let _pRef = (typeof consumeHardSkinRefund === 'function')
                     ? consumeHardSkinRefund(res, mobHardSkin(t), 1.0, true)

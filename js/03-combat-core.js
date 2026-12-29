@@ -3158,7 +3158,7 @@ function weakExposeMaxLayers() { return hasMastery('k_chainblade') ? 5 : 3; }   
 function playerCanWeakExpose() {
     let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
     if (!wpn || wpn.isBow || wpn.ranged) return false;   // 近距離武器專用
-    return !!wpn.weakExpose || hasMastery('k_weakness');   // 鎖鏈劍 或 🏅 弱點精通（任意近戰武器）
+    return !!wpn.weakExpose || hasMastery('k_weakness') || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'weakExpose'));   // 鎖鏈劍 或 🏅 弱點精通 或 💎 鎖鏈劍遺物石
 }
 function applyPlayerWeakExpose(target) {
     if (!target || target.curHp <= 0) return;

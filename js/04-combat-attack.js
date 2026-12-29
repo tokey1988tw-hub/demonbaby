@@ -804,7 +804,7 @@ function playerAttack() {
         if (_ocMain && _ocMain.dmgMult > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _ocMain.dmgMult));   // ⚡ v4.5 極速超頻第二段（>2.00×）：普攻最終傷害等比放大
         if (player._polyDragonDmgPct > 0 && (target.race || '') === '龍') result.dmg = Math.max(1, Math.floor(result.dmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.15 【傳說】屠龍者變身：對龍族最終傷害加成
         var _dmgBeforeMainMult = result.dmg;   // 🏺 v3.6.44 艾爾摩尖頭槍：穿透波及傷害以「主目標加成前」為基準
-        if (wpn && wpn.pierceMainMult) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.pierceMainMult));   // 🏺 v3.6.44 艾爾摩尖頭槍：一般攻擊主目標傷害 ×1.3
+        { let _rsPMain = (typeof rsGetPierceConfig === 'function') ? rsGetPierceConfig(player) : null; let _pmm = Math.max((wpn && wpn.pierceMainMult) || 1, (_rsPMain && _rsPMain.mainMult) || 1); if (_pmm > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _pmm)); }   // 🏺 v3.6.44+v4.65 艾爾摩尖頭槍／遺物石：一般攻擊主目標傷害 ×N
         let _wasFullHp = (target.curHp === target.hp);   // ⚡ v6.0 暗影之足：追擊者 滿血首擊判定
         let _mEle = (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none';
         if (typeof egProcessMobIncomingDmg === 'function') result.dmg = egProcessMobIncomingDmg(target, result.dmg, player, !result.ranged, _mEle);
@@ -1909,11 +1909,12 @@ function raceDrStep(multiplier, percent) {
 function raceDrMult(entity, mob) {
     if (!entity || !mob || !mob.race) return 1;
     let m = 1;
+    const _matchDr = (want) => (typeof rsRaceSpecMatches === 'function') ? rsRaceSpecMatches(mob, want) : (mob.race === want);
     if (entity.eq) {
-        for (let k in entity.eq) { let e = entity.eq[k]; if (!e) continue; let dd = DB.items[e.id]; if (!dd || !dd.raceDr) continue; if (dd.raceDr.race === mob.race) m = raceDrStep(m, dd.raceDr.pct); }
+        for (let k in entity.eq) { let e = entity.eq[k]; if (!e) continue; let dd = DB.items[e.id]; if (!dd || !dd.raceDr) continue; if (_matchDr(dd.raceDr.race)) m = raceDrStep(m, dd.raceDr.pct); }
     }
     if (entity._rsCombat && Array.isArray(entity._rsCombat.mults)) {
-        for (const mu of entity._rsCombat.mults) { if (mu.raceDr && mu.raceDr.race === mob.race) m = raceDrStep(m, mu.raceDr.pct); }
+        for (const mu of entity._rsCombat.mults) { if (mu.raceDr && _matchDr(mu.raceDr.race)) m = raceDrStep(m, mu.raceDr.pct); }
     }
     return m;
 }
@@ -2391,7 +2392,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
           if (typeof lrDmgTakenMult === 'function') _drMult *= lrDmgTakenMult(player, false, !!(mob && mob.ranged));   // ⚔️👑🏹🔮🗡️🌀 v5.4~v5.6 天堂R 減傷（含梅比烏斯遠距減免）
           if (typeof lrP9DmgTakenMult === 'function') _drMult *= lrP9DmgTakenMult(player);   // 🏹 v6.3 燃燒之箭／魔法之盾承傷減免
           if (typeof lrP10DmgTakenMult === 'function') _drMult *= lrP10DmgTakenMult(player, mob, false);   // ✨ v7.1 Phase 10 援護盟友／高崙／變形虛化／甦生護體減免
-          if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player); // 💎 v7.0 遺物石專屬減傷
+          if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player); // 💎 v7.0 遺物石專屬減傷（種族減傷由下方 raceDrMult 單點乘算）
           if (player.d && player.d.overConDrPct > 0) _drMult *= (1 - player.d.overConDrPct / 100);   // 🎯 v4.59 體質 101~500 超越紅利：承傷 -1%/10點（上限 -40%）
           _drMult = Math.max(0.30, _drMult);   // 🎯 v4.59 全系統百分比承傷減免硬封頂 70%（至少承受 30% 傷害，杜絕準無敵）
           totalDmg = Math.max(0, Math.floor(totalDmg * _drMult)); }
@@ -2485,13 +2486,14 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
                 if (_ctm) procFreeMagicSkill(_ctm, 'sk_tornado', 0, false, _ctd);
             }
         }
-        // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受到重擊時 MR-100·持續 3 秒（js/02 消費入 d.mr·js/03 到期重算）
-        if (heavy && player.eq && player.eq.helm) {
-            let _gmd = DB.items[player.eq.helm.id];
-            if (_gmd && _gmd.golemMarkDebuff) {
+        // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受到重擊時 MR-100·持續 3 秒（js/02 消費入 d.mr·js/03 到期重算；含遺物石串聯）
+        if (heavy) {
+            let _gmd = (player.eq && player.eq.helm) ? DB.items[player.eq.helm.id] : null;
+            let _gmHas = !!((_gmd && _gmd.golemMarkDebuff) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'golemMarkDebuff')));
+            if (_gmHas) {
                 let _gmWas = (player._golemMrDebuffUntil || 0) > state.ticks;
                 player._golemMrDebuffUntil = state.ticks + golemMarkDurationTicks();
-                if (!_gmWas) { calcStats(); logCombat(`<span class="text-rose-300">【${_gmd.n}】重擊震裂了印記，MR-100（3 秒）！</span>`, 'enemy'); }
+                if (!_gmWas) { calcStats(); logCombat(`<span class="text-rose-300">【${(_gmd && _gmd.golemMarkDebuff && _gmd.n) || '高崙的生命印記'}】重擊震裂了印記，MR-100（3 秒）！</span>`, 'enemy'); }
             }
         }
         if (totalDmg > 0 && typeof applyPlayerHitstun === 'function') applyPlayerHitstun();   // ⚔️ 天堂職業硬直：被物理直接命中→延遲下次攻擊
@@ -2673,7 +2675,7 @@ function mercAggroWeight(c) {
 // 🏺 v3.6.44 石化魔法的精髓（relic_petrify_essence·頭盔）：受石化→石化時間減半＋10 秒「石化精髓」buff（DR+50/MR+50·runtime 欄位不入檔）
 function stoneEssenceMr() { return ((player._stoneEssUntil || 0) > state.ticks) ? 50 : 0; }
 function stoneEssenceDr() { return ((player._stoneEssUntil || 0) > state.ticks) ? 50 : 0; }
-function hasStoneEssenceHelm() { return !!(player.eq && player.eq.helm && (DB.items[player.eq.helm.id] || {}).stoneEssence); }
+function hasStoneEssenceHelm() { return !!(player.eq && player.eq.helm && (DB.items[player.eq.helm.id] || {}).stoneEssence) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'stoneEssence')); }
 // 🐾 v3.2.82 寵物被攻擊權重（物理/魔法受害者池共用）：預設吃 PET_KIND_WEIGHT（phys4/spec3/mag2）；PET_AGGRO_OVERRIDE 個別覆寫（用戶指定杜賓狗系/狼系物理寵降為 3）。
 const PET_AGGRO_OVERRIDE = { '杜賓狗': 3, '高等杜賓狗': 3, '狼': 3, '高等狼': 3, '災厄蜥蜴': 5 };   // 🦎 v3.6.43 災厄蜥蜴＝坦型（用戶規格受擊權重 5）
 function petAggroWeight(p) { if (!p) return 2; if (PET_AGGRO_OVERRIDE[p.form] != null) return PET_AGGRO_OVERRIDE[p.form]; let d = (typeof PET_BOOK !== 'undefined') && PET_BOOK[p.form]; return (d && PET_KIND_WEIGHT[d.kind]) || 2; }
@@ -2921,10 +2923,10 @@ function _enemyAttackAllyInner(mob, ally, isBasicAttack = false) {
     if (isBasicAttack && typeof egOnMobDealHit === 'function') egOnMobDealHit(mob, ally, totalDmg);
     if (typeof triggerShilenGuardianShield === 'function') triggerShilenGuardianShield(ally, true);
     if (isBasicAttack && totalDmg > 0) corrosiveJellySkinOnBasicHit(mob, ally);
-    // 🏺 v3.7.52 高崙的生命印記（傭兵）：受到重擊時 MR-100·3 秒（js/02 通用消費·js/03 到期重算）
-    if (heavy && ally.eq && ally.eq.helm) {
-        let _gmda = DB.items[ally.eq.helm.id];
-        if (_gmda && _gmda.golemMarkDebuff) {
+    // 🏺 v3.7.52 高崙的生命印記（傭兵）：受到重擊時 MR-100·3 秒（js/02 通用消費·js/03 到期重算；含遺物石串聯）
+    if (heavy) {
+        let _gmda = (ally.eq && ally.eq.helm) ? DB.items[ally.eq.helm.id] : null;
+        if ((_gmda && _gmda.golemMarkDebuff) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'golemMarkDebuff'))) {
             let _gmaWas = (ally._golemMrDebuffUntil || 0) > state.ticks;
             ally._golemMrDebuffUntil = state.ticks + golemMarkDurationTicks();
             if (!_gmaWas && typeof _allyLevelRecompute === 'function') _allyLevelRecompute(ally);
@@ -3930,7 +3932,7 @@ function _applyMobMagicInner(mob, sk) {
           if (typeof lrDmgTakenMult === 'function') _drMult *= lrDmgTakenMult(player, true, false);                   // ⚔️👑🏹🔮🗡️🌀 v5.4~v5.6 天堂R 魔法減傷（含影之防護：命運）
           if (typeof lrP9DmgTakenMult === 'function') _drMult *= lrP9DmgTakenMult(player);                           // 🏹 v6.3 燃燒之箭／魔法之盾承傷減免
           if (typeof lrP10DmgTakenMult === 'function') _drMult *= lrP10DmgTakenMult(player, mob, true);               // ✨ v7.1 Phase 10 援護盟友／變形虛化／甦生護體法傷減免
-          if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player);                         // 💎 v7.0 遺物石專屬減傷
+          if (typeof rsGetDmgTakenMult === 'function') _drMult *= rsGetDmgTakenMult(player);                    // 💎 v7.0 遺物石專屬減傷（種族減傷由下方 raceDrMult 單點乘算）
           if (typeof rsGetMagicDmgTakenMult === 'function') _drMult *= rsGetMagicDmgTakenMult(player);               // 🔷 v7.5 符文之語【秘法聖盾】承受魔法傷害 -12%
           if (player.d && player.d.overConDrPct > 0) _drMult *= (1 - player.d.overConDrPct / 100);                  // 🎯 v4.59 體質 101~500 超越紅利：承傷 -1%/10點（上限 -40%）
           _drMult = Math.max(0.30, _drMult);                                                                        // 🎯 v4.59 全系統百分比承傷減免硬封頂 70%（至少承受 30% 傷害，杜絕準無敵）
