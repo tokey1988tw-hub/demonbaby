@@ -864,7 +864,7 @@ function _migrateMercPoly(ally) {
     return true;
 }
 // 傭兵可記憶的「喝水＋技能設定」欄位（跨解散/重新招募沿用；戰力快照仍每次重建，只有這些偏好還原）
-const MERC_PREF_FIELDS = ['_atkSkill', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
+const MERC_PREF_FIELDS = ['_atkSkill', '_atkSkill2', '_atkSkill3', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
 // 解散/重新招募前呼叫：把該傭兵當前設定存入 owner.mercPrefs（預設 player；鍵＝enSeed·同一角色再次招募即還原）
 function snapshotMercPrefs(ally, owner) {
     try {
@@ -964,7 +964,11 @@ function buildAlly(slotN) {
     ally.exp = 0;   // 🤝 當前等級的經驗進度（升級時歸零再累積）
     ally._expGained = 0;   // 🤝 受雇期間「賺到的經驗總量」（含已被即時升級消耗的）→ 解雇時 delta-merge 加回該存檔角色（多開安全）
     ally._alignmentDelta = 0;   // 🤝 受雇期間實際取得的性向差額；與經驗一起進待領帳本，避免直接覆寫來源角色存檔
-    ally._atkSkill = (ally.config && ally.config.selAtkSkill) || '';   // 攻擊技能選擇（快照；法師施法 / 妖精三重矢）
+    ally._atkSkill = (ally.config && ally.config.selAtkSkill) || '';   // 攻擊技能選擇（快照；主攻 1）
+    ally._atkSkill2 = (ally.config && ally.config.selAtkSkill2) || ''; // ⏱️ v4.65.5 攻擊循環主攻 2（次級）
+    ally._atkSkill3 = (ally.config && ally.config.selAtkSkill3) || ''; // ⏱️ v4.65.5 攻擊循環主攻 3（填充）
+    ally.cds = (ally.cds && typeof ally.cds === 'object') ? Object.assign({}, ally.cds, { atkSkillCds: {} }) : { atkSkillCds: {} };   // ⏱️ 新招募不繼承來源存檔殘留獨立冷卻
+    ally._atkBackoff = {};
     ally._healSkill = '';   // 🤝 v2.6.53 用戶選A：招募「不自動繼承治癒技」→傭兵預設攻擊優先（不再因來源角色有設治癒魔法就一直自動補血、把攻擊技/攻擊魔法回合吃光）。想要傭兵補血→於隊伍面板「治癒魔法」下拉手動指定(setAllyHealSkill·即時生效)。⚠️只影響「新招募」：已在隊傭兵的 _healSkill 早存於存檔·buildAlly 只在招募跑·不受影響（原：(ally.config&&ally.config.selHealSkill)||''）
     ally._convertSkill = (ally.config && ally.config.selConvertSkill) || '';   // 🔄 v2.6.4 轉換技能選擇（快照·可於隊伍面板改）：type:'convert' 或 立方和諧
     ally._healHpPct = 70;   // 🤝 治癒施放 HP% 門檻預設（可於隊伍面板改）
@@ -2790,20 +2794,18 @@ function allyWarriorAct(ally) {
 function allyFencerAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) { allyAttackOnce(ally); return false; }
     let skId = ally._atkSkill, sk = DB.skills[skId], d = ally.d || {};
-    let _fCds = (ally._fencerSkCds = ally._fencerSkCds || {});
     let wpn = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
-    if (sk && sk.type === 'atk' && sk.fencerAtk && wpn && !wpn.isBow && !wpn.ranged && (_fCds[skId] || 0) <= state.ticks) {
+    let _fCdOk = (typeof getSkillCdLeft !== 'function') || getSkillCdLeft(ally, skId) <= 0;
+    if (sk && sk.type === 'atk' && sk.fencerAtk && wpn && !wpn.isBow && !wpn.ranged && _fCdOk) {
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
         cost = _allyWpnFullHpMpHalf(ally, cost);
         if ((ally.mp || 0) >= cost) {
-            let _cdTicks = sk.cdTicks || 40;
             let _fxKey = sk.fxKey || sk.n;
             if (typeof _allySpriteTrigger === 'function') { try { _allySpriteTrigger(ally, 'skill', skId); } catch(e){} }
             if (sk.fencerAtk === 'hellfire' || sk.fencerAtk === 'espada') {
                 let targets = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
                 if (targets.length) {
-                    if (allyHasMastery(ally, 'f_flame')) _cdTicks = Math.max(20, Math.floor(_cdTicks * 0.70));
-                    ally.mp -= cost; allyManaMasteryRefund(ally, cost); _fCds[skId] = state.ticks + _cdTicks;
+                    ally.mp -= cost; allyManaMasteryRefund(ally, cost);
                     let _base = sk.fencerAtk === 'espada'
                         ? (85 + (ally.lv || 1) * 1.8 + ((d.meleeDmg || 0) + (d.extraDmg || 0)) * 2.0) * (allyHasMastery(ally, 'f_blade') ? 1.20 : 1.0)
                         : (65 + (ally.lv || 1) * 1.4 + ((d.meleeDmg || 0) + (d.extraDmg || 0)) * 1.5) * (allyHasMastery(ally, 'f_flame') ? 1.45 : 1.0);
@@ -2827,8 +2829,7 @@ function allyFencerAct(ally) {
                     return true;
                 }
             } else {
-                if (allyHasMastery(ally, 'f_blade')) _cdTicks = Math.max(15, Math.floor(_cdTicks * 0.75));
-                ally.mp -= cost; allyManaMasteryRefund(ally, cost); _fCds[skId] = state.ticks + _cdTicks;
+                ally.mp -= cost; allyManaMasteryRefund(ally, cost);
                 let _hits = sk.hits || 1, _tot = 0;
                 for (let _h = 0; _h < _hits; _h++) {
                     if (!t || t.curHp <= 0) break;
@@ -2894,13 +2895,24 @@ function allyFencerAct(ally) {
 //    只放魔法類（傷害 dmgDice/multiDmg→allyCastMagic 本就不扣MP＝免費；狀態/即死→allyCastNonDamage 由 _allyRoyalFreeCast 旗標令 cost=0）；呼喚盟友(callAllies)/物理技不走此免費加放。
 let _allyRoyalFreeCast = false;
 function allyRoyalFreeCast(ally) {
-    let sk = DB.skills[ally && ally._atkSkill];
-    if (!sk || sk.type !== 'atk') return;
-    _allyRoyalFreeCast = true;
-    try {
-        if (sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) allyCastMagic(ally, sk);   // 傷害魔法（allyCastMagic 不扣 MP＝免費）
-        else if (sk.status || sk.instakill) allyCastNonDamage(ally, sk);                          // 狀態/即死（_allyRoyalFreeCast→cost=0）
-    } finally { _allyRoyalFreeCast = false; }
+    if (!ally) return;
+    let _t = (typeof getTarget === 'function') ? getTarget() : null;
+    let _slots = [ally._atkSkill, ally._atkSkill2, ally._atkSkill3];
+    for (let _sid of _slots) {
+        let sk = _sid && DB.skills[_sid];
+        if (!sk || sk.type !== 'atk' || sk.healSlot) continue;
+        if (typeof allySkillElementOk === 'function' && !allySkillElementOk(ally, _sid)) continue;
+        let _rcKey = (typeof getSkillNoRecastStatusKey === 'function') ? getSkillNoRecastStatusKey(sk) : sk.noRecastStatus;
+        if (_rcKey && _t && _t.st && _t.st[_rcKey] > 0) continue;
+        if (sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
+            _allyRoyalFreeCast = true;
+            try { allyCastMagic(ally, sk); } finally { _allyRoyalFreeCast = false; }
+            return;
+        } else if (sk.status || sk.instakill) {
+            _allyRoyalFreeCast = true;
+            try { if (allyCastNonDamage(ally, sk)) return; } finally { _allyRoyalFreeCast = false; }
+        }
+    }
 }
 // 👑 王族協力一次行動：依設定攻擊技能施放——呼喚盟友（callAllies・所有上場傭兵立即各發動一次額外一般攻擊）、傷害魔法（v2.7.92·王族 Lv10/20 可學一二階＋魔法精通三~五階·比照騎士走 allyCastMagic）、非傷害狀態/即死技（allyCastNonDamage）；皆不適用則退回一般攻擊（王者加護被動由 recomputeStats 已套）
 function allyRoyalAct(ally) {
@@ -3295,24 +3307,55 @@ function processAllyStatusTick(ally) {
 function allyAtkSkillInterval(ally, support, current) {
     return arguments.length >= 3 ? nextCastCooldown(current, ally, !!support) : castIntervalTicks(ally, !!support);
 }
-// 以「攻擊技能冷卻(_atkSkillCd)」閘門包住職業 act：冷卻好且有攻擊技→本回合施放該技並重設冷卻；否則暫時清空 _atkSkill 讓職業 act 走各自「普攻」路徑(保留妖精連射/黑妖連擊/法師光箭/幻術奇古獸等)。
+// ⏱️ v4.65.5 傭兵 3 欄攻擊技能優先輪轉（主攻 1 → 次攻 2 → 填充 3）：每回合只挑出第一招「已就緒且條件合法」的技能，只呼叫一次 actFn（絕不雙重普攻）。
+//    若職業 act 因武器/MP/HP 不足退回普攻（回傳 false），將該招短暫退避 2 秒（_atkBackoff），下一回合自動切換下欄！
+const ALLY_ATK_SLOT_FIELDS = ['_atkSkill', '_atkSkill2', '_atkSkill3'];
+function allyPickAtkSkill(ally) {
+    if (!ally) return '';
+    let t = (typeof getTarget === 'function') ? getTarget() : null;
+    if (!t || t.curHp <= 0 || t._dead) return '';
+    let _mpPct = allyCastMpPct(ally);
+    if (_mpPct > 0 && (ally.mp || 0) < (ally.mmp || 0) * _mpPct / 100) return '';
+    let _align = (typeof pvpClampAlignment === 'function') ? pvpClampAlignment(ally.alignmentValue) : (Number(ally.alignmentValue) || 0);
+    let _justMin = (typeof PVP_ALIGN_JUSTICE !== 'undefined') ? PVP_ALIGN_JUSTICE : 1000;
+    for (let i = 0; i < ALLY_ATK_SLOT_FIELDS.length; i++) {
+        let sid = ally[ALLY_ATK_SLOT_FIELDS[i]];
+        if (!sid) continue;
+        let sk = DB.skills[sid];
+        if (!sk || sk.type !== 'atk' || sk.healSlot) continue;
+        if (ally._atkBackoff && (ally._atkBackoff[sid] || 0) > 0) continue;
+        if (typeof allySkillElementOk === 'function' && !allySkillElementOk(ally, sid)) continue;
+        if (sk.reqJustice && _align < _justMin) continue;
+        if (typeof getSkillCdLeft === 'function' && getSkillCdLeft(ally, sid) > 0) continue;
+        let rcKey = (typeof getSkillNoRecastStatusKey === 'function') ? getSkillNoRecastStatusKey(sk) : sk.noRecastStatus;
+        if (rcKey && t.st && t.st[rcKey] > 0) continue;
+        let ikTag = (sk.instakill && sk.instakill.tag) || null;
+        if (ikTag && (t.boss || (typeof mobHasTag === 'function' && !mobHasTag(t, ikTag)))) continue;
+        if (sk.tagReq && typeof mobHasTag === 'function' && !mobHasTag(t, sk.tagReq)) continue;
+        return sid;
+    }
+    return '';
+}
 function allyActWithSkillGate(ally, actFn) {
-    let _sk = ally._atkSkill ? DB.skills[ally._atkSkill] : null;
-    if (_sk && !allySkillElementOk(ally, ally._atkSkill)) _sk = null;   // 🧝 v3.8.5 換屬性後不可用的屬性攻擊技（地面障礙/封印禁地/污濁之水）→視同未設定，走下方普攻分支（會暫清 _atkSkill·職業 act 內部一律退普攻）
-    let _mpPct = allyCastMpPct(ally);   // 🆕 v2.6.27 施法MP門檻：MP% 高於此值才施放攻擊技（0=不限）；未達→退回普攻·且不重設冷卻(MP 回滿即施放)
-    let _mpOk = (_mpPct <= 0) || ((ally.mp || 0) >= (ally.mmp || 0) * _mpPct / 100);
-    // 💙 v3.5.76 究極光裂術（reqJustice）：傭兵以「招募時記錄的來源存檔性向值」判定·非正義（<1000）→本回合退普攻（不設冷卻·同 MP 未達行為）
-    let _justOk = !_sk || !_sk.reqJustice || ((typeof pvpClampAlignment === 'function' ? pvpClampAlignment(ally.alignmentValue) : (Number(ally.alignmentValue) || 0)) >= ((typeof PVP_ALIGN_JUSTICE !== 'undefined') ? PVP_ALIGN_JUSTICE : 1000));
-    if ((ally._atkSkillCd || 0) <= 0 && _sk && _sk.type === 'atk' && _mpOk && _justOk) {   // 技能回合（且 MP 達門檻＋性向門檻）
-        ally._atkSkillCd = allyAtkSkillInterval(ally, false, ally._atkSkillCd); // 設攻擊施法冷卻（即使資源不足也等下一次嘗試）
-        let _didSkill = actFn(ally);
-        if (_didSkill !== true) { ally._atkSkillCd = 0; return false; }   // 資源不足／武器或目標條件不符時，已退回普攻：不誤套施法間隔
-        return true;
-    } else {                                                            // 普攻回合(或 MP 未達門檻)：暫清 _atkSkill→職業 act 內部退回普攻(同步·try/finally 還原)
-        let _save = ally._atkSkill; ally._atkSkill = '';
-        try { actFn(ally); } finally { ally._atkSkill = _save; }
+    let pick = ((ally._atkSkillCd || 0) <= 0) ? allyPickAtkSkill(ally) : '';
+    let _save = ally._atkSkill;
+    if (pick) ally._atkSkillCd = allyAtkSkillInterval(ally, false, ally._atkSkillCd);
+    let _didSkill = false;
+    ally._atkSkill = pick;
+    try {
+        _didSkill = (actFn(ally) === true);
+    } finally {
+        ally._atkSkill = _save;
+    }
+    if (!pick) return false;
+    if (!_didSkill) {
+        ally._atkSkillCd = 0;
+        if (!ally._atkBackoff || typeof ally._atkBackoff !== 'object') ally._atkBackoff = {};
+        ally._atkBackoff[pick] = 20;   // 資源/武器不符退避 2 秒，下回合自動嘗試次攻／填充欄
         return false;
     }
+    if (typeof startSkillCd === 'function') startSkillCd(ally, pick);
+    return true;
 }
 // 🔮 v2.6.4 立方：和諧＝回「全隊」MP（玩家＋全體非倒地傭兵各回 amount·夾各自上限）。玩家 cubeTick(js/07)與傭兵 allyCubeTick 共用。
 function teamRecoverMp(amount) {
@@ -3715,6 +3758,8 @@ function _alliesTickInner() {
         allyMaintainBuffs(ally);   // 🆕 v2.6.8 #1a：每秒自動維持傭兵自我增益 buff（覺醒/加速/狂暴術/神聖武器/屬性buff…）·重算 ally.d 使其生效（須在幻覺 _iRn 擷取前）
         allyTryBluePotion(ally);   // 🔵 隊長勾選自動藍水時，每名傭兵各自消耗隊長庫存並維持藍水
         if ((ally._atkSkillCd || 0) > 0) ally._atkSkillCd--;   // 🔮 攻擊施法冷卻（職業／變身 cast）
+        if (ally.cds && ally.cds.atkSkillCds) for (let _ak in ally.cds.atkSkillCds) { if (ally.cds.atkSkillCds[_ak] > 0) ally.cds.atkSkillCds[_ak]--; }   // ⏱️ v4.65.5 傭兵高階／削弱攻擊技獨立冷卻
+        if (ally._atkBackoff) for (let _bk in ally._atkBackoff) { if (ally._atkBackoff[_bk] > 0) ally._atkBackoff[_bk]--; }   // ⏱️ v4.65.5 傭兵輪轉失敗退避倒數
         if ((ally._healCastCd || 0) > 0) ally._healCastCd--;   // 🔮 治癒施法冷卻（同一速度公式）
         if ((ally._convertSkillCd || 0) > 0) ally._convertSkillCd--;   // 🔮 轉換施法冷卻（同一速度公式）
         if ((ally._purifySkillCd || 0) > 0) ally._purifySkillCd--;   // 🔮 淨化施法冷卻（同一速度公式）

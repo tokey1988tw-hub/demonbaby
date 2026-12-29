@@ -364,9 +364,195 @@ function relicFlywingDouble(t) {
     calcStats(); updateUI();
     return swings > 0;
 }
+// ===== ⏱️ v4.65.5 統一高階攻擊／削弱魔法獨立冷卻系統（1秒 = 10 ticks，剩餘 ticks 倒數制，玩家與傭兵共用）=====
+//   • 獨立冷卻儲存在 actor.cds.atkSkillCds（每 tick 遞減至 0），隨存檔保留、不因 ticks 重置卡死、換圖/無敵人不清除。
+//   • 終極全體 AoE 群組鎖（nuke: 5 秒）防止多招全屏大招互相輪炸；基礎 1~6 階單體技維持 0 秒供三欄輪轉作填充技。
+//   • 武器／遺物／屬性觸發（procFreeMagicSkill）、法師迴響精通（_echoFree）與王族免費施法（_royalFreeCast）不吃也不重置獨立冷卻。
+const CD_GROUP_TICKS = {
+    nuke: 50,    // 終極全體 AoE 群組共享冷卻 5 秒
+    cc_aoe: 80,  // 全體控場群組共享冷卻 8 秒
+};
+const SKILL_ATK_CD_CONFIG = {
+    // --- 法師 3~4 階小範圍 AoE ---
+    sk_aurora:         { cdTicks: 30 },
+    sk_chill:          { cdTicks: 30 },
+    sk_rock_prison:    { cdTicks: 30 },
+    sk_fireball:       { cdTicks: 40 },
+    sk_fireball_burst: { cdTicks: 40 },
+    // --- 法師 5~10 階高階單體／控場／AoE ---
+    sk_mummy_curse:    { cdTicks: 120 },
+    sk_ice_lance:      { cdTicks: 50 },
+    sk_tornado:        { cdTicks: 80 },
+    sk_quake:          { cdTicks: 80 },
+    sk_blizzard:       { cdTicks: 100, cdGroup: 'nuke' },
+    sk_thunder_storm:  { cdTicks: 100, cdGroup: 'nuke' },
+    sk_fire_storm:     { cdTicks: 100, cdGroup: 'nuke' },
+    sk_sleep_mist:     { cdTicks: 200, cdGroup: 'cc_aoe' },
+    sk_frost_spike:    { cdTicks: 80 },
+    sk_disintegrate:   { cdTicks: 120 },
+    sk_meteor:         { cdTicks: 150, cdGroup: 'nuke' },
+    // --- 全職業削弱／破防／異常減益魔法 ---
+    sk_poison_curse:      { cdTicks: 40 },
+    sk_dark_blind:        { cdTicks: 40 },
+    sk_dark_shadow:       { cdTicks: 40 },
+    sk_weaken:            { cdTicks: 60 },
+    sk_disease:           { cdTicks: 60 },
+    sk_slow:              { cdTicks: 60 },
+    sk_break:             { cdTicks: 60 },
+    sk_dark_armorbreak:   { cdTicks: 80 },
+    sk_dragon_guardbreak: { cdTicks: 80 },
+    sk_dragon_terror:     { cdTicks: 80 },
+    sk_seal:              { cdTicks: 100 },
+    sk_elf_seal:          { cdTicks: 100 },
+    sk_elf_magicerase:    { cdTicks: 100 },
+    sk_elf_muddywater:    { cdTicks: 100 },
+    sk_elf_groundtrap:    { cdTicks: 100 },
+    sk_dragon_reaper:     { cdTicks: 80 },
+    sk_illu_panic:        { cdTicks: 100 },
+    sk_illu_confuse:      { cdTicks: 100 },
+    // --- 跨職業經典主動技對齊 ---
+    sk_shock_stun:            { cdTicks: 60 },
+    sk_royal_callally:        { cdTicks: 100 },
+    sk_dark_crit:             { cdTicks: 60 },
+    sk_dragon_slaughter:      { cdTicks: 30 },
+    sk_dragon_lavabolt:       { cdTicks: 40 },
+    sk_dragon_lavaspit:       { cdTicks: 50 },
+    sk_dragon_deathlightning: { cdTicks: 120 },
+    sk_illu_mindbreak:        { cdTicks: 40 },
+    sk_illu_skullbreak:       { cdTicks: 60 },
+    sk_illu_fantasy:          { cdTicks: 100 },
+    sk_warrior_roar:          { cdTicks: 60 },
+    // --- 劍士高階範圍技收斂（避免艾斯帕達領域常駐；其餘劍技沿用 DB.skills[skId].cdTicks） ---
+    sk_fencer_hellfire:       { cdTicks: 100 },
+    sk_fencer_espada:         { cdTicks: 200, cdGroup: 'nuke' },
+    // --- 天堂 R 高階／傳說／神話主動技（43-lineage-r-skills.js） ---
+    sk_mage_ice_eruption:       { cdTicks: 80 },
+    sk_mage_reverse_heal:       { cdTicks: 100 },
+    sk_mage_decay_potion:       { cdTicks: 100 },
+    sk_mage_frost_comet:        { cdTicks: 140, cdGroup: 'nuke' },
+    sk_mage_polymorph:          { cdTicks: 140, cdGroup: 'nuke' },
+    sk_mage_greater_reveal:     { cdTicks: 120, cdGroup: 'nuke' },
+    sk_mage_ethereal_circle:    { cdTicks: 150, cdGroup: 'nuke' },
+    sk_mage_eternity:           { cdTicks: 180, cdGroup: 'nuke' },
+    sk_knight_fury_strike:      { cdTicks: 50 },
+    sk_knight_abs_blade:        { cdTicks: 80 },
+    sk_knight_shock_assault:    { cdTicks: 80 },
+    sk_knight_force_stun:       { cdTicks: 120 },
+    sk_royal_tyrant:            { cdTicks: 80 },
+    sk_royal_empire:            { cdTicks: 120 },
+    sk_royal_callally_adv:      { cdTicks: 150 },
+    sk_elf_element_weakness:    { cdTicks: 80 },
+    sk_elf_spirit_strike:       { cdTicks: 60 },
+    sk_elf_precise_arrow:       { cdTicks: 80 },
+    sk_elf_soul_shackle:        { cdTicks: 100 },
+    sk_dark_shadow_step:        { cdTicks: 60 },
+    sk_dark_blind_curse:        { cdTicks: 80 },
+    sk_dark_eclipse:            { cdTicks: 150, cdGroup: 'nuke' },
+    sk_dark_avenger:            { cdTicks: 120 },
+    sk_dark_shadow_step_chaser: { cdTicks: 120 },
+    sk_dragon_rampage:          { cdTicks: 60 },
+    sk_dragon_destroy:          { cdTicks: 100 },
+    sk_dragon_chain_reaction:   { cdTicks: 100 },
+    sk_dragon_behemoth:         { cdTicks: 180, cdGroup: 'nuke' },
+    sk_illu_skullbreak_cont:    { cdTicks: 100 },
+    sk_illu_ensnare:            { cdTicks: 100 },
+    sk_illu_invis_breaker:      { cdTicks: 100 },
+    sk_illu_osiris:             { cdTicks: 180, cdGroup: 'nuke' },
+    sk_warrior_bind_move:       { cdTicks: 80 },
+    sk_warrior_tempest:         { cdTicks: 150, cdGroup: 'nuke' },
+    sk_warrior_demolition:      { cdTicks: 140 },
+};
+
+function canonicalCdSkillId(skId) {
+    if (skId === 'sk_fireball_burst') return 'sk_fireball';
+    return skId;
+}
+function getSkillAtkCdSpec(actor, skId) {
+    if (!skId) return { cdTicks: 0, cdGroup: null };
+    let cid = canonicalCdSkillId(skId);
+    let sk = (typeof DB !== 'undefined' && DB && DB.skills) ? DB.skills[cid] : null;
+    let cfg = SKILL_ATK_CD_CONFIG[cid] || null;
+    let cd = cfg ? (cfg.cdTicks || 0) : ((sk && sk.cdTicks) || 0);
+    let grp = (cfg && cfg.cdGroup) || (sk && sk.cdGroup) || null;
+    if (cd > 0 && sk && sk.fencerAtk) {
+        let isAoe = (sk.fencerAtk === 'hellfire' || sk.fencerAtk === 'espada');
+        let hasM = (m) => {
+            if (!actor) return false;
+            if (typeof player !== 'undefined' && actor === player) return typeof hasMastery === 'function' && hasMastery(m);
+            return typeof allyHasMastery === 'function' && allyHasMastery(actor, m);
+        };
+        if (isAoe && hasM('f_flame')) cd = Math.min(cd, Math.max(20, Math.floor(cd * 0.70)));
+        if (!isAoe && hasM('f_blade')) cd = Math.min(cd, Math.max(15, Math.floor(cd * 0.75)));
+    }
+    return { cdTicks: cd, cdGroup: grp };
+}
+function _atkCdStore(actor) {
+    if (!actor) return null;
+    if (!actor.cds || typeof actor.cds !== 'object') actor.cds = {};
+    if (!actor.cds.atkSkillCds || typeof actor.cds.atkSkillCds !== 'object') actor.cds.atkSkillCds = {};
+    return actor.cds.atkSkillCds;
+}
+function getSkillCdLeft(actor, skId) {
+    let store = _atkCdStore(actor);
+    if (!store || !skId) return 0;
+    let cid = canonicalCdSkillId(skId);
+    let spec = getSkillAtkCdSpec(actor, cid);
+    let ownMax = spec.cdTicks || 0;
+    let own = Math.max(0, Number(store[cid]) || 0);
+    if (ownMax > 0 && own > ownMax) { store[cid] = ownMax; own = ownMax; }
+    let grp = 0;
+    if (spec.cdGroup && CD_GROUP_TICKS[spec.cdGroup]) {
+        let gk = '@' + spec.cdGroup;
+        let gMax = CD_GROUP_TICKS[spec.cdGroup];
+        grp = Math.max(0, Number(store[gk]) || 0);
+        if (grp > gMax) { store[gk] = gMax; grp = gMax; }
+    }
+    return Math.max(own, grp);
+}
+function startSkillCd(actor, skId) {
+    let store = _atkCdStore(actor);
+    if (!store || !skId) return;
+    let cid = canonicalCdSkillId(skId);
+    let spec = getSkillAtkCdSpec(actor, cid);
+    if (spec.cdTicks > 0) store[cid] = Math.max(Number(store[cid]) || 0, spec.cdTicks);
+    if (spec.cdGroup && CD_GROUP_TICKS[spec.cdGroup]) {
+        let gk = '@' + spec.cdGroup;
+        store[gk] = Math.max(Number(store[gk]) || 0, CD_GROUP_TICKS[spec.cdGroup]);
+    }
+}
+function formatSkillCdTag(actor, skId) {
+    let spec = getSkillAtkCdSpec(actor, skId);
+    if (!spec.cdTicks) return '';
+    let sec = (spec.cdTicks / 10);
+    let secTxt = Number.isInteger(sec) ? String(sec) : sec.toFixed(1);
+    return `CD ${secTxt}s`;
+}
+
+let _manualCdHintAt = 0;
 function castSkill(skId) {
+    let _skTop = (typeof DB !== 'undefined' && DB && DB.skills) ? DB.skills[skId] : null;
+    let _isAtkCdCheck = !!(_skTop && _skTop.type === 'atk' && !_echoFree && !_royalFreeCast);
+    if (_isAtkCdCheck && player) {
+        let _left = getSkillCdLeft(player, skId);
+        if (_left > 0) {
+            if (!_autoCastNow) {
+                let _now = (typeof Date !== 'undefined') ? Date.now() : 0;
+                if (_now - _manualCdHintAt >= 600) {
+                    _manualCdHintAt = _now;
+                    logSys(`<span class="text-slate-400">${_skTop.n} 冷卻中（剩餘 ${(_left / 10).toFixed(1)} 秒）。</span>`);
+                }
+            }
+            return false;
+        }
+    }
     let _before = player ? (player.mp || 0) : 0;
     let r = castSkillInner(skId);
+    if (r && _isAtkCdCheck && player) {
+        startSkillCd(player, skId);
+        if (!_autoCastNow && player.cds) {
+            player.cds.castLock = Math.max(player.cds.castLock || 0, getAutoCastInterval(player, false));
+        }
+    }
     if (r && player && player.mp < _before) {
         if (player.mastery === 'i_mana') manaMasteryRefund(_before - player.mp);
         if (player._setApprentice5 && !player.classicMode && !_echoFree && !_royalFreeCast && player.mp < (player.mmp || 0) * 0.40) {   // 🔮 學徒 5/5：MP<40% 時每次主動施法額外回復 2% 最大 MP
@@ -384,19 +570,31 @@ function castSkill(skId) {
     return r;
 }
 // 👑 魔法精通：免費額外施放「目前設定的攻擊技能」（_royalFreeCast → 不耗MP、不受攻擊冷卻；castSkill 內部仍會驗證等級/目標/MP，可施放才施放）
+function getSkillNoRecastStatusKey(skDef) {
+    if (!skDef) return null;
+    if (skDef.noRecastStatus) return skDef.noRecastStatus;
+    if (!skDef.dmgDice && !skDef.multiDmg && skDef.status && skDef.status.kind && skDef.status.kind !== 'stun') {
+        return skDef.status.kind;
+    }
+    return null;
+}
+
 function royalMagicFreeCast() {
-    let _sel = (typeof document !== 'undefined') ? document.getElementById('sel-atk-skill') : null;
-    let _id = _sel ? _sel.value : '';
-    if (!_id || !DB.skills[_id]) return;
-    _royalFreeCast = true;
-    // 👑 v3.5.94 攻擊技冷卻快照還原：免費追加施放是「額外的一次」，不得吃掉已累積的冷卻進度。
-    //    原本只在物理／魔法兩條分支加 `if (!_royalFreeCast)` 守衛，但 _royalFreeCast 能繞過 atkSk 閘門進場，
-    //    該區塊內共有 7 處 `player.cds.atkSk = getAutoCastInterval(...)`——屠宰者／咆哮／呼喚盟友／固定狀態／
-    //    武器傷害五條分支都沒守衛，其中「呼喚盟友」(sk_royal_callally) 是王族自己的 Lv30 攻擊技＝可實際觸發的活路徑。
-    //    改成在這裡快照還原：一次覆蓋所有分支，日後新增 atk 分支也不會再漏改。
-    //    （655／727 兩處的守衛保留：不寫入優於寫了再還原，且具自我說明作用。）
+    if (typeof document === 'undefined') return;
     let _cdSnap = (player.cds && player.cds.atkSk !== undefined) ? player.cds.atkSk : undefined;
-    try { castSkill(_id); } finally {
+    let _t = (typeof getTarget === 'function') ? getTarget() : null;
+    _royalFreeCast = true;
+    try {
+        for (let _sid of ['sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3']) {
+            let _el = document.getElementById(_sid);
+            let _id = _el ? _el.value : '';
+            if (!_id || !DB.skills[_id]) continue;
+            let _skDef = DB.skills[_id];
+            let _rcKey = getSkillNoRecastStatusKey(_skDef);
+            if (_rcKey && _t && _t.st && _t.st[_rcKey] > 0) continue;
+            if (castSkill(_id)) break;
+        }
+    } finally {
         _royalFreeCast = false;
         if (_cdSnap !== undefined && player.cds) player.cds.atkSk = _cdSnap;
     }
@@ -694,22 +892,17 @@ function castSkillInner(skId) {
             else logCombat(`施放 ${sk.n} 未命中。`, 'miss');
             return true;
         }
-        // ⚔️ 劍士主動劍技：一般～唯一全 12 招主動技（v3.9 完整實作＋原版技能動畫特效）
+        // ⚔️ 劍士主動劍技：一般～唯一全 12 招主動技（v3.9 完整實作＋原版技能動畫特效；獨立冷卻已統一由 atkSkillCds 管理）
         if (sk.fencerAtk) {
-            let _fCds = (player._fencerSkCds = player._fencerSkCds || {});
-            if ((_fCds[skId] || 0) > state.ticks) return false;
             if (player.mp < cost) return false;
             let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
             if (!wpn || wpn.isBow || wpn.ranged) return false;   // 需近距離武器
-            let _cdTicks = sk.cdTicks || 40;
             let _fxKey = sk.fxKey || sk.n;
             // === 全體範圍劍技：地獄火 / 艾斯帕達 ===
             if (sk.fencerAtk === 'hellfire' || sk.fencerAtk === 'espada') {
                 let targets = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
                 if (!targets.length) return false;
-                if (hasMastery('f_flame')) _cdTicks = Math.max(20, Math.floor(_cdTicks * 0.70));
                 player.mp -= cost; player.cds.atkSk = getAutoCastInterval(player, false, player.cds.atkSk);
-                _fCds[skId] = state.ticks + _cdTicks;
                 let _tot = 0;
                 if (sk.fencerAtk === 'espada') {
                     let _prevP = player._fencerPiercePct || 0;
@@ -765,9 +958,7 @@ function castSkillInner(skId) {
             }
             // === 單體／多段斬擊劍技（瞬擊／劍殺／審判／劍殺：崩裂／幻影：撕裂／幻影：挽歌／瞬擊：挽歌／幻影：斷念／瞬擊：終結／幻影：死亡） ===
             let t = getTarget(); if (!t || t.curHp <= 0) return false;
-            if (hasMastery('f_blade')) _cdTicks = Math.max(15, Math.floor(_cdTicks * 0.75));
             player.mp -= cost; player.cds.atkSk = getAutoCastInterval(player, false, player.cds.atkSk);
-            _fCds[skId] = state.ticks + _cdTicks;
             let dice = t.s === 'L' ? wpn.dmgL : wpn.dmgS;
             let _prevPierce = player._fencerPiercePct || 0;
             if (sk.ignHardSkinPct) player._fencerPiercePct = sk.ignHardSkinPct / 100;
@@ -1475,6 +1666,7 @@ function autoActions() {
 
     player.skills.forEach(sid => {   // v4.34 負重改寬鬆：不再暫停自動施法／增益
         let sk = DB.skills[sid];
+        if(!sk) return;
         if(sk.type === 'buff') {
             if(sk.haste && (player.buffs.haste > 0 || player._equipHaste)) return;  // 已有加速來源（含裝備常駐），不重複施放
             if(typeof TEAM_AURA_SKILLS !== 'undefined' && TEAM_AURA_SKILLS.includes(sid) && _teamAuraHas(sid, player)) return;   // 團隊光環已有其他隊員維持時不重複施放／扣魔
@@ -1535,18 +1727,33 @@ function autoCastSpells() {
     let hasEnemy = mapState.mobs.some(m => m && m.curHp > 0);
     if(!hasEnemy) player.cds.atkSk = 0;
 
-    let atkSk = document.getElementById('sel-atk-skill').value;
+    // ⏱️ v4.65.5 自動攻擊技能 3 欄優先輪轉（主攻 1 → 主攻 2 → 主攻 3）：
+    //    冷卻中、目標已中同一削弱狀態、或標籤不符時自動跳下一欄，避免大招冷卻中罰站。
     let atkThr = parseInt(document.getElementById('set-mp-atk').value) || 0;
     let atkTarget = getTarget();
-    if(atkSk && mpPct >= atkThr && atkTarget && (player.cds.castLock || 0) <= 0) {   // 🔮 天堂職業施法冷卻下限：castLock 未歸零前不自動施放攻擊魔法（法師快·王族/黑妖慢）
-        // 標籤型即死技能（起死回生術→不死、釋放元素→元素）：
-        //   僅在「目標具備對應標籤且非 BOSS」時才自動施放，避免對多羅等無效目標空放、浪費 MP 與冷卻。
-        let skDef = DB.skills[atkSk];
-        let ikTag = (skDef && skDef.instakill && skDef.instakill.tag) || null;   // 即死技 tag：需非 BOSS 且具該 tag
-        let needTag = (skDef && skDef.tagReq) || null;   // 🔮 一般 tag 需求（骷髏毀壞=不死；BOSS 亦可，僅暈眩對 BOSS 無效）
-        let _noRecast = skDef && skDef.noRecastStatus && atkTarget.st && atkTarget.st[skDef.noRecastStatus] > 0;   // 🔮 混亂/恐慌：目標已有該狀態則不重複施放
-        let _tagOk = (!ikTag || (!atkTarget.boss && mobHasTag(atkTarget, ikTag))) && (!needTag || mobHasTag(atkTarget, needTag));
-        if(!_noRecast && _tagOk) { let _castOk = false; _autoCastNow = true; try { _castOk = castSkill(atkSk); } finally { _autoCastNow = false; } if(_castOk) player.cds.castLock = getAutoCastInterval(player, false, player.cds.castLock); }   // 🔮 實際施放成功才設攻擊施法鎖（含零MP／耗HP技）；🐍 _autoCastNow：枯竭魔杖 auto 施放 MP×2/傷害×1.5
+    if(mpPct >= atkThr && atkTarget && (player.cds.castLock || 0) <= 0) {
+        let _atkSlots = ['sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3'];
+        for (let _si = 0; _si < _atkSlots.length; _si++) {
+            let _el = document.getElementById(_atkSlots[_si]);
+            let atkSk = _el ? _el.value : '';
+            if (!atkSk) continue;
+            if (getSkillCdLeft(player, atkSk) > 0) continue;
+            let skDef = DB.skills[atkSk];
+            if (!skDef) continue;
+            let ikTag = (skDef.instakill && skDef.instakill.tag) || null;
+            let needTag = skDef.tagReq || null;
+            let _rcKey = getSkillNoRecastStatusKey(skDef);
+            let _noRecast = !!(_rcKey && atkTarget.st && atkTarget.st[_rcKey] > 0);
+            let _tagOk = (!ikTag || (!atkTarget.boss && mobHasTag(atkTarget, ikTag))) && (!needTag || mobHasTag(atkTarget, needTag));
+            if (_noRecast || !_tagOk) continue;
+            let _castOk = false;
+            _autoCastNow = true;
+            try { _castOk = castSkill(atkSk); } finally { _autoCastNow = false; }
+            if (_castOk) {
+                player.cds.castLock = getAutoCastInterval(player, false, player.cds.castLock);
+                break;
+            }
+        }
     }
 
     let healSk = document.getElementById('sel-heal-skill').value;

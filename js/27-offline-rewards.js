@@ -1737,6 +1737,8 @@
         if (player.cds) {
             ['atkSk','healSk','purifySk','convertSk','castLock'].forEach(k => _offlineReduce(player.cds, k, ticks));
             if (player.cds.healSkillCds) Object.keys(player.cds.healSkillCds).forEach(k => _offlineReduce(player.cds.healSkillCds, k, ticks));
+            if (player.cds.buffSkillCds) Object.keys(player.cds.buffSkillCds).forEach(k => _offlineReduce(player.cds.buffSkillCds, k, ticks));
+            if (player.cds.atkSkillCds) Object.keys(player.cds.atkSkillCds).forEach(k => _offlineReduce(player.cds.atkSkillCds, k, ticks));
             _offlineReduce(player.cds, 'pot', seconds);
         }
         _offlineReduce(player, 'reviveScrollCd', seconds);

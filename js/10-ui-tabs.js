@@ -347,7 +347,20 @@ function renderClassicSkillBook(sDiv) {
         let _gm = SKILL_GRADE_UI_META[_skGrade] || SKILL_GRADE_UI_META['一般'];
         let gradeRing = ' style="box-shadow:inset 0 0 0 1.5px ' + _gm.ring + (_skGrade === '唯一' ? ',0 0 6px rgba(251,146,60,0.85)' : (_skGrade === '神話' ? ',0 0 5px rgba(250,204,21,0.55)' : '')) + ';"';
         let tBadge = showTierBadge ? '<span class="classic-skill-tbadge" style="color:' + _gm.color + ';border-color:' + _gm.border + '88;">' + bTier + '</span>' : '';
-        let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + '）';
+        let _cdTagCell = (sk.type === 'atk' && !sk.healSlot && typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, id) : '';
+        let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + (_cdTagCell ? '・' + _cdTagCell : '') + '）';
+        let _loopSlotNum = 0;
+        if (typeof _getAtkLoopSlotMap === 'function') _loopSlotNum = _getAtkLoopSlotMap()[id] || 0;
+        let _loopBadge = _loopSlotNum ? '<span class="classic-skill-loop-badge slot-' + _loopSlotNum + '">' + _loopSlotNum + '</span>' : '';
+        let _cdShort = '';
+        if (sk.type === 'atk' && !sk.healSlot && typeof getSkillAtkCdSpec === 'function') {
+            let _sp = getSkillAtkCdSpec(player, id);
+            if (_sp && _sp.cdTicks > 0) {
+                let _sec = _sp.cdTicks / 10;
+                _cdShort = '<span class="classic-skill-cd-badge">' + (Number.isInteger(_sec) ? _sec : _sec.toFixed(1)) + 's</span>';
+            }
+        }
+        let _selCls = (typeof _selectedLoopSkillId !== 'undefined' && _selectedLoopSkillId === id) ? ' classic-skill-selected' : '';
         if (!learned && quick[id]) {
             let q = quick[id];
             let from = q.source === 'wh' ? '共同倉庫' : '背包';
@@ -355,11 +368,17 @@ function renderClassicSkillBook(sDiv) {
             let qlTitle = tipTitle + '｜點擊快速學習（消耗' + from + '的《' + bookName + '》×1）';
             return '<button type="button" class="classic-skill-cell tip-host classic-skill-learnable"' + tierAttr + gradeRing
                 + ' data-tip-skill="' + id + '" title="' + qlTitle + '" onclick="' + select + 'QuickLearn.learn(\'' + id + '\')">'
-                + img + tBadge
+                + img + tBadge + _cdShort
                 + '<span class="classic-skill-ql' + (q.source === 'wh' ? ' is-wh' : '') + '">可學</span></button>';
         }
         if (learned && usable && sk.type === 'manual') return '<button class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + 'manualCast(\'' + id + '\')">' + img + tBadge + '</button>';
-        return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + tBadge + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
+        if (learned && usable && sk.type === 'atk' && !sk.healSlot) {
+            return '<button type="button" class="classic-skill-cell tip-host' + dim + _selCls + '"' + tierAttr + gradeRing
+                + ' data-tip-skill="' + id + '" title="' + tipTitle + '｜點擊可指派至自動攻擊循環（主攻 1 / 2 / 3）"'
+                + ' onclick="' + select + 'selectSkillForAtkLoop(\'' + id + '\')">'
+                + img + _loopBadge + tBadge + _cdShort + '</button>';
+        }
+        return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + _loopBadge + tBadge + _cdShort + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
     };
 
     const _renderTieredSections = (ids, modeTag) => {
@@ -452,7 +471,14 @@ function renderClassicSkillBook(sDiv) {
             : ((elfCatMeta ? (elfCatMeta.icon + elfCatMeta.short) : classLabel) + '・' + activeTier + '級'));
     let _spv = (player.d && player.d.magicDmg != null) ? Math.round(player.d.magicDmg) : 0;
     let _mrv = (player.d && player.d.mr != null) ? Math.round(player.d.mr) : 0;
-    sDiv.innerHTML = '<div class="classic-skill-window">'
+    let loopPanel = sDiv.querySelector('#skill-atk-loop-panel');
+    let bookHost = sDiv.querySelector('.classic-skill-book-host');
+    if (!loopPanel || !bookHost) {
+        sDiv.innerHTML = '<div id="skill-atk-loop-panel"></div><div class="classic-skill-book-host"></div>';
+        loopPanel = sDiv.querySelector('#skill-atk-loop-panel');
+        bookHost = sDiv.querySelector('.classic-skill-book-host');
+    }
+    bookHost.innerHTML = '<div class="classic-skill-window">'
         + '<div class="classic-skill-heading">' + heading + '</div>'
         + '<div class="classic-skill-mode">' + modeButtons + '</div>'
         + '<div class="classic-skill-tier-strip" style="background-image:url(\'assets/ui/skill-level/' + sprite + '.png\')">' + tierButtons + '</div>'
@@ -462,6 +488,7 @@ function renderClassicSkillBook(sDiv) {
         + '<div class="classic-skill-stat classic-skill-stat-sp">' + _spv + '</div>'
         + '<div class="classic-skill-stat classic-skill-stat-mr">' + _mrv + '</div>'
         + '</div>';
+    if (typeof renderAtkLoopBar === 'function') renderAtkLoopBar();
     if (window.QuickLearn) window.QuickLearn.watch(sDiv, quick);
 }
 const INV_ITEM_CATEGORIES = [
@@ -1297,9 +1324,11 @@ function renderSkillSelects() {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderSkillSelects, arguments)) return;
     // 先記住目前選擇，重建後還原（避免穿脫裝備/學技能等呼叫時被重設為「無」）
     let prevAtk = document.getElementById('sel-atk-skill') ? document.getElementById('sel-atk-skill').value : '';
+    let prevAtk2 = document.getElementById('sel-atk-skill-2') ? document.getElementById('sel-atk-skill-2').value : '';
+    let prevAtk3 = document.getElementById('sel-atk-skill-3') ? document.getElementById('sel-atk-skill-3').value : '';
     let prevHeal = document.getElementById('sel-heal-skill') ? document.getElementById('sel-heal-skill').value : '';
     let prevConvert = document.getElementById('sel-convert-skill') ? document.getElementById('sel-convert-skill').value : '';
-    let aHtml = '<option value="">無</option>', hHtml = '<option value="">無</option>', cHtml = '<option value="">無</option>';
+    let aOpts = '', hHtml = '<option value="">無</option>', cHtml = '<option value="">無</option>';
     let buffHtml = '';
     let _rawSkills = [...player.skills].filter(s => DB.skills[s] && !DB.skills[s].procOnly);   // 🏛️ 過濾 procOnly（惡魔之吻等純武器proc：不顯示於施放下拉/勾選）
     let sortedSkills = (typeof sortSkillIdsByTierAndGrade === 'function')
@@ -1318,7 +1347,10 @@ function renderSkillSelects() {
         
         let dis = isAvail ? '' : 'disabled class="text-slate-500"';
         
-        if(sk.type === 'atk' && !sk.healSlot) aHtml += `<option value="${sid}" ${dis}>${skillDisplayName}</option>`;
+        if(sk.type === 'atk' && !sk.healSlot) {
+            let _cdTag = (typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, sid) : '';
+            aOpts += `<option value="${sid}" ${dis}>${skillDisplayName}${_cdTag ? ` [${_cdTag}]` : ''}</option>`;
+        }
         if((sk.type === 'heal' && !sk.autoBuff && !['sk_antidote','sk_holy_light','sk_cancel'].includes(sid)) || (sk.type === 'atk' && sk.healSlot)) hHtml += `<option value="${sid}" ${dis}>${skillDisplayName}</option>`;
         let __isPurify = (sid === 'sk_antidote' || sid === 'sk_holy_light' || sid === 'sk_cancel');
         if(sk.type === 'buff' || (sk.type === 'heal' && sk.autoBuff) || __isPurify) {
@@ -1352,12 +1384,14 @@ function renderSkillSelects() {
         }
     });
     
-    document.getElementById('sel-atk-skill').innerHTML = aHtml;
-    document.getElementById('sel-heal-skill').innerHTML = hHtml;
-    // 還原先前選擇（該技能選項仍存在才還原；已不可用則自然回到「無」）
     let _atkEl = document.getElementById('sel-atk-skill');
+    let _atkEl2 = document.getElementById('sel-atk-skill-2');
+    let _atkEl3 = document.getElementById('sel-atk-skill-3');
+    if (_atkEl) { _atkEl.innerHTML = '<option value="">主攻 1：無</option>' + aOpts; if (prevAtk && _atkEl.querySelector(`option[value="${prevAtk}"]`)) _atkEl.value = prevAtk; }
+    if (_atkEl2) { _atkEl2.innerHTML = '<option value="">主攻 2（次級）：無</option>' + aOpts; if (prevAtk2 && _atkEl2.querySelector(`option[value="${prevAtk2}"]`)) _atkEl2.value = prevAtk2; }
+    if (_atkEl3) { _atkEl3.innerHTML = '<option value="">主攻 3（填充）：無</option>' + aOpts; if (prevAtk3 && _atkEl3.querySelector(`option[value="${prevAtk3}"]`)) _atkEl3.value = prevAtk3; }
+    document.getElementById('sel-heal-skill').innerHTML = hHtml;
     let _healEl = document.getElementById('sel-heal-skill');
-    if(prevAtk && _atkEl.querySelector(`option[value="${prevAtk}"]`)) _atkEl.value = prevAtk;
     if(prevHeal && _healEl.querySelector(`option[value="${prevHeal}"]`)) _healEl.value = prevHeal;
     let _convEl = document.getElementById('sel-convert-skill');
     if(_convEl) {
@@ -1369,6 +1403,230 @@ function renderSkillSelects() {
     document.getElementById('auto-buff-skills').innerHTML = buffHtml;
     updateSummonLock();
     if (typeof wireBuffEnders === 'function') wireBuffEnders();   // 🔧 確保藥水/卷軸維持型增益勾選框已掛「取消打勾即結束」監聽（_buffEnderWired 守衛→重複呼叫零成本）
+    if (typeof renderAtkLoopBar === 'function') renderAtkLoopBar();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+
+// ⚡ v4.65.5 技能書頂部「自動攻擊循環 1→2→3」直覺指派列（與 #sel-atk-skill / -2 / -3 雙向單一真相綁定）
+const ATK_LOOP_SLOT_IDS = ['sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3'];
+const ATK_LOOP_SLOT_META = [
+    { num: '①', label: '主攻1', color: '#facc15', hint: '大招／破防優先' },
+    { num: '②', label: '次攻2', color: '#38bdf8', hint: '主攻冷卻中施放' },
+    { num: '③', label: '填充3', color: '#4ade80', hint: '建議無 CD 技能' }
+];
+let _selectedLoopSkillId = '';
+
+function _getAtkLoopValues() {
+    return ATK_LOOP_SLOT_IDS.map(id => {
+        let el = (typeof document !== 'undefined') ? document.getElementById(id) : null;
+        return el ? (el.value || '') : '';
+    });
+}
+function _getAtkLoopSlotMap() {
+    let map = {};
+    _getAtkLoopValues().forEach((v, i) => { if (v && !map[v]) map[v] = i + 1; });
+    return map;
+}
+function _escLoopHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function _syncSkillBookLoopSelectionUi() {
+    let map = _getAtkLoopSlotMap();
+    document.querySelectorAll('#tab-skill .classic-skill-cell[data-tip-skill]').forEach(cell => {
+        let sid = cell.getAttribute('data-tip-skill');
+        cell.classList.toggle('classic-skill-selected', !!(_selectedLoopSkillId && sid === _selectedLoopSkillId));
+        let badge = cell.querySelector('.classic-skill-loop-badge');
+        let n = map[sid] || 0;
+        if (n > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                cell.appendChild(badge);
+            }
+            badge.className = 'classic-skill-loop-badge slot-' + n;
+            badge.textContent = String(n);
+        } else if (badge) {
+            badge.remove();
+        }
+    });
+}
+function selectSkillForAtkLoop(skId) {
+    if (!skId || !DB.skills || !DB.skills[skId]) return;
+    _selectedLoopSkillId = (_selectedLoopSkillId === skId) ? '' : skId;
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+}
+function setAtkLoopSlot(slotIdx, skId) {
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let els = ATK_LOOP_SLOT_IDS.map(id => document.getElementById(id));
+    let el = els[idx];
+    if (!el) return;
+    let sid = skId || '';
+    if (sid) {
+        let opt = el.querySelector(`option[value="${sid}"]:not([disabled])`);
+        if (!opt) {
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">此技能目前尚未解鎖或條件不符，無法加入自動攻擊循環。</span>');
+            return;
+        }
+        els.forEach((other, j) => { if (other && j !== idx && other.value === sid) other.value = ''; });
+    }
+    el.value = sid;
+    if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+function onAtkLoopSelectChange(slotIdx) {
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let els = ATK_LOOP_SLOT_IDS.map(id => document.getElementById(id));
+    let curVal = els[idx] ? (els[idx].value || '') : '';
+    if (curVal) {
+        els.forEach((other, j) => { if (other && j !== idx && other.value === curVal) other.value = ''; });
+    }
+    if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+function castSelectedAtkLoopSkill() {
+    if (!_selectedLoopSkillId || typeof castSkill !== 'function') return;
+    let sk = DB.skills && DB.skills[_selectedLoopSkillId];
+    if (!sk) return;
+    window._mobManualCastNow = true;
+    try {
+        let ok = castSkill(_selectedLoopSkillId);
+        if (!ok && typeof logSys === 'function') {
+            let left = (typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, _selectedLoopSkillId) : 0;
+            if (left <= 0) logSys(`<span class="text-slate-400">目前無法施放【${sk.n}】（請確認目標、MP 或武器條件）。</span>`);
+        }
+    } finally { window._mobManualCastNow = false; }
+    updateAtkLoopCdTicksInPlace();
+}
+function jumpToAtkLoopSettings() {
+    if (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile') && typeof mobSetMoreSub === 'function' && typeof mobSetNav === 'function') {
+        mobSetMoreSub('automation');
+        mobSetNav('more');
+    } else if (typeof switchTab === 'function') {
+        switchTab('automation');
+    }
+    setTimeout(() => {
+        let el = document.getElementById('sel-atk-skill');
+        if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+}
+function renderAtkLoopBar() {
+    let host = (typeof document !== 'undefined') ? document.getElementById('skill-atk-loop-panel') : null;
+    if (!host || typeof player === 'undefined' || !player) return;
+    let vals = _getAtkLoopValues();
+    let slotsHtml = ATK_LOOP_SLOT_META.map((m, i) => {
+        let sid = vals[i];
+        let sk = (sid && DB.skills) ? DB.skills[sid] : null;
+        let left = (sid && typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, sid) : 0;
+        let cdTxt = !sk ? '未設定' : (left > 0 ? `${(left / 10).toFixed(1)}s` : '就緒');
+        let cdCls = !sk ? '' : (left > 0 ? '' : ' is-ready');
+        let clrBtn = sk ? `<button type="button" class="atk-loop-slot-clr" title="清除${m.label}" onclick="event.stopPropagation();setAtkLoopSlot(${i},'')">✕</button>` : '';
+        return `<div class="atk-loop-slot${sk ? ' has-sk' : ''}" title="${sk ? (sk.n + '｜點 ✕ 可清除') : (m.hint + '｜點擊下方攻擊技能圖示即可指派')}">
+            <div class="atk-loop-slot-top">
+                <span style="color:${m.color};font-weight:800;">${m.num} ${m.label}</span>
+                ${clrBtn}
+            </div>
+            <div class="atk-loop-slot-name">${sk ? _escLoopHtml(sk.n) : '<span style="color:#64748b;font-weight:400;">點擊下方技能</span>'}</div>
+            <div id="atk-loop-cd-${i}" class="atk-loop-slot-cd${cdCls}">${cdTxt}</div>
+        </div>`;
+    }).join('');
+    let actHtml = '';
+    if (_selectedLoopSkillId && DB.skills && DB.skills[_selectedLoopSkillId]) {
+        let selSk = DB.skills[_selectedLoopSkillId];
+        let selCdTag = (typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, _selectedLoopSkillId) : '';
+        let selMap = _getAtkLoopSlotMap();
+        let curSlot = selMap[_selectedLoopSkillId] || 0;
+        actHtml = `<div style="border-top:1px solid #334155;padding-top:6px;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;">
+                <span style="color:#7dd3fc;font-weight:700;">🎯 ${_escLoopHtml(selSk.n)} <span style="color:#fcd34d;">${selCdTag || '無獨立冷卻'}</span>${curSlot ? ` <span style="color:#86efac;">(已在主攻${curSlot})</span>` : ''}</span>
+                <button type="button" onclick="selectSkillForAtkLoop('')" style="border:0;background:transparent;color:#94a3b8;font-size:11px;cursor:pointer;padding:2px 6px;">收合 ✕</button>
+            </div>
+            <div class="atk-loop-actions">
+                <button type="button" onclick="setAtkLoopSlot(0,'${_selectedLoopSkillId}')" style="border-color:${curSlot===1?'#facc15':'#475569'};color:${curSlot===1?'#fef08a':'#fde047'};">設為主攻1</button>
+                <button type="button" onclick="setAtkLoopSlot(1,'${_selectedLoopSkillId}')" style="border-color:${curSlot===2?'#38bdf8':'#475569'};color:${curSlot===2?'#bae6fd':'#7dd3fc'};">設為次攻2</button>
+                <button type="button" onclick="setAtkLoopSlot(2,'${_selectedLoopSkillId}')" style="border-color:${curSlot===3?'#4ade80':'#475569'};color:${curSlot===3?'#bbf7d0':'#86efac'};">設為填充3</button>
+                <button type="button" onclick="castSelectedAtkLoopSkill()" style="background:#0c4a6e;border-color:#0284c7;color:#e0f2fe;">✨ 施放</button>
+            </div>
+        </div>`;
+    } else {
+        actHtml = `<div style="font-size:11px;color:#94a3b8;">👆 點擊下方任意已學「攻擊技能」圖示，即可指派至 主攻1／次攻2／填充3（建議大招放 1・2、無 CD 技放 3）</div>`;
+    }
+    host.innerHTML = `<div class="atk-loop-head">
+            <span style="font-size:12px;font-weight:800;color:#e2e8f0;">⚡ 自動攻擊循環（1→2→3）</span>
+            <button type="button" onclick="jumpToAtkLoopSettings()" style="min-height:28px;padding:2px 8px;border-radius:5px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:700;cursor:pointer;">⚙ 進階設定</button>
+        </div>
+        <div class="atk-loop-row">${slotsHtml}</div>
+        ${actHtml}`;
+}
+function updateAtkLoopCdTicksInPlace() {
+    if (typeof player === 'undefined' || !player) return;
+    let vals = _getAtkLoopValues();
+    for (let i = 0; i < 3; i++) {
+        let el = document.getElementById('atk-loop-cd-' + i);
+        if (!el) continue;
+        let sid = vals[i];
+        if (!sid || !DB.skills || !DB.skills[sid]) {
+            if (el.textContent !== '未設定') { el.textContent = '未設定'; el.classList.remove('is-ready'); }
+            continue;
+        }
+        let left = (typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, sid) : 0;
+        let txt = left > 0 ? `${(left / 10).toFixed(1)}s` : '就緒';
+        if (el.textContent !== txt) el.textContent = txt;
+        el.classList.toggle('is-ready', left <= 0);
+    }
+    if (Array.isArray(player.allies)) {
+        player.allies.forEach(a => {
+            if (!a) return;
+            let el = document.getElementById('squad-atkcd-' + a._slot);
+            if (!el) return;
+            let cds = a.cds && a.cds.atkSkillCds;
+            if (!cds) { el.style.display = 'none'; return; }
+            let parts = [];
+            for (let k in cds) {
+                let v = Number(cds[k]) || 0;
+                if (v <= 0) continue;
+                let lbl = (k === '@nuke') ? 'AoE鎖' : (k === '@cc_aoe' ? '控場鎖' : ((DB.skills && DB.skills[k] && DB.skills[k].n) ? DB.skills[k].n : k));
+                parts.push({ v, txt: `${lbl} ${(v / 10).toFixed(1)}s` });
+            }
+            if (!parts.length) {
+                if (el.style.display !== 'none') { el.style.display = 'none'; el.textContent = ''; }
+            } else {
+                parts.sort((x, y) => y.v - x.v);
+                let txt = '⏳ ' + parts.slice(0, 3).map(p => p.txt).join('｜') + (parts.length > 3 ? ` +${parts.length - 3}` : '');
+                el.style.display = '';
+                if (el.textContent !== txt) el.textContent = txt;
+            }
+        });
+    }
+}
+
+// ⏱️ v4.65.5 即時顯示高階／削弱攻擊魔法剩餘冷卻秒數（於自動施放設定下方 + 同步更新技能頁／傭兵冷卻顯示）
+function renderAtkCdStatusBar() {
+    updateAtkLoopCdTicksInPlace();
+    let bar = (typeof document !== 'undefined') ? document.getElementById('atk-cd-status-bar') : null;
+    if (!bar) return;
+    let cds = (typeof player !== 'undefined' && player && player.cds && player.cds.atkSkillCds) ? player.cds.atkSkillCds : null;
+    if (!cds) { bar.classList.add('hidden'); return; }
+    let entries = [];
+    for (let k in cds) {
+        let v = Number(cds[k]) || 0;
+        if (v <= 0) continue;
+        let lbl = (k === '@nuke') ? '終極AoE鎖' : (k === '@cc_aoe' ? '全體控場鎖' : ((DB.skills && DB.skills[k] && DB.skills[k].n) ? DB.skills[k].n : k));
+        entries.push({ v, txt: `${lbl} ${(v / 10).toFixed(1)}s` });
+    }
+    if (!entries.length) {
+        bar.classList.add('hidden');
+        if (bar.textContent) bar.textContent = '';
+    } else {
+        entries.sort((a, b) => b.v - a.v);
+        let head = entries.slice(0, 4).map(e => e.txt).join('｜');
+        let extra = entries.length > 4 ? ` ＋${entries.length - 4}` : '';
+        bar.classList.remove('hidden');
+        bar.textContent = '⏳ 冷卻中：' + head + extra;
+    }
 }
 
 // 1. 定義輔助函數 (請確保它在 openModal 外面或上方)
@@ -4075,7 +4333,8 @@ function _allySkillOptions(ally, kind, cur) {
             ? (sk.type === 'convert' || sid === 'sk_illu_cube_harmony')   // 🔄 轉換技能欄：type:'convert'（魂體/心靈/魔力奪取）＋ 立方和諧
             : ((sk.type === 'heal' && !sk.autoBuff && !['sk_antidote', 'sk_holy_light', 'sk_cancel'].includes(sid)) || (sk.type === 'atk' && sk.healSlot));
         if (!match) return;
-        opts += `<option value="${sid}"${cur === sid ? ' selected' : ''}>${sk.n}</option>`;
+        let cdTag = (kind === 'atk' && typeof formatSkillCdTag === 'function') ? formatSkillCdTag(ally, sid) : '';
+        opts += `<option value="${sid}"${cur === sid ? ' selected' : ''}>${sk.n}${cdTag ? ` [${cdTag}]` : ''}</option>`;
     });
     return opts;
 }
@@ -4120,7 +4379,8 @@ function renderSquadPanel() {
         let gs = a.eq ? Object.values(a.eq).map(it => (it && DB.items[it.id] && DB.items[it.id].grantSkills) ? it.id : '').filter(Boolean).sort().join(',') : '';
         return ks + '/' + gs;
     }).join('|');
-    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
+    let _sigAllyAtk = allies.map(a => [a._atkSkill || '', a._atkSkill2 || '', a._atkSkill3 || ''].join(',')).join('|');
+    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills + '||A:' + _sigAllyAtk;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能/輪轉選單→CD秒數不進簽章避免下拉被關閉
     // 🧝 v3.8.5 追加 elfEle：來源妖精換屬性後 refreshAllyOnce 重建快照時名字/等級都沒變 → 簽章不動 → 技能下拉與自動維持勾選會停在舊屬性的清單（該隱藏的沒隱藏）
     let _squadRebuilt = false, _squadTeamRebuilt = false;
     if (sigTeam !== _squadSigTeam) {
@@ -4199,7 +4459,12 @@ function renderSquadPanel() {
                         ${!curPreset ? '<span style="font-size:10px;color:#64748b;padding:0 2px;">自訂</span>' : ''}
                     </div>
                 </div>
-                <div class="flex items-center gap-1 text-xs"><span class="text-cyan-400 font-bold shrink-0" style="width:3rem;">攻擊技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value)">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
+                <div class="flex items-center gap-1 text-xs"><span class="text-amber-300 font-bold shrink-0" style="width:3rem;">主攻 1</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 0)" title="優先施放（建議高冷卻大招或破防技）">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
+                <div class="squad-atk-rot-grid">
+                    <div class="squad-atk-rot-item"><span class="text-sky-300 font-bold shrink-0" style="font-size:11px;">次攻 2</span><select class="bg-slate-900 border border-slate-600 text-cyan-200 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 1)" title="主攻 1 冷卻中或目標已中狀態時施放">${_allySkillOptions(a, 'atk', a._atkSkill2 || '')}</select></div>
+                    <div class="squad-atk-rot-item"><span class="text-emerald-300 font-bold shrink-0" style="font-size:11px;">填充 3</span><select class="bg-slate-900 border border-slate-700 text-sky-200 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 2)" title="前兩欄冷卻中時施放（建議無冷卻填充技）">${_allySkillOptions(a, 'atk', a._atkSkill3 || '')}</select></div>
+                </div>
+                <div id="squad-atkcd-${s}" style="font-size:11px;color:#fcd34d;display:none;"></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" style="${a._healSkill ? '' : 'opacity:0.55;'}" title="${a._healSkill ? 'HP％ 低於此值才施放治癒。' : '尚未選擇治癒魔法，此門檻暫無作用。'}">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-purple-400 font-bold shrink-0" style="width:3rem;">轉換技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-purple-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyConvertSkill('${s}', this.value)">${_allySkillOptions(a, 'convert', a._convertSkill || '')}</select></div>
                 <div class="flex items-stretch gap-1 text-xs">
@@ -4354,7 +4619,22 @@ function undoSquadSkillPreset() {
 }
 
 function _findAlly(slot) { return (player.allies || []).find(a => a && String(a._slot) === String(slot)); }
-function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
+function setAllyAtkSkill(slot, val, slotIdx) {
+    let a = _findAlly(slot);
+    if (!a) return;
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let fields = ['_atkSkill', '_atkSkill2', '_atkSkill3'];
+    let v = val || '';
+    if (v) {
+        fields.forEach((f, i) => { if (i !== idx && a[f] === v) a[f] = ''; });
+    }
+    a[fields[idx]] = v;
+    if (a._atkBackoff && v) delete a._atkBackoff[v];
+    if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    saveGame();
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
 function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
 function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
 function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }

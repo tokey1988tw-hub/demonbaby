@@ -1791,6 +1791,14 @@
     const sk = (typeof DB !== 'undefined' && DB.skills) ? DB.skills[qid] : null;
     if (!sk) { _mState.queuedSkillId = ''; return; }
     const cds = player.cds || {};
+    if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') {
+      const indCd = getSkillCdLeft(player, qid);
+      if (indCd > 0) {
+        _mState.queuedSkillId = '';
+        _showMobSkillToast(`⏳ 【${sk.n}】冷卻中（剩 ${(indCd / 10).toFixed(1)} 秒）`, 'warn');
+        return;
+      }
+    }
     if (sk.type === 'atk' && (cds.atkSk || 0) > 0) return;
     if (sk.type === 'heal' && ((cds.healSk || 0) > 0 || ((cds.healSkillCds && cds.healSkillCds[qid]) || 0) > 0)) return;
     if (sk.type === 'convert' && (cds.convertSk || 0) > 0) return;
@@ -1864,6 +1872,15 @@
         }
       } else if (typeof castSkill === 'function') {
         const cds = player.cds || {};
+        // ⏱️ v4.65.5 先檢獨立冷卻（含群組鎖），冷卻中直接提示秒數而不誤預約
+        if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') {
+          const indLeft = getSkillCdLeft(player, skId);
+          if (indLeft > 0) {
+            _showMobSkillToast(`⏳ 【${sk.n}】冷卻中（剩 ${(indLeft / 10).toFixed(1)} 秒）`, 'warn');
+            _syncMobileSkillBar(false);
+            return;
+          }
+        }
         // 自動戰鬥期間攻擊／治癒／轉換共用施法間隔常 > 0：直接預約並於冷卻歸零瞬間優先施放！
         const onSharedCd = (sk.type === 'atk' && (cds.atkSk || 0) > 0)
           || (sk.type === 'heal' && (cds.healSk || 0) > 0 && !((cds.healSkillCds && cds.healSkillCds[skId]) > 0))
@@ -1906,7 +1923,11 @@
     const granted = Array.isArray(player.grantedSkills) ? player.grantedSkills : [];
     const raw = [...(Array.isArray(player.skills) ? player.skills : []), ...granted];
     const selAtk = document.getElementById('sel-atk-skill');
+    const selAtk2 = document.getElementById('sel-atk-skill-2');
+    const selAtk3 = document.getElementById('sel-atk-skill-3');
     const atkPref = selAtk ? selAtk.value : '';
+    const atkPref2 = selAtk2 ? selAtk2.value : '';
+    const atkPref3 = selAtk3 ? selAtk3.value : '';
     const gRankMap = (typeof SKILL_GRADE_ORDER !== 'undefined') ? SKILL_GRADE_ORDER : { '一般':1, '高級':2, '稀有':3, '英雄':4, '傳說':5, '神話':6, '唯一':7 };
 
     raw.forEach(id => {
@@ -1923,6 +1944,8 @@
       seen.add(id);
       let prio = 30;
       if (id === atkPref) prio = 0;
+      else if (id === atkPref2) prio = 1;
+      else if (id === atkPref3) prio = 2;
       else if (sk.type === 'atk') prio = 5;
       else if (id === 'sk_abs_barrier') prio = 8;
       else if (sk.type === 'heal' || sk.type === 'convert') prio = 12;
@@ -2039,6 +2062,7 @@
         if (sk.type === 'manual') cdTicks = (player.manualCd && player.manualCd[id]) || 0;
         else if (sk.type === 'buff') cdTicks = (cds.buffSkillCds && cds.buffSkillCds[id]) || 0;
         else if (sk.type === 'heal') cdTicks = Math.max((cds.healSkillCds && cds.healSkillCds[id]) || 0, (cds.healSk || 0) > 6 ? (cds.healSk || 0) : 0);
+        else if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') cdTicks = getSkillCdLeft(player, id);
         const buffOn = !!(player.buffs && (player.buffs[id] || 0) > 0);
         const isQueued = (_mState.queuedSkillId === id);
         const noMp = !!(realCost > 0 && (player.mp || 0) < realCost);

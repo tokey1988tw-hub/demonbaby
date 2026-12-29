@@ -234,7 +234,7 @@ function chooseElfElement(ele) {
                 if (cb && cb.checked) cb.checked = false;
             }
         });
-        ['sel-atk-skill', 'sel-heal-skill'].forEach(selId => {
+        ['sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3', 'sel-heal-skill'].forEach(selId => {
             let sel = document.getElementById(selId);
             if (sel && sel.value && DB.skills[sel.value] && DB.skills[sel.value].reqEle && DB.skills[sel.value].reqEle !== ele) {
                 sel.value = '';
@@ -2465,7 +2465,7 @@ function startGame() {
 //   不還原的話：saveGame 會用「上一個角色留在畫面上的設定」重建新角色的 player.config
 //   （藥水種類/HP%、攻擊技與 MP%、治癒技與 HP%、消耗HP技能門檻、各卷軸勾選…）。
 //   於本檔求值當下擷取——index.html 的設定面板 markup 在 <script> 標籤之前，此時取到的就是 HTML 預設值。
-const CONFIG_DOM_IDS = ['set-pot', 'set-hp-pot', 'set-auto-buy-pot', 'set-mp-atk', 'sel-atk-skill', 'set-mp-heal', 'sel-heal-skill',
+const CONFIG_DOM_IDS = ['set-pot', 'set-hp-pot', 'set-auto-buy-pot', 'set-mp-atk', 'sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3', 'set-mp-heal', 'sel-heal-skill',
     'set-hp-skill', 'set-hp-convert', 'sel-convert-skill', 'set-haste', 'set-brave', 'set-blue', 'set-cautious',
     'set-elfcookie', 'set-poly', 'set-magicbarrier', 'set-teleport', 'set-auto-buy-arrow'];
 const CONFIG_DOM_DEFAULTS = (function () {
@@ -2696,6 +2696,8 @@ function _syncUiConfigToPlayer() {
         setHpPot: val('set-hp-pot', prev.setHpPot),
         setAutoBuyPot: chk('set-auto-buy-pot', prev.setAutoBuyPot),
         selAtkSkill: val('sel-atk-skill', prev.selAtkSkill),
+        selAtkSkill2: val('sel-atk-skill-2', prev.selAtkSkill2),
+        selAtkSkill3: val('sel-atk-skill-3', prev.selAtkSkill3),
         setMpAtk: val('set-mp-atk', prev.setMpAtk),
         selHealSkill: val('sel-heal-skill', prev.selHealSkill),
         setMpHeal: val('set-mp-heal', prev.setMpHeal),
@@ -3170,6 +3172,8 @@ function loadGame() {
             
             // 施法設定
             if (c.selAtkSkill) document.getElementById('sel-atk-skill').value = c.selAtkSkill;
+            if (c.selAtkSkill2 && document.getElementById('sel-atk-skill-2')) document.getElementById('sel-atk-skill-2').value = c.selAtkSkill2;
+            if (c.selAtkSkill3 && document.getElementById('sel-atk-skill-3')) document.getElementById('sel-atk-skill-3').value = c.selAtkSkill3;
             if (c.setMpAtk) document.getElementById('set-mp-atk').value = c.setMpAtk;
             if (c.selHealSkill) document.getElementById('sel-heal-skill').value = c.selHealSkill;
             if (c.setMpHeal) document.getElementById('set-mp-heal').value = c.setMpHeal;

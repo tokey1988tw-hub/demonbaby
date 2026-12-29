@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.65.4)</title>
+    <title>放置天堂 - 神話開端 (v4.65.5)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -40,10 +40,10 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.64.3">
+    <link rel="stylesheet" href="css/style.css?v=v4.65.5">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.63.10">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.65.5">
     <style>
       #boot-progress-overlay {
         position: fixed; inset: 0; z-index: 10500;
@@ -120,6 +120,7 @@
         <div id="login-title-layer" class="text-center">
             <h1 class="text-4xl font-bold text-yellow-400 mb-2" style="font-family:'DFKai-SB','BiauKai','標楷體',serif;">神話放置天堂-神話開端</h1>
             <ol id="login-update-notes" aria-label="本次更新說明">
+                <li>v4.65.5：高階／削弱魔法獨立冷卻系統＋3 欄自動攻擊輪轉上線！涵蓋全職業 82 招高階／破防／削弱技，新增技能書直覺循環指派列（點選技能即設為主攻1／次攻2／填充3）與組隊傭兵 3 欄循環設定，手機快捷列同步顯示獨立冷卻倒數！</li>
                 <li>v4.65.4：強化卷軸跨倉庫讀取上線！所有強化卷（武／防／祝／紅／飾品／四屬性／解咒／遠古銘刻）皆可直接讀取倉庫強化背包與裝備中物品（優先扣背包、不足自動扣倉庫、略過鎖定件）！</li>
                 <li>v4.65.3：全面對齊天堂 R 原廠魔法動畫！補齊全職業 41 項原廠攻擊／增益特效（龍騎三覺醒、幻術四幻覺與四立方、戰士咆哮／亡命之徒、王族／妖精／黑妖等），並將流星雨／火風暴／雷霆風暴／體力回復術／狂暴術／返生術等 10 項經典大招升級為天堂 R HD 版！</li>
                 <li>v4.65.2：全新「六龍遺物石共鳴套裝（2/4/6 件）」與【六龍滅世吐息】3 秒連環吐息正式上線！同步新增 16 顆副本終王 T4 遺物石＋9 顆經典遺物石（全服 499 顆），並最佳化戰鬥畫面視覺！</li>
@@ -143,7 +144,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.65.4-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.65.5-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -741,9 +742,13 @@
                     </div>
                     
                     <div class="bg-slate-800 p-3 rounded-lg border border-slate-700">
-                        <div class="text-sm text-slate-400 mb-3 border-b border-slate-700 pb-1">自動施放設定</div>
-                        <div class="flex justify-between items-center mb-2 text-sm"><span class="text-cyan-400 font-bold">攻擊技能</span><span>MP &gt; <input type="number" id="set-mp-atk" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
-                        <select id="sel-atk-skill" class="w-full bg-slate-900 border text-cyan-300 px-2 py-2 mb-3 rounded text-sm"><option value="">無</option></select>
+                        <div class="text-sm text-slate-400 mb-2 border-b border-slate-700 pb-1">自動施放設定</div>
+                        <div class="flex justify-between items-center mb-1 text-sm"><span class="text-cyan-400 font-bold">攻擊技能（依序輪轉 1→2→3）</span><span>MP &gt; <input type="number" id="set-mp-atk" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
+                        <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">💡 高冷卻大招／削弱技放 1・2 欄，無冷卻填充技放 3 欄（冷卻中自動往下輪轉）</div>
+                        <select id="sel-atk-skill" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(0)" class="w-full bg-slate-900 border text-cyan-300 px-2 py-2 mb-1.5 rounded text-sm" title="主攻 1（優先施放：建議放高階大招或破防削弱技）"><option value="">主攻 1：無</option></select>
+                        <select id="sel-atk-skill-2" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(1)" class="w-full bg-slate-900 border border-slate-600 text-cyan-200 px-2 py-1.5 mb-1.5 rounded text-xs" title="主攻 2（主攻 1 冷卻中或目標已中狀態時自動施放）"><option value="">主攻 2（次級）：無</option></select>
+                        <select id="sel-atk-skill-3" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(2)" class="w-full bg-slate-900 border border-slate-700 text-sky-200 px-2 py-1.5 mb-2 rounded text-xs" title="主攻 3（前兩欄冷卻中時施放：建議放無冷卻填充技如烈炎術）"><option value="">主攻 3（填充）：無</option></select>
+                        <div id="atk-cd-status-bar" class="text-xs text-amber-300/90 mb-2 hidden"></div>
                         <div class="flex justify-between items-center mb-2 text-sm"><span class="text-green-400 font-bold">治癒魔法</span><span>HP &lt; <input type="number" id="set-mp-heal" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
                         <select id="sel-heal-skill" class="w-full bg-slate-900 border text-green-300 px-2 py-2 rounded text-sm"><option value="">無</option></select>
                         <div class="flex justify-between items-center mb-1 mt-3 text-sm border-t border-slate-700 pt-2"><span class="text-rose-400 font-bold">消耗HP技能</span><span>HP &gt; <input type="number" id="set-hp-skill" value="0" min="0" max="100" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
@@ -880,23 +885,23 @@
     <script src="js/anim-manifest.js?v=v4.64.3"></script>
     <script src="js/atlas-manifest.js?v=v4.65.3"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.65.4"></script>
+    <script src="js/00-data.js?v=v4.65.5"></script>
 <script src="js/01-drops-config.js?v=v4.65.2"></script>
 <script src="js/51-hardskin-core.js?v=v4.65.2"></script>
 <script src="js/02-stats-recompute.js?v=v4.65.0"></script>
-    <script src="js/03-combat-core.js?v=v4.65.0"></script>
+    <script src="js/03-combat-core.js?v=v4.65.5"></script>
     <script src="js/04-combat-attack.js?v=v4.65.2"></script>
 <script src="js/05-kill-progression.js?v=v4.63.9"></script>
-    <script src="js/06-status-allies.js?v=v4.65.0"></script>
-    <script src="js/07-skills-cast.js?v=v4.64.3"></script>
+    <script src="js/06-status-allies.js?v=v4.65.5"></script>
+    <script src="js/07-skills-cast.js?v=v4.65.5"></script>
 <script src="js/08-items-equip.js?v=v4.65.4"></script>
 <script src="js/09-vfx-render.js?v=v4.65.3"></script>
-    <script src="js/10-ui-tabs.js?v=v4.65.4"></script>
+    <script src="js/10-ui-tabs.js?v=v4.65.5"></script>
     <script src="js/10b-quick-learn.js?v=v4.61.21"></script>
 <script src="js/11-world-map.js?v=v4.65.4"></script>
 <script src="js/12-npc-quests.js?v=v4.62.3"></script>
 <script src="js/shop-catalog-data.js?v=v4.61.15"></script>
-<script src="js/13-shop-save.js?v=v4.63.4"></script>
+<script src="js/13-shop-save.js?v=v4.65.5"></script>
 <script src="js/14-craft-pandora.js?v=v4.64.3"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync"></script>
 <script src="js/16-equip-book.js?v=v7.9.11-codex-sync"></script>
@@ -910,7 +915,7 @@
     <script src="js/24-pandora-relic-market.js?v=v4.61.11"></script>
     <script src="js/25-clan-system.js?v=v4.63.4"></script>
     <script src="js/26-world-channel.js?v=v4.62.4"></script>
-    <script src="js/27-offline-rewards.js?v=v4.63.6"></script>
+    <script src="js/27-offline-rewards.js?v=v4.65.5"></script>
 <script src="js/28-pvp-arena.js?v=v4.58d-p1-fixes"></script>
 <script src="js/29-siege-v2-data.js?v=v3.7.63-siege-v2"></script>
 <script src="js/30-siege-v2.js?v=v4.63.8"></script>
@@ -936,7 +941,7 @@
 <script src="js/npc-descs-data.js?v=v4.59i-npc-polish"></script>
 <script src="js/49-backup-storage.js?v=v4.63.11"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
-<script src="js/47-mobile-ui.js?v=v4.64.3"></script>
-<script src="pwa-manager.js?v=v4.65.4"></script>
+<script src="js/47-mobile-ui.js?v=v4.65.5"></script>
+<script src="pwa-manager.js?v=v4.65.5"></script>
 </body>
 </html>

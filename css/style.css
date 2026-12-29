@@ -1496,6 +1496,62 @@ button.classic-skill-cell { cursor:pointer; }
 .classic-skill-stat-sp { left:33.2%; top:89.35%; width:13%; height:4.7%; }
 .classic-skill-stat-mr { left:74.1%; top:89.35%; width:13%; height:4.7%; }
 
+/* ===== ⚡ v4.65.5 技能書攻擊循環快捷條 ＋ 技能格角標 ＋ 隊伍 3 欄輪轉 ===== */
+.classic-skill-book-host { width:100%; display:flex; justify-content:center; flex:0 0 auto; }
+.classic-skill-loop-badge {
+    position:absolute; left:3px; top:3px; z-index:4;
+    min-width:16px; height:16px; padding:0 3px; border-radius:4px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:800; line-height:1; color:#0f172a;
+    background:#38bdf8; border:1px solid #e0f2fe; box-shadow:0 1px 3px rgba(0,0,0,0.85);
+    pointer-events:none;
+}
+.classic-skill-loop-badge.slot-1 { background:#facc15; border-color:#fef08a; color:#1e1b08; }
+.classic-skill-loop-badge.slot-2 { background:#38bdf8; border-color:#bae6fd; color:#082f49; }
+.classic-skill-loop-badge.slot-3 { background:#4ade80; border-color:#bbf7d0; color:#052e16; }
+.classic-skill-cd-badge {
+    position:absolute; left:2px; bottom:2px; z-index:3;
+    padding:0 3px; border-radius:3px; font-size:9px; font-weight:700; line-height:1.25;
+    background:rgba(15,23,42,0.88); color:#fcd34d; border:1px solid rgba(251,191,36,0.45);
+    pointer-events:none;
+}
+.classic-skill-cell.classic-skill-selected {
+    outline:2px solid #38bdf8; outline-offset:-2px;
+    box-shadow:inset 0 0 12px rgba(56,189,248,0.65), 0 0 8px rgba(56,189,248,0.5) !important;
+}
+#skill-atk-loop-panel {
+    width:min(100%,510px); margin:0 auto 6px; padding:8px;
+    background:rgba(15,23,42,0.96); border:1px solid #334155; border-radius:8px;
+    display:flex; flex-direction:column; gap:6px; flex:0 0 auto; box-sizing:border-box;
+}
+.atk-loop-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.atk-loop-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.atk-loop-slot {
+    position:relative; min-width:0; min-height:42px; padding:4px 6px;
+    border-radius:6px; border:1px solid #475569; background:#0f172a;
+    display:flex; flex-direction:column; justify-content:center; gap:2px; text-align:left;
+}
+.atk-loop-slot.has-sk { border-color:#0284c7; background:rgba(14,116,144,0.2); }
+.atk-loop-slot-top { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:10px; }
+.atk-loop-slot-name { font-size:11px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.atk-loop-slot-cd { font-size:10px; font-weight:700; color:#fcd34d; white-space:nowrap; }
+.atk-loop-slot-cd.is-ready { color:#4ade80; }
+.atk-loop-slot-clr {
+    border:0; background:rgba(51,65,85,0.8); color:#cbd5e1; border-radius:4px;
+    padding:0 5px; font-size:10px; line-height:18px; min-height:18px; cursor:pointer;
+}
+.atk-loop-slot-clr:hover { background:#991b1b; color:#fff; }
+.atk-loop-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.atk-loop-actions button {
+    min-height:38px; min-width:0; padding:4px 4px; border-radius:6px;
+    font-size:11px; font-weight:700; cursor:pointer; border:1px solid #475569;
+    background:#1e293b; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.atk-loop-actions button:hover { border-color:#38bdf8; color:#fff; }
+.squad-atk-rot-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:4px; }
+.squad-atk-rot-item { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; }
+.squad-atk-rot-item select { flex:1 1 auto; min-width:0; min-height:32px; }
+
 /* 📵 v3.0.74 移植參考版 UI 時移除其手機 media query（@media pointer:coarse）：本專案為「桌機專用」設計（見記憶 desktop-only-layout·手機改 viewport-meta 等比縮小），不再引入手機響應式版面。 */
 /* 🗑️ 移除 #slot-select-panel:not(.hidden) 孤兒規則：v3.5.83 已刪除 index.html 的 #slot-select-panel 元素與 openSlotSelect／chooseSlot／slotBackToMenu，零元素會套用（唯一存檔載入面板＝下方仍在用的 #load-select-panel）。 */
 /* =========================================================================

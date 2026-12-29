@@ -723,6 +723,8 @@ function tick() {
     if(player.cds.healSk > 0) player.cds.healSk--;
     if(player.cds.healSkillCds) for (let _hk in player.cds.healSkillCds) { if (player.cds.healSkillCds[_hk] > 0) player.cds.healSkillCds[_hk]--; }
     if(player.cds.buffSkillCds) for (let _bk in player.cds.buffSkillCds) { if (player.cds.buffSkillCds[_bk] > 0) player.cds.buffSkillCds[_bk]--; }   // ⚔️👑 v5.9 爆發增益獨立冷卻（權威／十字軍）
+    if(player.cds.atkSkillCds) for (let _ak in player.cds.atkSkillCds) { if (player.cds.atkSkillCds[_ak] > 0) player.cds.atkSkillCds[_ak]--; }   // ⏱️ v4.65.5 高階攻擊／削弱魔法獨立冷卻
+    if(!state.ff && state.ticks % 5 === 0 && typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
     if((player.cds.purifySk || 0) > 0) player.cds.purifySk--;   // 🔧 淨化技獨立冷卻
     if((player.cds.convertSk || 0) > 0) player.cds.convertSk--;   // 🔄 轉換技獨立冷卻（與攻擊／治癒共用相同施法速度公式）
     if((player.cds.castLock || 0) > 0) player.cds.castLock--;   // 🔮 天堂職業施法冷卻下限（法師快·王族/黑妖慢）·autoCastSpells 依此節流攻擊魔法
