@@ -2409,7 +2409,7 @@ function openModal(item, isEq, slot) {
     } else if (((d.type === 'wpn' && !d.isArrow) || d.type === 'arm') && isMaxEnhanced(item) && !d.noEnhance && !(typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) && !(typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d))) {
         // 📉 v4.43 A7：滿強化裝備若持有詛咒卷軸，補上紅捲降階入口
         let _cId = d.type === 'wpn' ? 'scroll_weapon_c' : 'scroll_armor_c';
-        let _hasC = player.inv && player.inv.some(i => i && i.id === _cId && (i.cnt || 0) > 0);
+        let _hasC = (typeof countScrollInvAndWh === 'function') ? (countScrollInvAndWh(_cId).total > 0) : (player.inv && player.inv.some(i => i && i.id === _cId && (i.cnt || 0) > 0));
         if (_hasC) {
             act += `<button class="col-span-2 w-full btn m-btn-enhance border-red-800 bg-red-950 hover:bg-red-900 c-cursed py-2.5 text-base font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">📉 詛咒降階（紅捲）</button>`;
         }
@@ -2620,40 +2620,41 @@ function showEnhanceOptions(uid, isEq) {
         return;
     }
     
-    let scrollNorm, scrollBless, scrollCurse;
     let scrollNormId = ''; // 🌟 紀錄該裝備對應的一般卷軸 ID
+    let scrollBlessId = '';
     let scrollCurseId = ''; // 詛咒卷軸 ID（武器/盔甲）
 
     if (d.type === 'wpn') {
         scrollNormId = 'scroll_weapon';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_weapon');
-        scrollBless = player.inv.find(i => i.id === 'scroll_weapon_b');
+        scrollBlessId = 'scroll_weapon_b';
         scrollCurseId = 'scroll_weapon_c';
-        scrollCurse = player.inv.find(i => i.id === 'scroll_weapon_c');
     } else if (d.type === 'arm') {
         scrollNormId = 'scroll_armor';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_armor');
-        scrollBless = player.inv.find(i => i.id === 'scroll_armor_b');
+        scrollBlessId = 'scroll_armor_b';
         scrollCurseId = 'scroll_armor_c';
-        scrollCurse = player.inv.find(i => i.id === 'scroll_armor_c');
     } else if (d.type === 'acc') {
         scrollNormId = 'scroll_acc';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_acc');
     }
+
+    let _cnt = (sid) => (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(sid) : { inv: 0, wh: 0, total: 0 };
+    let _fmt = (sid) => (typeof formatScrollCountBadge === 'function') ? formatScrollCountBadge(sid) : ('擁有: ' + _cnt(sid).total);
+    let cntNorm = scrollNormId ? _cnt(scrollNormId).total : 0;
+    let cntBless = scrollBlessId ? _cnt(scrollBlessId).total : 0;
+    let cntCurse = scrollCurseId ? _cnt(scrollCurseId).total : 0;
     
-    // 飾品特殊處理：若有卷軸直接點爆，不用選
+    // 飾品特殊處理：若有卷軸（含倉庫）直接點爆，不用選
     if (d.type === 'acc') {
-        if (!scrollNorm) {
+        if (cntNorm <= 0) {
             logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
             return;
         }
-        activeScroll = scrollNorm;
+        activeScroll = { id: scrollNormId, _fromWh: true };
         doEnhance(item.uid, isEq);
         return;
     }
     
-    // 武器/防具：如果一般／祝福／詛咒卷軸全都沒有，直接跳錯
-    if (!scrollNorm && !scrollBless && !scrollCurse) {
+    // 武器/防具：如果一般／祝福／詛咒卷軸（背包＋倉庫）全都沒有，直接跳錯
+    if (cntNorm <= 0 && cntBless <= 0 && cntCurse <= 0) {
         logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
         return;
     }
@@ -2661,18 +2662,18 @@ function showEnhanceOptions(uid, isEq) {
     // 如果有卷軸，將 Modal 畫面替換為「選擇卷軸介面」
     document.getElementById('modal-item-name').innerHTML = `強化 ${getItemFullName(item)}`;
     document.getElementById('modal-item-name').className = `text-xl font-bold mb-3 border-b border-slate-600 pb-3 text-purple-300`;
-    document.getElementById('modal-item-desc').innerHTML = "請選擇你要使用的強化卷軸：";
+    document.getElementById('modal-item-desc').innerHTML = "請選擇你要使用的強化卷軸（自動讀取背包與倉庫，優先消耗背包）：";
     
     let act = '';
     let _isMaxEn = isMaxEnhanced(item);
-    if (scrollNorm && !_isMaxEn) {
-        act += `<button class="col-span-2 w-full btn border-slate-600 bg-slate-800 hover:bg-slate-700 py-3 text-base font-bold text-white shadow" onclick="executeEnhance('${scrollNorm.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollNorm.id].n} (擁有: ${scrollNorm.cnt})</button>`;
+    if (cntNorm > 0 && !_isMaxEn) {
+        act += `<button class="col-span-2 w-full btn border-slate-600 bg-slate-800 hover:bg-slate-700 py-3 text-base font-bold text-white shadow" onclick="executeEnhanceById('${scrollNormId}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollNormId].n} (${_fmt(scrollNormId)})</button>`;
     }
-    if (scrollBless && !_isMaxEn) {
-        act += `<button class="col-span-2 w-full btn border-yellow-600 bg-yellow-900 hover:bg-yellow-800 py-3 text-base font-bold text-yellow-300 shadow" onclick="executeEnhance('${scrollBless.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollBless.id].n} (擁有: ${scrollBless.cnt})</button>`;
+    if (cntBless > 0 && !_isMaxEn) {
+        act += `<button class="col-span-2 w-full btn border-yellow-600 bg-yellow-900 hover:bg-yellow-800 py-3 text-base font-bold text-yellow-300 shadow" onclick="executeEnhanceById('${scrollBlessId}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollBlessId].n} (${_fmt(scrollBlessId)})</button>`;
     }
-    if (scrollCurse) {
-        act += `<button class="col-span-2 w-full btn border-red-800 bg-red-950 hover:bg-red-900 py-3 text-base font-bold c-cursed shadow" onclick="executeCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}')">使用 ${DB.items[scrollCurse.id].n} (擁有: ${scrollCurse.cnt})｜強化值 -1</button>`;
+    if (cntCurse > 0) {
+        act += `<button class="col-span-2 w-full btn border-red-800 bg-red-950 hover:bg-red-900 py-3 text-base font-bold c-cursed shadow" onclick="executeCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}')">使用 ${DB.items[scrollCurseId].n} (${_fmt(scrollCurseId)})｜強化值 -1</button>`;
         let _curC = Number(item.en) || 0;
         if (_curC > -1) {
             let _cOpts = '';
@@ -2689,7 +2690,7 @@ function showEnhanceOptions(uid, isEq) {
     
     // 🌟 一鍵強化到指定值：右側可選目標強化值（預設＝安定值），逐級嘗試，過程中任一階失敗即視為失敗（爆裝）
     let safe = d.safe || 0;
-    if (scrollNorm && !_isMaxEn && (d.type === 'wpn' || d.type === 'arm')) {
+    if (cntNorm > 0 && !_isMaxEn && (d.type === 'wpn' || d.type === 'arm')) {
         let _cur = Number(item.en) || 0;
         let _max = Math.min(enhanceCap(d), Math.max(safe, _cur) + 6);   // 🔧 可選目標上限不超過淬鍊（強化上限）
         let _def = Math.min(_max, Math.max(safe, _cur + 1));
@@ -2740,45 +2741,45 @@ function executeAutoSafeEnhance(targetUid, isEq, scrollId, goal) {
         return;
     }
 
-    // 尋找背包裡的一般卷軸
-    let scrollItem = player.inv.find(i => i.id === scrollId);
+    // 尋找背包與倉庫的一般卷軸總數（優先扣背包、不足扣倉庫）
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : ((player.inv.find(i => i.id === scrollId) || {}).cnt || 0);
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : "強化卷軸";
-    if (!scrollItem || scrollItem.cnt <= 0) {
+    if (scrollAvail <= 0) {
         logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`);
         return;
     }
 
-    // 堆疊保護：若強化的是「背包」裡且數量大於 1 的裝備，拆分出一件來衝
+    let fn0 = getItemFullName(target);
+    let simEn = target.en;
+    let used = 0, destroyed = false, hadRisk = false, ranOut = false;
+
+    // 先在區域變數模擬逐級強化，確認卷軸原子扣除成功後才套用裝備結果
+    while (simEn < goal) {
+        if (scrollAvail <= 0) { ranOut = true; break; }
+        scrollAvail -= 1; used += 1;
+
+        if (simEn < safe) {
+            simEn += 1;   // 安定值前必定成功
+        } else {
+            hadRisk = true;
+            let _oc = enhanceRollOutcome(d, simEn);   // 🏰 天堂經典衝裝規則（機率單一真相 js/01·與單抽 doEnhance 同一套）；🎲 即時擲骰可 save/load 重抽
+            if (_oc === 'ok') simEn += 1;             // 成功
+            else if (_oc === 'none') continue;        // 武器 +9 起 1/6 無事：卷軸已消耗、強化值不變，續衝
+            else { destroyed = true; break; }         // 失敗即爆裝，過程視為失敗
+        }
+    }
+    if (used > 0 && consumeScrollInvOrWh(scrollId, used) !== used) {
+        logSys(`<span class="text-red-400 font-bold">${scrollName} 扣除失敗（卷軸不足或倉庫儲存失敗），本次強化已取消。</span>`);
+        return;
+    }
+    // 堆疊保護：扣卷成功後，若強化的是「背包」裡且數量大於 1 的裝備，拆分出一件來套用結果
     if (!isEq && target.cnt > 1) {
         target.cnt -= 1;
         let singleItem = { ...target, cnt: 1, uid: uid() };
         player.inv.push(singleItem);
         target = singleItem;
     }
-
-    let fn0 = getItemFullName(target);
-    let used = 0, destroyed = false, hadRisk = false, ranOut = false;
-
-    // 逐級強化，直到抵達目標、卷軸用盡或爆裝
-    while (target.en < goal) {
-        if (!scrollItem || scrollItem.cnt <= 0) { ranOut = true; break; }
-        // 消耗一張卷軸
-        scrollItem.cnt -= 1; used += 1;
-        if (scrollItem.cnt <= 0) {
-            player.inv = player.inv.filter(i => i.uid !== scrollItem.uid);
-            scrollItem = null;
-        }
-
-        if (target.en < safe) {
-            target.en += 1;   // 安定值前必定成功
-        } else {
-            hadRisk = true;
-            let _oc = enhanceRollOutcome(d, target.en);   // 🏰 天堂經典衝裝規則（機率單一真相 js/01·與單抽 doEnhance 同一套）；🎲 即時擲骰可 save/load 重抽
-            if (_oc === 'ok') target.en += 1;             // 成功
-            else if (_oc === 'none') continue;            // 武器 +9 起 1/6 無事：卷軸已消耗、強化值不變，續衝
-            else { destroyed = true; break; }             // 失敗即爆裝，過程視為失敗
-        }
-    }
+    target.en = simEn;
 
     if (destroyed) {
         if (isEq) { if (slot) player.eq[slot] = null; if (typeof syncShahaArrow === 'function') syncShahaArrow(); if (typeof syncDualWield === 'function') syncDualWield(); }   // ⚠️ 快速強化爆裝同樣要同步副手／沙哈箭（與 js/08 doEnhance 一致）
@@ -2797,6 +2798,15 @@ function executeAutoSafeEnhance(targetUid, isEq, scrollId, goal) {
     saveGame();
 }
 
+function executeEnhanceById(scrollId, targetUid, isEq) {
+    if (!scrollId) return;
+    if (typeof countScrollInvAndWh === 'function' && countScrollInvAndWh(scrollId).total <= 0) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
+        return;
+    }
+    activeScroll = { id: scrollId, _fromWh: true };
+    doEnhance(targetUid, isEq);
+}
 function executeEnhance(scrollUid, targetUid, isEq) {
     let scroll = player.inv.find(i => i.uid === scrollUid);
     if (!scroll) return;
@@ -2820,9 +2830,9 @@ function executeCurseDeEnhance(targetUid, isEq, scrollId) {
     }
     if (target.en <= -1) { logSys(`<span class="text-red-400 font-bold">${d.n} 已是 -1，無法再降低強化值。</span>`); return; }   // 🏰 天堂經典：可降至 -1（紅變後祝福卷必成功，見 enhanceRollOutcome）
 
-    let scrollItem = player.inv.find(i => i.id === scrollId);
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : 0;
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : "詛咒卷軸";
-    if (!scrollItem || scrollItem.cnt <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
+    if (scrollAvail <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
 
     // 堆疊保護：背包內數量 > 1 先拆一件出來降階
     if (!isEq && target.cnt > 1) {
@@ -2832,9 +2842,8 @@ function executeCurseDeEnhance(targetUid, isEq, scrollId) {
         target = single;
     }
 
-    // 消耗 1 個詛咒卷軸
-    scrollItem.cnt -= 1;
-    if (scrollItem.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== scrollItem.uid);
+    // 消耗 1 個詛咒卷軸（優先扣背包、不足扣倉庫）
+    if (consumeScrollInvOrWh(scrollId, 1) < 1) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
 
     target.en -= 1;   // 100% 成功降 1 階（強化已改純機率→重爬時各階自然重新擲骰，無需重骰身份）
     logSys(`消耗了 1 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${target.en < 0 ? target.en : '+' + target.en} ${d.n} 散發出黯淡的光芒。</span>`);
@@ -2862,9 +2871,9 @@ function executeBatchCurseDeEnhance(targetUid, isEq, scrollId, goal) {
         logSys(`<span class="text-slate-400">${d.n} 目前強化值已不超過目標值。</span>`);
         return;
     }
-    let scrollItem = player.inv.find(i => i && i.id === scrollId);
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : 0;
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : '詛咒卷軸';
-    if (!scrollItem || (scrollItem.cnt || 0) <= 0) {
+    if (scrollAvail <= 0) {
         logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`);
         return;
     }
@@ -2875,10 +2884,10 @@ function executeBatchCurseDeEnhance(targetUid, isEq, scrollId, goal) {
         target = single;
     }
     let need = target.en - goalVal;
-    let steps = Math.min(need, scrollItem.cnt);
+    let steps = Math.min(need, scrollAvail);
     let fromEn = target.en;
-    scrollItem.cnt -= steps;
-    if (scrollItem.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== scrollItem.uid);
+    steps = consumeScrollInvOrWh(scrollId, steps);
+    if (steps <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
     target.en -= steps;
     let fmtEn = (v) => v < 0 ? String(v) : ('+' + v);
     logSys(`📉 一鍵降階完成：消耗 ${steps} 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${d.n}（${fmtEn(fromEn)} → ${fmtEn(target.en)}）</span>。`);
@@ -2942,7 +2951,7 @@ function buildQuickEnhanceHeader(type) {
     let opts = '';
     for (let t = 1; t <= 12; t++) opts += `<option value="${t}" ${t === target ? 'selected' : ''}>+${t}</option>`;
     let _blessId = type === 'wpn' ? 'scroll_weapon_b' : 'scroll_armor_b';   // 🌟 祝福卷（飾品無祝福卷，仍以防具祝福卷數量顯示）
-    let _blessCnt = (player.inv.find(i => i.id === _blessId) || {}).cnt || 0;
+    let _blessCnt = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(_blessId).total : ((player.inv.find(i => i.id === _blessId) || {}).cnt || 0);
     hdr.innerHTML = `<div class="flex flex-wrap items-center gap-1 bg-slate-900/80 border border-slate-700 rounded p-1">
         <button onclick="cancelQuickEnhance('${type}')" class="btn border-slate-600 bg-slate-700 hover:bg-slate-600 px-2 py-1 text-xs font-bold text-white rounded">取消</button>
         <button onclick="runQuickEnhance('${type}')" class="btn border-blue-600 bg-blue-800 hover:bg-blue-700 px-2 py-1 text-xs font-bold text-blue-200 rounded">強化</button>
@@ -2967,11 +2976,13 @@ function runQuickEnhance(type) {
     let entries = _qeEligibleItems(type).filter(i => st.sel[i.uid]);
     if (!entries.length) { logSys(`<span class="text-red-400 font-bold">尚未勾選任何裝備。</span>`); return; }
 
-    // 三種卷軸共用計數池（武器/防具/飾品各自扣自己的卷軸）
+    // 三種卷軸共用計數池（武器/防具/飾品各自扣自己的卷軸，含背包＋倉庫）
     let scrollStacks = {};
+    let scrollInit = {};
     ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {   // 🌟 含祝福卷（武器/防具）
-        let it = player.inv.find(i => i.id === sid);
-        scrollStacks[sid] = { cnt: it ? (it.cnt || 0) : 0 };
+        let tot = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(sid).total : ((player.inv.find(i => i.id === sid) || {}).cnt || 0);
+        scrollStacks[sid] = { cnt: tot };
+        scrollInit[sid] = tot;
     });
 
     let reached = 0, destroyed = 0, partial = 0, skipped = 0, usedTotal = 0;
@@ -2992,12 +3003,18 @@ function runQuickEnhance(type) {
         }
     });
 
-    // 套用結果：移除原件 → 回寫卷軸 → 加入存活件（同簽章疊加）
-    player.inv = player.inv.filter(i => !removeUids.has(i.uid));
-    ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {   // 🌟 含祝福卷回寫
-        let it = player.inv.find(i => i.id === sid);
-        if (it) { it.cnt = scrollStacks[sid].cnt; if (it.cnt <= 0) player.inv = player.inv.filter(x => x.uid !== it.uid); }
+    // 先原子扣除所有實際消耗卷軸（優先扣背包、不足扣倉庫）；失敗則整批放棄、絕不吞裝備
+    let needMap = {};
+    ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {
+        let delta = (scrollInit[sid] || 0) - (scrollStacks[sid] ? scrollStacks[sid].cnt : 0);
+        if (delta > 0) needMap[sid] = delta;
     });
+    if (Object.keys(needMap).length && !consumeScrollsAtomic(needMap)) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸扣除失敗（數量不足或倉庫儲存失敗），本次快速強化已取消。</span>`);
+        return;
+    }
+    // 扣卷成功後才套用裝備結果：移除原件 → 加入存活件（同簽章疊加）
+    player.inv = player.inv.filter(i => !removeUids.has(i.uid));
     survivors.forEach(s => { let ex = player.inv.find(x => sameItemSig(x, s)); if (ex) ex.cnt = (ex.cnt || 1) + 1; else player.inv.push(s); });
 
     st.active = false; st.sel = {};

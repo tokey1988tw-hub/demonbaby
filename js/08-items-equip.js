@@ -1540,6 +1540,93 @@ let activeScroll = null;
 // 🗑️ v3.5.83 移除 openEnhanceModal()：唯一呼叫端（type==='scroll' 分支）不可達，且其 `scroll.target` 欄位
 //    在 DB.items 全表零定義（比較退化成 type === undefined，targets 恆為空）。
 
+// 📦 v4.65.4 強化卷軸跨倉原子工具（背包優先、不足自動從共同倉庫扣除；先存倉庫成功才動背包、略過鎖定件、修正 cnt:0）
+function _scrollStackQty(it) {
+    if (!it) return 0;
+    return it.cnt == null ? 1 : Math.max(0, Math.floor(Number(it.cnt) || 0));
+}
+function countScrollInvAndWh(scrollId) {
+    if (!scrollId) return { inv: 0, wh: 0, total: 0 };
+    let inv = 0, wh = 0;
+    if (player && Array.isArray(player.inv)) {
+        for (let i = 0; i < player.inv.length; i++) {
+            let it = player.inv[i];
+            if (it && it.id === scrollId && !it.lock) inv += _scrollStackQty(it);
+        }
+    }
+    try {
+        if (typeof loadWarehouse === 'function') {
+            let w = loadWarehouse();
+            let items = (w && Array.isArray(w.items)) ? w.items : [];
+            for (let i = 0; i < items.length; i++) {
+                let it = items[i];
+                if (it && it.id === scrollId && !it.lock) wh += _scrollStackQty(it);
+            }
+        }
+    } catch (e) {}
+    return { inv, wh, total: inv + wh };
+}
+function consumeScrollsAtomic(needMap) {
+    const rest = {};
+    for (const id in needMap) {
+        const n = Math.max(0, Math.floor(Number(needMap[id]) || 0));
+        if (n > 0) rest[id] = n;
+    }
+    if (!Object.keys(rest).length) return true;
+    if (!player || !Array.isArray(player.inv)) return false;
+
+    const plan = (items) => {
+        const out = [];
+        for (let i = 0; i < items.length; i++) {
+            const it = items[i];
+            if (!it || it.lock || !rest[it.id]) continue;
+            const take = Math.min(_scrollStackQty(it), rest[it.id]);
+            if (take > 0) { out.push([it, take]); rest[it.id] -= take; }
+        }
+        return out;
+    };
+    const apply = (items, p) => {
+        const gone = new Set();
+        for (let i = 0; i < p.length; i++) {
+            const it = p[i][0], take = p[i][1];
+            it.cnt = _scrollStackQty(it) - take;
+            if (it.cnt <= 0) gone.add(it);
+        }
+        return items.filter(it => it && !gone.has(it));
+    };
+
+    const invPlan = plan(player.inv);
+    let usedWh = false;
+    if (Object.values(rest).some(v => v > 0)) {
+        try {
+            if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') return false;
+            const rawWh = loadWarehouse();
+            const w = rawWh ? JSON.parse(JSON.stringify(rawWh)) : null;
+            if (!w || !Array.isArray(w.items)) return false;
+            const whPlan = plan(w.items);
+            if (Object.values(rest).some(v => v > 0)) return false;
+            w.items = apply(w.items, whPlan);
+            if (saveWarehouse(w) === false) return false;
+            usedWh = true;
+        } catch (e) {
+            return false;
+        }
+    }
+    player.inv = apply(player.inv, invPlan);
+    if (usedWh) {
+        try { if (typeof _shopRefreshWarehouseIfOpen === 'function') _shopRefreshWarehouseIfOpen(); } catch (e) {}
+    }
+    return true;
+}
+function consumeScrollInvOrWh(scrollId, count) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    return (scrollId && n > 0 && consumeScrollsAtomic({ [scrollId]: n })) ? n : 0;
+}
+function formatScrollCountBadge(scrollId) {
+    let c = countScrollInvAndWh(scrollId);
+    return c.wh > 0 ? `擁有: ${c.total}｜含倉 ${c.wh}` : `擁有: ${c.total}`;
+}
+
 function doEnhance(targetUid, isEq = true) {
     if(!activeScroll) return;
     
@@ -1581,7 +1668,11 @@ function doEnhance(targetUid, isEq = true) {
     }
     let scroll = activeScroll;
     activeScroll = null;
-    consume(scroll); // 消耗卷軸
+    if (!scroll || !scroll.id || consumeScrollInvOrWh(scroll.id, 1) < 1) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸不足或倉庫儲存失敗。</span>`);
+        if (typeof closeModal === 'function') closeModal();
+        return;
+    }
     
     // 👇 核心邏輯：如果強化的是「背包」裡的裝備，且數量 > 1，則拆分出一件來衝，保護其餘裝備不被波及
     if (!isEq && target.cnt > 1) {

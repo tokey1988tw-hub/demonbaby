@@ -1291,8 +1291,8 @@ function doBianAttr(slotKey, ele) {
     if (!d || d.type !== 'wpn') { logSys('只能對武器賦予屬性。'); return; }
     if (isRelic(d)) { logSys('<span class="c-relic">遺物無法賦予屬性。</span>'); return; }   // 🏺 遺物：無法賦予屬性
     let cfg = ATTR_SCROLLS[ele]; if (!cfg) return;
-    let sc = player.inv.find(i => i.id === cfg.id);
-    if (!sc || sc.cnt < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
+    let scHave = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(cfg.id).total : 0;
+    if (scHave < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
     let cur = getAttrAffix(item.attr);
     let same = !!(cur && cur.ele === ele);
     let nextTier = same ? cur.tier + 1 : 1;   // 同屬性→下一階；無屬性/不同屬性→該屬性1階
@@ -1301,7 +1301,7 @@ function doBianAttr(slotKey, ele) {
         let pool = ATTR_MAGIC_SKILLS[ele] || [];
         if (!pool.length) return;
         let oldMagic = getAttrMagicProc(item);
-        sc.cnt--; if (sc.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== sc.uid);
+        if (consumeScrollInvOrWh(cfg.id, 1) < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
         if (Math.random() < 0.01) {
             let picked = pool[Math.floor(Math.random() * pool.length)];
             let sameMagic = !!(oldMagic && oldMagic.skId === picked.skId);
@@ -1327,7 +1327,7 @@ function doBianAttr(slotKey, ele) {
     let noEnhFree = !!d.noEnhance;   // 遺物已在上方 isRelic 擋掉，走到這裡的 noEnhance 只剩古老的系列
     if (nextTier === 4 && en < 10 && !noEnhFree) { logSys('<span class="text-amber-300">武器需 +10 以上才能衝屬性第四階。</span>'); return; }   // 不消耗
     if (nextTier === 5 && en < 11 && !noEnhFree) { logSys('<span class="text-amber-300">武器需 +11 以上才能衝屬性第五階。</span>'); return; }   // 不消耗
-    sc.cnt--; if (sc.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== sc.uid);
+    if (consumeScrollInvOrWh(cfg.id, 1) < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
     if (Math.random() < 0.07) {   // 🎲 7% 獨立事件（純機率·可 save/load 重抽·同強化政策）
         let oldMagic = getAttrMagicProc(item);
         item.attr = ATTR_ELE_PREFIX[ele] + nextTier;
@@ -1365,33 +1365,36 @@ function doBianAttrBatch(slotKey, ele, targetTier) {
     if (cur && cur.ele !== ele && typeof confirm === 'function') {
         if (!confirm(`目前武器屬性為「${cur.n}（第${cur.tier}階）」，確定要改衝「${cfg.n.slice(0, 2)}第 ${goal} 階」嗎？\n（切換屬性成功將從第 1 階開始）`)) return;
     }
-    const _findScroll = () => player.inv.find(i => i && i.id === cfg.id && (i.cnt || 0) > 0);
-    let sc = _findScroll();
-    if (!sc) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
+    let avail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(cfg.id).total : 0;
+    if (avail <= 0) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
 
     let used = 0, wins = 0;
+    let simAttr = item.attr;
+    let simClearMagic = false;
     const MAX_ROLLS = 500;
-    while (used < MAX_ROLLS) {
-        if (!sc || (sc.cnt || 0) <= 0) {
-            player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
-            sc = _findScroll();
-            if (!sc) break;
-        }
-        let nowCur = getAttrAffix(item.attr);
+    while (used < MAX_ROLLS && avail > 0) {
+        let nowCur = getAttrAffix(simAttr);
         let same = !!(nowCur && nowCur.ele === ele);
         let nextTier = same ? (nowCur.tier + 1) : 1;
         if (same && nowCur.tier >= goal) break;
         if (!noEnhFree && ((nextTier === 4 && en < 10) || (nextTier >= 5 && en < 11))) break;
-        sc.cnt--;
+        avail--;
         used++;
         if (Math.random() < 0.07) {
-            item.attr = ATTR_ELE_PREFIX[ele] + nextTier;
-            if (!same && (item.attrMagic || item.attrMagicStar)) { delete item.attrMagic; delete item.attrMagicStar; }
+            simAttr = ATTR_ELE_PREFIX[ele] + nextTier;
+            if (!same) simClearMagic = true;
             wins++;
             if (nextTier >= goal) break;
         }
     }
-    player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
+    if (used > 0 && consumeScrollInvOrWh(cfg.id, used) !== used) {
+        logSys(`<span class="text-red-400">卷軸扣除失敗（數量不足或倉庫儲存失敗），本次賦予已取消。</span>`);
+        return;
+    }
+    if (wins > 0) {
+        item.attr = simAttr;
+        if (simClearMagic && (item.attrMagic || item.attrMagicStar)) { delete item.attrMagic; delete item.attrMagicStar; }
+    }
     let endCur = getAttrAffix(item.attr);
     let reached = !!(endCur && endCur.ele === ele && endCur.tier >= goal);
     let endTxt = endCur ? `<span class="c-attr-${attrCanon(item.attr)} font-bold">${endCur.n}（第${endCur.tier}階）</span>` : '無屬性';
@@ -1408,9 +1411,8 @@ function doBianUncurse(slotKey) {
     let item = player.eq[slotKey];
     if (!item) { logSys('該欄位沒有裝備。'); return; }
     if (item.bless !== 'cursed') { logSys('該裝備沒有詛咒。'); return; }
-    let sc = player.inv.find(i => i.id === 'new_item_uncurse');
-    if (sc && sc.cnt >= 1) {
-        sc.cnt--; if (sc.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== sc.uid);
+    if (typeof countScrollInvAndWh === 'function' && countScrollInvAndWh('new_item_uncurse').total >= 1 && consumeScrollInvOrWh('new_item_uncurse', 1) === 1) {
+        // 已跨倉扣除 1 張解除詛咒的卷軸
     } else if ((player.gold || 0) >= 1000000) {
         player.gold -= 1000000;
         logSys('花費 1,000,000 金幣請碧恩淨化詛咒。');
@@ -1457,14 +1459,11 @@ function doBianAncRoll(slotKey) {
         return false;
     }
     let scId = _ANC_SCROLL_BY_CAT[cat];
-    let sc = player.inv.find(i => i && i.id === scId && !i.lock && (i.cnt || 0) >= 1);
-    if (!sc) {
+    if (typeof countScrollInvAndWh !== 'function' || countScrollInvAndWh(scId).total < 1 || consumeScrollInvOrWh(scId, 1) !== 1) {
         let sn = (DB.items[scId] && DB.items[scId].n) || scId;
         logSys(`<span class="text-red-400">缺少 ${sn}（請於高階龍副本取得，或至客盧亞鍛造）。</span>`);
         return false;
     }
-    sc.cnt -= 1;
-    if (sc.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== sc.uid);
     let nextAnc = _ANC_VARIANTS[Math.floor(Math.random() * _ANC_VARIANTS.length)];
     let newCls = ancColorClass(nextAnc), newNm = ancName(nextAnc);
     if (!item.anc) {
@@ -1501,7 +1500,7 @@ function doBianAncDiscard() {
     return true;
 }
 function renderBianAttr(el) {
-    let cnt = id => { let sum = 0; (player.inv || []).forEach(i => { if (i && i.id === id && !i.lock) sum += (i.cnt || 0); }); return sum; };
+    let cnt = id => (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(id).total : (player.inv || []).reduce((s, i) => s + (i && i.id === id && !i.lock ? (i.cnt || 0) : 0), 0);
     let isAncTab = (_bianTab === 'anc');
     let tabBar = `<div class="flex gap-2 mb-2 pb-2 border-b border-slate-700">
         <button class="btn text-sm font-bold py-1.5 px-4 ${!isAncTab ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setBianTab('attr')">🔥 屬性強化</button>
