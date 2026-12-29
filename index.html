@@ -18,7 +18,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.65.2)</title>
+    <title>放置天堂 - 神話開端 (v4.65.3)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -120,6 +120,7 @@
         <div id="login-title-layer" class="text-center">
             <h1 class="text-4xl font-bold text-yellow-400 mb-2" style="font-family:'DFKai-SB','BiauKai','標楷體',serif;">神話放置天堂-神話開端</h1>
             <ol id="login-update-notes" aria-label="本次更新說明">
+                <li>v4.65.3：全面對齊天堂 R 原廠魔法動畫！補齊全職業 41 項原廠攻擊／增益特效（龍騎三覺醒、幻術四幻覺與四立方、戰士咆哮／亡命之徒、王族／妖精／黑妖等），並將流星雨／火風暴／雷霆風暴／體力回復術／狂暴術／返生術等 10 項經典大招升級為天堂 R HD 版！</li>
                 <li>v4.65.2：全新「六龍遺物石共鳴套裝（2/4/6 件）」與【六龍滅世吐息】3 秒連環吐息正式上線！同步新增 16 顆副本終王 T4 遺物石＋9 顆經典遺物石（全服 499 顆），並最佳化戰鬥畫面視覺！</li>
                 <li>v4.65.1：全服掉落率平衡校準 — 補齊第 5 章七封印墓園 21 隻魔物標準掉落、修正頭目掉率倒掛與異常低掉率，並優化蟻巢與闇龍地監產出曲線！</li>
                 <li>v4.65.0：全新「統一魔物標籤＆標籤增傷系統」正式上線，全服 774 隻魔物與 474 顆遺物石全面校準！</li>
@@ -141,7 +142,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.65.2-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.65.3-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -876,9 +877,9 @@
     </script>
 
     <script src="js/anim-manifest.js?v=v4.64.3"></script>
-    <script src="js/atlas-manifest.js?v=v4.64.3"></script>
+    <script src="js/atlas-manifest.js?v=v4.65.3"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.65.2"></script>
+    <script src="js/00-data.js?v=v4.65.3"></script>
 <script src="js/01-drops-config.js?v=v4.65.2"></script>
 <script src="js/51-hardskin-core.js?v=v4.65.2"></script>
 <script src="js/02-stats-recompute.js?v=v4.65.0"></script>
@@ -888,7 +889,7 @@
     <script src="js/06-status-allies.js?v=v4.65.0"></script>
     <script src="js/07-skills-cast.js?v=v4.64.3"></script>
 <script src="js/08-items-equip.js?v=v4.65.0"></script>
-<script src="js/09-vfx-render.js?v=v4.65.2"></script>
+<script src="js/09-vfx-render.js?v=v4.65.3"></script>
     <script src="js/10-ui-tabs.js?v=v4.64.3"></script>
     <script src="js/10b-quick-learn.js?v=v4.61.21"></script>
 <script src="js/11-world-map.js?v=v4.64.3"></script>
@@ -935,6 +936,6 @@
 <script src="js/49-backup-storage.js?v=v4.63.11"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
 <script src="js/47-mobile-ui.js?v=v4.64.3"></script>
-<script src="pwa-manager.js?v=v4.65.2"></script>
+<script src="pwa-manager.js?v=v4.65.3"></script>
 </body>
 </html>
