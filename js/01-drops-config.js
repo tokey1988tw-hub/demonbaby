@@ -782,7 +782,8 @@
 // • 召喚物 / 迷魅 endTick：絕對 tick，已隨存檔保存（saveGame 的 ticks 欄位），重載後仍有效
 const BUFF_NAMES = {   // buff 鍵 → 顯示名稱（DB.skills 查不到時使用）
     haste: "加速", brave: "勇敢藥水", blue: "藍色藥水", cautious: "慎重藥水",
-    elfcookie: "精靈餅乾", poly: "變身", shield: "保護罩", taming: "誘捕", sk_set_dragonscion: "龍裔", sk_set_guardian_shield: "席琳聖護盾"
+    elfcookie: "精靈餅乾", poly: "變身", shield: "保護罩", taming: "誘捕", sk_set_dragonscion: "龍裔", sk_set_guardian_shield: "席琳聖護盾",
+    dragonward_earth: "地龍守護", dragonward_water: "水龍守護", dragonward_wind: "風龍守護", dragonward_fire: "火龍守護"
 };
 // ===== 🔧 架構#3：物品「同一性簽章」單一事實來源 =====
 // 判斷兩件物品是否「完全相同（可堆疊/可合併/可比對）」一律使用 itemSig / sameItemSig，
@@ -2520,6 +2521,7 @@ function sanitizeState() {
     let clampEn = it => { let dd = it && DB.items[it.id]; if (dd && (dd.type === 'wpn' || dd.type === 'arm' || dd.type === 'acc')) it.en = Math.min(Math.max(-1, Number(it.en) || 0), enhanceCap(dd)); };   // 只夾裝備類（素材/消耗品不碰）；🏰 下限 -1（詛咒卷軸紅變，見 executeCurseDeEnhance）
     if (Array.isArray(player.inv)) player.inv.forEach(clampEn);
     if (player.eq) for (let k in player.eq) clampEn(player.eq[k]);
+    if (player.furnace && typeof ensureFurnaceState === 'function') ensureFurnaceState(player);
 }
 // 武器強化 → { dmg:額外傷害, hit:額外命中 }
 //  額外傷害：+0~+20 每階+1（實務受 ENHANCE_CAP.wpn=15 夾擠，最高 +15）；
@@ -3202,7 +3204,7 @@ const WEAPON_GRADE_META = {
         key: 'normal', rank: 1, name: '一般', badge: '【一般・白】', shortBadge: '一般',
         color: '#e2e8f0', colorClass: 'c-grade-normal', glowClass: '', borderColor: '#94a3b8',
         physDmgPct: 0, ignHardPct: 0, magicDmgPct: 0, ignMrPct: 0,
-        maxReforgeSlots: 1, maxQualityTier: 1,
+        maxReforgeSlots: 1, maxReforgeTier: 2, maxQualityTier: 1,
         worldTag: '🌍 一般世界', worldDropNote: '一般世界基礎掉落／商店購入',
         dismantle: { id: 'mat_rough_stone', cnt: 3 }
     },
@@ -3210,7 +3212,7 @@ const WEAPON_GRADE_META = {
         key: 'uncommon', rank: 2, name: '高級', badge: '【高級・綠】', shortBadge: '高級',
         color: '#4ade80', colorClass: 'c-grade-uncommon', glowClass: 'uncommon-glow', borderColor: '#22c55e',
         physDmgPct: 0, ignHardPct: 3, magicDmgPct: 0, ignMrPct: 2,
-        maxReforgeSlots: 2, maxQualityTier: 2,
+        maxReforgeSlots: 2, maxReforgeTier: 2, maxQualityTier: 2,
         worldTag: '🌍 一般世界', worldDropNote: '一般世界進階掉落／工匠鍛造',
         dismantle: { id: 'new_item_180', cnt: 5 }
     },
@@ -3218,7 +3220,7 @@ const WEAPON_GRADE_META = {
         key: 'rare', rank: 3, name: '稀有', badge: '【稀有・藍】', shortBadge: '稀有',
         color: '#60a5fa', colorClass: 'c-grade-rare', glowClass: 'rare-glow', borderColor: '#3b82f6',
         physDmgPct: 0, ignHardPct: 8, magicDmgPct: 0, ignMrPct: 5,
-        maxReforgeSlots: 3, maxQualityTier: 3,
+        maxReforgeSlots: 3, maxReforgeTier: 3, maxQualityTier: 3,
         worldTag: '🌍 一般 / 🔮 席琳世界', worldDropNote: '席琳世界掉落率額外 ×1.5',
         dismantle: { id: 'mat_grade_rare_essence', cnt: 1 }
     },
@@ -3226,7 +3228,7 @@ const WEAPON_GRADE_META = {
         key: 'hero', rank: 4, name: '英雄', badge: '【英雄・紫】', shortBadge: '英雄',
         color: '#c084fc', colorClass: 'c-grade-hero', glowClass: 'hero-glow', borderColor: '#a855f7',
         physDmgPct: 0, ignHardPct: 14, magicDmgPct: 0, ignMrPct: 9,
-        maxReforgeSlots: 3, maxQualityTier: 4,
+        maxReforgeSlots: 3, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔮 席琳世界推薦', worldDropNote: '席琳世界掉落率 ×1.5／瘋狂席琳 ×2.5',
         dismantle: { id: 'mat_grade_hero_soul', cnt: 1 }
     },
@@ -3234,7 +3236,7 @@ const WEAPON_GRADE_META = {
         key: 'legend', rank: 5, name: '傳說', badge: '【傳說・金】', shortBadge: '傳說',
         color: '#fbbf24', colorClass: 'c-legend', glowClass: 'legend-glow', borderColor: '#f59e0b',
         physDmgPct: 0, ignHardPct: 22, magicDmgPct: 0, ignMrPct: 14,
-        maxReforgeSlots: 3, maxQualityTier: 4,
+        maxReforgeSlots: 3, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔮 席琳世界專屬', worldDropNote: '製作須席琳結晶；瘋狂席琳直落率 ×2.5',
         dismantle: { id: 'mat_grade_legend_core', cnt: 1 }
     },
@@ -3242,7 +3244,7 @@ const WEAPON_GRADE_META = {
         key: 'mythic', rank: 6, name: '神話', badge: '【神話・紅】', shortBadge: '神話',
         color: '#ff5e7e', colorClass: 'c-mythic', glowClass: 'mythic-glow', borderColor: '#f43f5e',
         physDmgPct: 0, ignHardPct: 30, magicDmgPct: 0, ignMrPct: 20,
-        maxReforgeSlots: 4, maxQualityTier: 4,
+        maxReforgeSlots: 4, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔥 瘋狂席琳專屬', worldDropNote: '製作須遺物席琳結晶；瘋狂席琳直落率 ×2.0（吉爾塔斯王座亦保留直落）',
         dismantle: null
     }
@@ -3398,6 +3400,13 @@ function getWeaponGradeReforgeMaxSlots(item) {
 function getWeaponGradeMaxQuality(item) {
     let meta = getWeaponGradeMeta(item);
     return meta ? meta.maxQualityTier : 4;
+}
+
+// 🎰 奇岩重鑄檔位上限（方案 A：僅覆寫非遺物武器，維持武捲 +15 浪漫、防止誤把高階材料砸在過渡武）
+//   白/綠=2(T1~T2)、藍=3(T1~T3)、紫/金/紅=4(T1~T4)；遺物與防具/飾品皆回傳 4（全開放）
+function getWeaponGradeMaxReforgeTier(item) {
+    let meta = getWeaponGradeMeta(item);
+    return (meta && meta.maxReforgeTier) ? meta.maxReforgeTier : 4;
 }
 
 // 🌍 三大世界難度・神話掉落分流單一真相（v4.62.1）

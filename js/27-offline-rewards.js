@@ -1860,6 +1860,13 @@
             try { petsGainExp(petExp); } catch (e) {}
         }
         _offlineApplyAllyExp(allyExp);
+        let furnaceFuelGain = 0;
+        if (kills > 0 && typeof furnaceOnOfflineBatch === 'function') {
+            try {
+                let fuelMobPlan = normalKills > 0 ? _offlineMobPlan(profile, normalKills) : [];
+                furnaceFuelGain = furnaceOnOfflineBatch(fuelMobPlan, bossPlan.rows, { isOffline: !options.catchupFormat });
+            } catch (e) { console.warn('[furnace] offline batch error:', e); }
+        }
         if (kills > 0 && typeof pvpChangeAlignment === 'function') pvpChangeAlignment(kills);
         if (options.advanceCombatTime) _offlineAdvanceCombatTime(elapsed);
         if (survivalPlan.died) _offlineLockAfterDeath();
@@ -1895,11 +1902,13 @@
             items: loot.items,
             cards: loot.cards,
             itemCount: loot.itemCount,
-            cardCount: loot.cardCount
+            cardCount: loot.cardCount,
+            furnaceFuel: furnaceFuelGain
         };
         if (typeof logSys === 'function' && options.catchupFormat) {
             logSys('<span class="' + (survivalPlan.died ? 'text-red-400' : 'text-cyan-300') + ' font-bold">⏩ 掛機補跑完成：</span>已補上 ' +
                 _offlineFormatCatchupDuration(elapsed) + ' 的進度' + (gold > 0 ? ('，金幣 +' + gold.toLocaleString()) : '') +
+                (furnaceFuelGain > 0 ? ('，🔥 爐火 +' + furnaceFuelGain.toLocaleString()) : '') +
                 (survivalPlan.died ? '，角色在戰鬥中死亡，後續時間不再計算收益。' : '。'));
             let gains = _offlineCatchupGainRows(loot);
             if (gains.length) logSys('<span class="sys-item-gain">掛機期間獲得：' + gains.join('、') + '</span>');
@@ -1907,6 +1916,7 @@
             logSys('<span class="text-amber-300 font-bold">' + label + '：</span>經驗 ' + exp.toLocaleString() +
                 '、金幣 ' + gold.toLocaleString() + '、擊殺怪物 ' + kills.toLocaleString() +
                 (bossPlan.kills > 0 ? ('（含頭目 ' + bossPlan.kills.toLocaleString() + '）') : '') +
+                (furnaceFuelGain > 0 ? ('、🔥 爐火 +' + furnaceFuelGain.toLocaleString()) : '') +
                 '、掉落物 ' + loot.itemCount.toLocaleString() + '、卡片 ' + loot.cardCount.toLocaleString() + '。');
             let gains = _offlineCatchupGainRows(loot);
             if (gains.length) logSys('<span class="sys-item-gain">離線期間獲得：' + gains.join('、') + '</span>');

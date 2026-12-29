@@ -548,9 +548,38 @@ function getKeluyaEssenceExchanges() {
 }
 
 function setKeluyaCraftTab(tab) {
-    _keluyaCraftTab = (tab === 'dismantle') ? 'dismantle' : 'craft';
+    _keluyaCraftTab = (tab === 'dismantle' || tab === 'dragon_fuel') ? tab : 'craft';
     let div = document.getElementById('interaction-content');
     if (div) renderUniversalCraft(div, 'npc_keluya');
+}
+
+// 🔥 第二波：村莊工坊「可選爐火加溫（過熱鍛造）」暫存 UI 狀態（切換 NPC 或重開視窗即清空，絕不跨配方誤扣）
+let _craftOverheatUiNpc = null;
+let _craftOverheatMap = {};   // key = `${npcId}:${idx}` -> { overheat: bool, useFlux: bool }
+function _craftOhKey(npcId, idx) { return npcId + ':' + idx; }
+function _rerenderCraftKeepQty(npcId) {
+    let div = document.getElementById('interaction-content');
+    if (!div || !CRAFT_RECIPES[npcId]) return;
+    let prevScroll = div.scrollTop || 0;
+    let saved = Array.from(div.querySelectorAll('input[id^="craft-qty-"]')).map(el => [el.id, el.value]);
+    renderUniversalCraft(div, npcId);
+    saved.forEach(([id, val]) => { let el = document.getElementById(id); if (el) el.value = val; });
+    if (prevScroll > 0) div.scrollTop = prevScroll;
+}
+function toggleCraftOverheat(npcId, idx, checked) {
+    let k = _craftOhKey(npcId, idx);
+    let cur = _craftOverheatMap[k] || { overheat: false, useFlux: false };
+    cur.overheat = !!checked;
+    if (!cur.overheat) cur.useFlux = false;
+    _craftOverheatMap[k] = cur;
+    _rerenderCraftKeepQty(npcId);
+}
+function toggleCraftFlux(npcId, idx, checked) {
+    let k = _craftOhKey(npcId, idx);
+    let cur = _craftOverheatMap[k] || { overheat: false, useFlux: false };
+    cur.useFlux = !!(checked && cur.overheat);
+    _craftOverheatMap[k] = cur;
+    _rerenderCraftKeepQty(npcId);
 }
 
 // ♻️ 取得背包中可分解的非遺物武器清單（嚴格排除：已裝備、上鎖、遺物武器、神話武器、箭矢）
@@ -771,20 +800,44 @@ function renderUniversalCraft(div, npcId) {
     let recipes = CRAFT_RECIPES[npcId];
     if (!recipes) return;
     if (!RECIPE_BY_RESULT) buildRecipeIndex();
+    // 切換 NPC 即清空過熱勾選狀態，防止誤開
+    if (_craftOverheatUiNpc !== npcId) {
+        _craftOverheatUiNpc = npcId;
+        _craftOverheatMap = {};
+    }
     let html = '';
 
-    // ⚒️ 客盧亞頂部雙分頁切換（神兵鍛造 / 武器分解與精華兌換）
+    // ⚒️ 客盧亞頂部三分頁切換（神兵鍛造 / 武器分解與精華兌換 / 龍骸淬鍊與催化劑）
     if (npcId === 'npc_keluya') {
+        let isCraft = (_keluyaCraftTab === 'craft');
         let isDis = (_keluyaCraftTab === 'dismantle');
+        let isDF = (_keluyaCraftTab === 'dragon_fuel');
         html += `
-        <div class="flex gap-2 mb-3 pb-2 border-b border-slate-700">
-            <button class="btn text-sm font-bold py-1.5 px-4 ${!isDis ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setKeluyaCraftTab('craft')">⚒️ 神兵鍛造（英雄／傳說／神話）</button>
-            <button class="btn text-sm font-bold py-1.5 px-4 ${isDis ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setKeluyaCraftTab('dismantle')">♻️ 武器分解與精華兌換</button>
+        <div class="flex flex-wrap gap-2 mb-3 pb-2 border-b border-slate-700">
+            <button class="btn text-sm font-bold py-2 px-3 ${isCraft ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setKeluyaCraftTab('craft')">⚒️ 神兵鍛造</button>
+            <button class="btn text-sm font-bold py-2 px-3 ${isDis ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setKeluyaCraftTab('dismantle')">♻️ 武器分解與精華</button>
+            ${typeof renderKeluyaDragonFuelHTML === 'function' ? `<button class="btn text-sm font-bold py-2 px-3 ${isDF ? 'bg-orange-700 border-orange-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setKeluyaCraftTab('dragon_fuel')">🔥 龍骸淬鍊與催化劑</button>` : ''}
         </div>`;
         if (isDis) {
             div.innerHTML = html + buildWeaponDismantleHTML();
             return;
         }
+        if (isDF && typeof renderKeluyaDragonFuelHTML === 'function') {
+            div.innerHTML = html + renderKeluyaDragonFuelHTML();
+            return;
+        }
+    }
+
+    // 🔥 第二波：工坊頂部精簡爐火餘額列（僅在有爐火模組且本 NPC 含可過熱配方時顯示）
+    let _curFuel = (typeof getFurnaceFuel === 'function') ? getFurnaceFuel() : 0;
+    let _fuelCap = (typeof FURNACE_FUEL_CAP !== 'undefined') ? FURNACE_FUEL_CAP : 100000;
+    let _haveFlux = (typeof invCountId === 'function') ? invCountId('item_dragon_flux') : 0;
+    let _hasAnyOh = (typeof getOverheatCraftProfile === 'function') && recipes.some(r => !!getOverheatCraftProfile(r.result));
+    if (_hasAnyOh) {
+        html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(20,18,28,0.85);border:1px solid #b45309;border-radius:6px;padding:7px 10px;margin-bottom:8px;font-size:12px;">
+            <span style="color:#fdba74;font-weight:bold;">🔥 鍛造爐火：<b style="color:#fde047;">${_curFuel.toLocaleString()}</b> / ${_fuelCap.toLocaleString()}</span>
+            <span style="color:#94a3b8;">合格配方可勾選「過熱鍛造」（選用，不勾照常免費製作）${_haveFlux > 0 ? ` ｜ <b style="color:#fbbf24;">🐉 龍焰助燃材：${_haveFlux}</b>` : ''}</span>
+        </div>`;
     }
     
     recipes.forEach((r, idx) => {
@@ -800,23 +853,50 @@ function renderUniversalCraft(div, npcId) {
         let reqHtml = craftReqHtml(r.req);
 
         let imgUrl = getIconUrl(resItem);
+
+        // 🔥 第二波：過熱鍛造可選加溫列（P0-2/P0-3：忠實反映已勾選狀態，即使爐火／助燃材用完仍允許取消勾選脫困）
+        let ohHtml = '';
+        let ohProf = (typeof getOverheatCraftProfile === 'function') ? getOverheatCraftProfile(r.result) : null;
+        if (ohProf) {
+            let ohSt = _craftOverheatMap[_craftOhKey(npcId, idx)] || { overheat: false, useFlux: false };
+            let enoughFuel1 = _curFuel >= ohProf.fuelPerUnit;
+            let ohChecked = !!ohSt.overheat;
+            let ohDisabled = !enoughFuel1 && !ohChecked;
+            let fluxChecked = !!(ohChecked && ohSt.useFlux && ohProf.kind === 'equip');
+            let showFlux = !!(ohChecked && ohProf.kind === 'equip' && (_haveFlux >= 1 || ohSt.useFlux));
+            let fluxDisabled = (_haveFlux < 1 && !fluxChecked);
+            ohHtml = `<div class="craft-overheat-row" style="margin-top:6px;padding-top:6px;border-top:1px dashed #334155;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;">
+                <label style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:${ohDisabled ? 'not-allowed' : 'pointer'};font-size:12px;color:${ohChecked ? (enoughFuel1 ? '#fde68a' : '#fca5a5') : (enoughFuel1 ? '#cbd5e1' : '#64748b')};">
+                    <input type="checkbox" ${ohChecked ? 'checked' : ''} ${ohDisabled ? 'disabled' : ''} onchange="toggleCraftOverheat('${npcId}', ${idx}, this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;">
+                    <span>🔥 過熱鍛造 <b style="color:${enoughFuel1 ? '#fdba74' : '#f87171'};">🔥${ohProf.fuelPerUnit}/件${!enoughFuel1 && ohChecked ? '（爐火不足，請取消勾選）' : ''}</b> · ${ohProf.label}</span>
+                </label>
+                ${showFlux ? `
+                <label style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:${fluxDisabled ? 'not-allowed' : 'pointer'};font-size:12px;color:${fluxChecked ? (_haveFlux >= 1 ? '#f9a8d4' : '#fca5a5') : '#cbd5e1'};">
+                    <input type="checkbox" ${fluxChecked ? 'checked' : ''} ${fluxDisabled ? 'disabled' : ''} onchange="toggleCraftFlux('${npcId}', ${idx}, this.checked)" style="width:16px;height:16px;accent-color:#ec4899;">
+                    <span>🐉 龍焰助燃材 ×1/件（提升至 20%${_haveFlux < 1 && fluxChecked ? '・已用完，請取消勾選' : ''}）</span>
+                </label>` : ''}
+            </div>`;
+        }
         
         html += `
-        <div class="list-item bg-slate-800 rounded mb-2 border ${_gm ? '' : 'border-slate-700'} p-3 hover:bg-slate-700 transition-colors" style="display:flex !important; justify-content:space-between !important; align-items:center !important; width:100% !important; box-sizing:border-box !important;${_gm ? `border-color:${_gm.borderColor}66;` : ''}">
-            <div class="flex items-center gap-4 min-w-0 flex-1">
-                <div class="w-12 h-12 bg-slate-900 rounded border border-slate-600 flex items-center justify-center shrink-0 tip-host" data-tip-id="${r.result}" data-tip-craft="1">
-                    <img src="${imgUrl}" onerror="this.style.display='none';" class="w-10 h-10 object-contain pointer-events-none ${_glowCls}">
-                </div>
-                <div class="flex flex-col items-start gap-1.5 min-w-0">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="${getItemColor({ id: r.result })} font-bold text-lg leading-none truncate">${resName}</span>${_gradeTag}
+        <div class="list-item bg-slate-800 rounded mb-2 border ${_gm ? '' : 'border-slate-700'} p-3 hover:bg-slate-700 transition-colors" style="display:flex !important; flex-direction:column !important; align-items:stretch !important; width:100% !important; box-sizing:border-box !important;${_gm ? `border-color:${_gm.borderColor}66;` : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; width:100%;">
+                <div class="flex items-center gap-4 min-w-0 flex-1">
+                    <div class="w-12 h-12 bg-slate-900 rounded border border-slate-600 flex items-center justify-center shrink-0 tip-host" data-tip-id="${r.result}" data-tip-craft="1">
+                        <img src="${imgUrl}" onerror="this.style.display='none';" class="w-10 h-10 object-contain pointer-events-none ${_glowCls}">
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-slate-400 text-sm">需求：</span>${reqHtml}
+                    <div class="flex flex-col items-start gap-1.5 min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="${getItemColor({ id: r.result })} font-bold text-lg leading-none truncate">${resName}</span>${_gradeTag}
+                        </div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-slate-400 text-sm">需求：</span>${reqHtml}
+                        </div>
                     </div>
                 </div>
+                ${craftActionHtml(npcId, idx)}
             </div>
-            ${craftActionHtml(npcId, idx)}
+            ${ohHtml}
         </div>
         `;
     });
@@ -1649,15 +1729,36 @@ function craftShortfall(recipe, count) {
     }
     return lack;
 }
-function doCraft(npcId, recipeIdx, sherine) {   // 🔮 sherine 參數保留簽章相容；⚠️v3.1.68 席琳製作已移除（詞綴不再附於裝備·改由遺骸承載）
-    if (!_itemTransaction) return runItemTransaction('製作', () => doCraft(npcId, recipeIdx, sherine));
+function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參數保留簽章相容；🔥 craftOpts={overheat,useFlux,qty} 僅供最外層成品，絕不傳入 ensureMaterial
+    if (!_itemTransaction) {
+        // 🛡️ 點擊當下即快照數量與過熱選項，避免非同步排隊等待鎖時 UI 變動
+        let snapQtyInput = document.getElementById(`craft-qty-${npcId}-${recipeIdx}`);
+        let snapUiOh = _craftOverheatMap[_craftOhKey(npcId, recipeIdx)] || {};
+        let snappedOpts = {
+            overheat: craftOpts ? !!craftOpts.overheat : !!snapUiOh.overheat,
+            useFlux: craftOpts ? !!(craftOpts.useFlux && craftOpts.overheat) : !!(snapUiOh.useFlux && snapUiOh.overheat),
+            qty: (craftOpts && Number.isFinite(craftOpts.qty)) ? craftOpts.qty : Math.max(1, parseInt(snapQtyInput && snapQtyInput.value) || 1)
+        };
+        return runItemTransaction('製作', () => doCraft(npcId, recipeIdx, sherine, snappedOpts));
+    }
     sherine = false;   // 🦴 v3.1.68 縱深防護：任何殘留呼叫都不再扣結晶/附詞綴（綠鈕已由 craftActionHtml _shOk=false 隱藏）
     let recipe = CRAFT_RECIPES[npcId][recipeIdx];
     if (!recipe) return;
 
     // 讀取選擇的製作數量（預設 1）
     let qtyInput = document.getElementById(`craft-qty-${npcId}-${recipeIdx}`);
-    let qty = Math.max(1, parseInt(qtyInput && qtyInput.value) || 1);
+    let qty = (craftOpts && Number.isFinite(craftOpts.qty)) ? Math.max(1, Math.floor(craftOpts.qty)) : Math.max(1, parseInt(qtyInput && qtyInput.value) || 1);
+
+    // 🔥 第二波：讀取最外層過熱鍛造選項（ensureMaterial 永不讀取此狀態）
+    let uiOh = _craftOverheatMap[_craftOhKey(npcId, recipeIdx)] || {};
+    let wantOverheat = craftOpts ? !!craftOpts.overheat : !!uiOh.overheat;
+    let wantFlux = craftOpts ? !!(craftOpts.useFlux && wantOverheat) : !!(uiOh.useFlux && wantOverheat);
+    let ohProfile = (wantOverheat && typeof getOverheatCraftProfile === 'function') ? getOverheatCraftProfile(recipe.result) : null;
+    if (wantOverheat && !ohProfile) {
+        logSys('<span class="text-red-400 font-bold">此配方不支援過熱鍛造，已取消製作。</span>');
+        return false;
+    }
+    if (wantFlux && (!ohProfile || ohProfile.kind !== 'equip')) wantFlux = false;
 
     // 計算最多可製作幾個（遞迴：前置材料足夠即可，會自動補製中間物品）
     if (!RECIPE_BY_RESULT) buildRecipeIndex();
@@ -1688,14 +1789,33 @@ function doCraft(npcId, recipeIdx, sherine) {   // 🔮 sherine 參數保留簽�
     // 選擇數量超過可製作數時，自動做出可製作的最大量
     let makeCount = Math.min(qty, maxCraftable);
 
-    // 🔮 席琳製作：每件成品消耗 1 個席琳結晶；結晶不足時以結晶數為上限（🔧 含倉庫存量）
+    // 🔮 席琳製作（P0-1：先完成 makeCount 裁減，再計算過熱爐火與助燃材需求！）
     if (sherine) {
         let _cc = invCountId('sherine_crystal');
         if (_cc < 1) { logSys('<span class="text-red-400 font-bold">材料不足，無法製作。</span><span class="text-red-300">（尚缺：席琳結晶 1）</span>'); return; }
         if (makeCount > _cc) makeCount = _cc;
     }
 
-    // 前置：自動補製不足的中間物品（maxMakeRecipe 已確認整體可行）
+    // 🔥 第二波：嚴格驗證過熱爐火與龍焰助燃材——不足時直接中止，絕不默默降為一般製作！
+    let totalOhFuel = ohProfile ? (ohProfile.fuelPerUnit * makeCount) : 0;
+    if (totalOhFuel > 0) {
+        let curFuel = (typeof getFurnaceFuel === 'function') ? getFurnaceFuel(player) : 0;
+        if (curFuel < totalOhFuel) {
+            logSys(`<span class="text-red-400 font-bold">🔥 爐火不足，無法執行過熱鍛造！</span><span class="text-red-300">（需要 🔥 ${totalOhFuel.toLocaleString()}，目前持有 🔥 ${curFuel.toLocaleString()}；請減少數量或取消勾選過熱鍛造）</span>`);
+            if (typeof alertSysMsg === 'function') alertSysMsg(`🔥 爐火不足，無法執行過熱鍛造！\n需要 🔥 ${totalOhFuel.toLocaleString()}（目前持有：🔥 ${curFuel.toLocaleString()}）。`);
+            return false;
+        }
+    }
+    if (wantFlux) {
+        let haveFlux = invCountId('item_dragon_flux');
+        if (haveFlux < makeCount) {
+            logSys(`<span class="text-red-400 font-bold">🐉 龍焰助燃材不足，無法執行助燃過熱！</span><span class="text-red-300">（需要 ×${makeCount}，目前持有 ×${haveFlux}）</span>`);
+            if (typeof alertSysMsg === 'function') alertSysMsg(`🐉 龍焰助燃材不足！需要 ×${makeCount}（目前持有：×${haveFlux}）。`);
+            return false;
+        }
+    }
+
+    // 前置：自動補製不足的中間物品（maxMakeRecipe 已確認整體可行；遞迴補製永不觸發過熱鍛造）
     _craftBlessCount = 0;   // 🔧 v3.1.27 歸零：本次製作消耗到的「祝福裝備」材料件數（ensureMaterial 中間物消耗＋下方直接消耗都會累加·含倉庫）
     let _resolvedReqs = _resolveCraftReq(recipe.req);
     for (let r of _resolvedReqs) { if (!r.anyOf) ensureMaterial(r.id, r.cnt * makeCount, 0, r.minEn || 0); }
@@ -1706,24 +1826,66 @@ function doCraft(npcId, recipeIdx, sherine) {   // 🔮 sherine 參數保留簽�
         else consumeMaterialById(r.id, r.cnt * makeCount, r.minEn || 0);
     }
 
+    // 🔥 扣除過熱鍛造爐火與龍焰助燃材（同交易內原子執行）
+    if (totalOhFuel > 0) {
+        if (typeof consumeFurnaceFuel !== 'function' || !consumeFurnaceFuel(totalOhFuel, player)) {
+            if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('爐火扣除失敗，過熱鍛造已取消。');
+            return false;
+        }
+    }
+    if (wantFlux) consumeMaterialById('item_dragon_flux', makeCount, 0);
+
     // 🔮 席琳製作：扣除結晶（每件 1 個；🔧 背包優先、不足扣倉庫）
     if (sherine) consumeMaterialById('sherine_crystal', makeCount);
 
-    // 產出（逐個產生，使每件各自有 10% 機率取得祝福；靜音後統一記錄一次）
+    // 產出（逐個產生，使每件各自有 10% 機率取得祝福；過熱鍛造提升祝福／優良或 15% 雙倍產出）
     _tradLootCtx = true;   // 🏛️ 傳統模式：製作的武器/防具/飾品/寵物裝備隨機自帶強化值（材料非裝備→不受影響、恆 +0）
     let _isPetGear = !!(DB.items[recipe.result] && ['petwpn', 'petarm'].includes(DB.items[recipe.result].slot));   // 🦴 寵物裝備（之牙 petwpn／防具 petarm）＝白板
     _noAffixCtx = _isPetGear;   // 🦴 寵物裝備＝白板：擋詞綴/套裝效果
+    let totalOut = 0;
+    let ohCritCount = 0;
+    let ohQualityCount = 0;
+    let equipBlessRate = (ohProfile && ohProfile.kind === 'equip') ? (wantFlux ? ohProfile.fluxBlessRate : ohProfile.blessRate) : 0.10;
+    let equipQualityChance = (ohProfile && ohProfile.kind === 'equip') ? (wantFlux ? ohProfile.fluxQualityChance : ohProfile.qualityChance) : 0;
+    let equipMaxQ = (typeof getQualityMaxTier === 'function') ? getQualityMaxTier({ id: recipe.result }) : 4;
     try {
         for (let k = 0; k < makeCount; k++) {
             _forceSherineSet = !!sherine;   // 🔮 席琳製作：每件成品必定附帶隨機一種席琳套裝效果（寵物裝備 slot 非席琳適用部位，gainItem 自然不附）
-            _forceBless = (k < _craftBlessCount);   // 🔧 消耗幾件祝福裝備材料→前幾件成品必定祝福（其餘照製作 10% 擲）
-            gainItem(recipe.result, recipe.yield || 1, true, false, false, false, null, 0.10);   // 🦴 寵物裝備仍由 _noAffixCtx 維持白板
+            _forceBless = (k < _craftBlessCount);   // 🔧 消耗幾件祝福裝備材料→前幾件成品必定祝福（其餘照製作祝福率擲）
+            let outYield = recipe.yield || 1;
+            let _ohDoubleRoll = (typeof lootRng === 'function') ? lootRng('ohdouble') : Math.random();
+            if (ohProfile && ohProfile.kind === 'mat' && _ohDoubleRoll < ohProfile.bonusChance) {
+                outYield *= 2;
+                ohCritCount++;
+            }
+            if (typeof _craftQualityTier !== 'undefined') {
+                let _ohQualRoll = (typeof lootRng === 'function') ? lootRng('ohquality') : Math.random();
+                if (ohProfile && ohProfile.kind === 'equip' && !_isPetGear && equipMaxQ >= 1 && _ohQualRoll < equipQualityChance) {
+                    _craftQualityTier = 1;
+                    ohQualityCount++;
+                } else {
+                    _craftQualityTier = 0;
+                }
+            }
+            gainItem(recipe.result, outYield, true, false, false, false, null, equipBlessRate);   // 🦴 寵物裝備仍由 _noAffixCtx 維持白板
+            totalOut += outYield;
             _forceSherineSet = false; _forceBless = false;
+            if (typeof _craftQualityTier !== 'undefined') _craftQualityTier = 0;
         }
-    } finally { _tradLootCtx = false; _forceSherineSet = false; _noAffixCtx = false; _forceBless = false; }   // try/finally：例外也必清旗標，杜絕殘留洩漏
-    let totalOut = (recipe.yield || 1) * makeCount;
+    } finally {
+        _tradLootCtx = false; _forceSherineSet = false; _noAffixCtx = false; _forceBless = false;
+        if (typeof _craftQualityTier !== 'undefined') _craftQualityTier = 0;
+    }   // try/finally：例外也必清旗標，杜絕殘留洩漏
     if (_craftBlessCount > 0 && !_isPetGear) logSys(`<span class="c-blessed font-bold">✦ 使用了祝福的裝備作為材料，${Math.min(_craftBlessCount, makeCount)} 件成品獲得了祝福！</span>`);   // 🔧 v3.1.27 祝福材料傳承提示（寵物白板不祝福→不提示）
-    logSys(`${sherine ? '<span class="c-sherine font-bold">席琳製作</span>' : '製作'}完成：<span class="${getItemColor({ id: recipe.result })} font-bold">${DB.items[recipe.result].n}</span> ×${totalOut}${sherine ? `（消耗 席琳結晶 ×${makeCount}）` : ''}`);
+    let ohLogTail = '';
+    if (ohProfile) {
+        let ohParts = [`消耗 🔥 爐火 ${totalOhFuel.toLocaleString()}`];
+        if (wantFlux) ohParts.push(`🐉 助燃材 ×${makeCount}`);
+        if (ohCritCount > 0) ohParts.push(`<b class="text-amber-300">過熱雙倍暴擊 ${ohCritCount} 次！</b>`);
+        if (ohQualityCount > 0) ohParts.push(`<b class="text-emerald-300">初始【優良】×${ohQualityCount} 件！</b>`);
+        ohLogTail = `（${ohParts.join('｜')}）`;
+    }
+    logSys(`${ohProfile ? '<span class="text-orange-300 font-bold">🔥 過熱鍛造</span>' : (sherine ? '<span class="c-sherine font-bold">席琳製作</span>' : '製作')}完成：<span class="${getItemColor({ id: recipe.result })} font-bold">${DB.items[recipe.result].n}</span> ×${totalOut}${ohLogTail}${sherine ? `（消耗 席琳結晶 ×${makeCount}）` : ''}`);
 
     // 重新渲染介面與左側狀態列
     updateUI();
@@ -2643,13 +2805,17 @@ window.onload = () => {
         parts.push(`<div class="font-bold text-base ${nameColor}" style="margin-bottom:2px;">${d.n}${_tierBadge}</div>`);
         let tl = TYPE_LABEL[d.type] || '道具';
         if(d.type === 'wpn'){ if(d.isBow) tl += '（弓）'; else if(d.w2h) tl += '（雙手）'; }
-        parts.push(`<div class="text-slate-400" style="font-size:11px;margin-bottom:4px;">${tl}${_gmTip ? ` ・ ${(typeof getWeaponGradeWorldTag === 'function') ? getWeaponGradeWorldTag(_gmTip) : _gmTip.worldTag}` : ''}</div>`);
+        let _classicTip = (typeof isClassicDeSherine === 'function') ? isClassicDeSherine() : !!(typeof player !== 'undefined' && player && player.classicMode);
+        let _worldTagTip = _gmTip
+            ? ((typeof getWeaponGradeWorldTag === 'function') ? getWeaponGradeWorldTag(_gmTip) : (_classicTip ? '🏛️ 經典世界' : _gmTip.worldTag))
+            : '';
+        parts.push(`<div class="text-slate-400" style="font-size:11px;margin-bottom:4px;">${tl}${_gmTip ? ` ・ ${_worldTagTip}` : ''}</div>`);
         if(_gmTip) {
             let _isMagTip = (typeof isMagicGradeWeapon === 'function') && isMagicGradeWeapon(id);
             let _qNamesTip = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
             let _qCapTip = _qNamesTip[_gmTip.maxQualityTier] || '大師';
             let _bonusTip = _gmTip.rank === 1 ? '無階級破防' : (_isMagTip ? `破魔 +${_gmTip.ignMrPct}%` : `破甲 +${_gmTip.ignHardPct}%`);
-            parts.push(`<div style="font-size:11px;color:${_gmTip.color};margin-bottom:3px;">⚔️ ${_gmTip.badge}：${_bonusTip} ｜ 重鑄${_gmTip.maxReforgeSlots}槽 ｜ 品質上限【${_qCapTip}】</div>`);
+            parts.push(`<div style="font-size:11px;color:${_gmTip.color};margin-bottom:3px;">⚔️ ${_gmTip.badge}：${_bonusTip} ｜ 重鑄${_gmTip.maxReforgeSlots}槽(T${_gmTip.maxReforgeTier || 4}) ｜ 品質上限【${_qCapTip}】</div>`);
         }
         if(d.type === 'wpn'){
             let ranged = (d.ranged === true);

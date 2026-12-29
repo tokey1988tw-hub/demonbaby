@@ -2052,7 +2052,10 @@ function buildItemDescHTML(item) {
                 let _isMagW = (typeof isMagicGradeWeapon === 'function') && isMagicGradeWeapon(item.id);
                 let _qNames = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
                 let _qCap = _qNames[_gm.maxQualityTier] || '大師';
-                let _classic = (typeof player !== 'undefined' && player && player.classicMode);
+                let _classic = (typeof isClassicDeSherine === 'function') ? isClassicDeSherine() : !!(typeof player !== 'undefined' && player && player.classicMode);
+                let _worldTagTxt = (typeof getWeaponGradeWorldTag === 'function')
+                    ? getWeaponGradeWorldTag(_gm)
+                    : (_classic ? '🏛️ 經典世界' : _gm.worldTag);
                 let _bonusTxt = _classic
                     ? '經典模式不啟用階級破防'
                     : (_gm.rank === 1
@@ -2062,9 +2065,9 @@ function buildItemDescHTML(item) {
                             : `無視硬皮 +${_gm.ignHardPct}%`));
                 let _gradeHead = `<div style="margin-bottom:4px;padding:4px 7px;border-radius:5px;border:1px solid ${_gm.borderColor}66;background:rgba(15,23,42,0.72);font-size:12px;line-height:1.45;">`
                     + `<span class="wpn-grade-pill" style="color:${_gm.color};border-color:${_gm.borderColor};">⚔️ ${_gm.badge}</span>`
-                    + ` <span class="text-slate-300" style="font-size:11px;">${(typeof getWeaponGradeWorldTag === 'function') ? getWeaponGradeWorldTag(_gm) : _gm.worldTag}</span>`
+                    + ` <span class="text-slate-300" style="font-size:11px;">${_worldTagTxt}</span>`
                     + `<div style="color:${_gm.rank > 1 && !_classic ? '#fde68a' : '#94a3b8'};margin-top:2px;">階級破防：${_bonusTxt}</div>`
-                    + `<div class="text-slate-400" style="font-size:11px;">重鑄上限：${_gm.maxReforgeSlots} 槽 ｜ 品質上限：【${_qCap}】</div>`
+                    + `<div class="text-slate-400" style="font-size:11px;">重鑄上限：${_gm.maxReforgeSlots} 槽（最高 T${_gm.maxReforgeTier || 4}） ｜ 品質上限：【${_qCap}】</div>`
                     + `</div>`;
                 desc = _gradeHead + (desc ? desc : '');
             }

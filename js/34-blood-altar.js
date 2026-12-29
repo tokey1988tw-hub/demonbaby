@@ -67,6 +67,12 @@ function getBloodExchangeRates() {
 let _bloodSelectedQty = {};   // uid -> 欲獻祭數量（正整數；不在物件內或 <= 0 代表未勾選）
 let _bloodExchangeQty = 1;
 let _bloodExchangeMaxMode = false;
+let _bloodAltarTab = 'sacrifice';   // 'sacrifice' | 'furnace'（第 2 分頁：♻️ 廢棄材料熔煉爐）
+
+function setBloodAltarTab(tab) {
+  if (tab === 'sacrifice' || tab === 'furnace') _bloodAltarTab = tab;
+  renderBloodAltarUI();
+}
 
 function _bloodItemMaxCnt(it) {
   return Math.max(1, Math.floor(Number(it && it.cnt) || 1));
@@ -401,17 +407,27 @@ function renderBloodAltarUI(targetContainer) {
   let qBtnStyle = active => `padding:2px 7px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;border:1px solid ${active ? '#ef4444' : '#4b5563'};background:${active ? 'rgba(185,28,28,0.65)' : '#1f2937'};color:${active ? '#fecaca' : '#cbd5e1'};`;
   let fBtnStyle = 'padding:2px 7px;border-radius:4px;font-size:11px;cursor:pointer;border:1px solid #4b5563;background:#1f2937;color:#e5e7eb;';
 
+  let hasFurnace = (typeof renderMaterialFurnaceTabHTML === 'function');
+  let curFuel = (typeof getFurnaceFuel === 'function') ? getFurnaceFuel() : 0;
+  let tabBtnStyle = (active, color) => `flex:1;min-height:42px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13.5px;font-weight:bold;border:1px solid ${active ? color : '#4b5563'};background:${active ? (color === '#f59e0b' ? 'linear-gradient(135deg,rgba(180,83,9,0.75),rgba(120,53,15,0.88))' : 'linear-gradient(135deg,rgba(185,28,28,0.75),rgba(127,29,29,0.88))') : 'rgba(31,41,55,0.75)'};color:${active ? '#fff' : '#cbd5e1'};`;
+  let topTabsHtml = hasFurnace ? `
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button type="button" onclick="setBloodAltarTab('sacrifice')" style="${tabBtnStyle(_bloodAltarTab === 'sacrifice', '#ef4444')}">🩸 裝備獻祭（🩸 ${haveBlood.toLocaleString()}）</button>
+      <button type="button" onclick="setBloodAltarTab('furnace')" style="${tabBtnStyle(_bloodAltarTab === 'furnace', '#f59e0b')}">♻️ 材料熔煉（🔥 ${curFuel.toLocaleString()}）</button>
+    </div>` : '';
+
   let html = `
   <div style="max-width:920px;margin:0 auto;font-family:inherit;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <div>
-        <div style="font-size:20px;font-weight:bold;color:#f87171;">🩸 血祭祭壇</div>
-        <div style="font-size:12px;color:#9ca3af;margin-top:2px;">獻祭不需要的武器／防具／飾品（堆疊裝可自訂輸入獻祭數量），換取妖魔之血兌換稀有素材與高階護符</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+      <div style="min-width:0;">
+        <div style="font-size:20px;font-weight:bold;color:${_bloodAltarTab === 'furnace' && hasFurnace ? '#fbbf24' : '#f87171'};">${_bloodAltarTab === 'furnace' && hasFurnace ? '♻️ 血祭祭壇 · 材料熔煉爐' : '🩸 血祭祭壇'}</div>
+        <div style="font-size:12px;color:#9ca3af;margin-top:2px;">${_bloodAltarTab === 'furnace' && hasFurnace ? '消耗打怪累積的鍛造爐火，將過時廢棄材料熔煉為鍛造精粹，兌換重鑄與品質升階素材' : '獻祭不需要的武器／防具／飾品（堆疊裝可自訂輸入獻祭數量），換取妖魔之血兌換稀有素材與高階護符'}</div>
       </div>
-      <button onclick="closeNpcInteraction()" style="background:#374151;border:none;color:#d1d5db;padding:4px 10px;border-radius:4px;cursor:pointer;">✕ 關閉</button>
+      <button onclick="closeNpcInteraction()" style="background:#374151;border:none;color:#d1d5db;padding:6px 12px;min-height:36px;border-radius:4px;cursor:pointer;flex-shrink:0;">✕ 關閉</button>
     </div>
-
-    <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:12px;">
+    ${topTabsHtml}
+    ${(_bloodAltarTab === 'furnace' && hasFurnace) ? renderMaterialFurnaceTabHTML() : `
+    <div class="ba-layout">
       <div style="background:rgba(20,18,25,0.8);border:1px solid #4b5563;border-radius:6px;padding:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <span style="font-size:13px;font-weight:bold;color:#fca5a5;">選擇要獻祭的裝備 (${items.length})</span>
@@ -452,20 +468,24 @@ function renderBloodAltarUI(targetContainer) {
               <button type="button" onclick="setBloodExchangeMaxMode(true)" style="${qBtnStyle(_bloodExchangeMaxMode)}">最大</button>
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;max-height:260px;overflow-y:auto;">${exchangeHtml}</div>
+          <div class="ba-ex-grid" style="max-height:260px;overflow-y:auto;">${exchangeHtml}</div>
         </div>
       </div>
     </div>
+    `}
   </div>
   `;
 
+  let _prevScroll = cont.scrollTop || 0;
   cont.innerHTML = html;
   cont.classList.remove('hidden');
+  if (_prevScroll > 0) cont.scrollTop = _prevScroll;
 }
 
 // Global expose
 if (typeof window !== 'undefined') {
   window.renderBloodAltarUI = renderBloodAltarUI;
+  window.setBloodAltarTab = setBloodAltarTab;
   window.executeBloodSacrifice = executeBloodSacrifice;
   window.executeBloodExchange = executeBloodExchange;
   window.toggleBloodSacrificeItem = toggleBloodSacrificeItem;

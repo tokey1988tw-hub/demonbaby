@@ -3307,3 +3307,35 @@ body.ui-mobile .classic-inventory-viewport > .list-item:hover { filter: none; }
   }
 }
 
+/* 💰 奇岩黑市重鑄所手機單欄強化（確保 390×844 下 4 檔卡片與定向按鈕完全可讀、觸控高度 ≥ 40px） */
+body.ui-mobile .rf-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 10px !important;
+}
+body.ui-mobile .rf-equip-list {
+  max-height: 185px !important;
+}
+body.ui-mobile .rf-focus-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+body.ui-mobile .rf-focus-grid > button {
+  min-height: 40px !important;
+}
+body.ui-mobile .rf-tiers {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+body.ui-mobile .rf-tiers > button {
+  min-height: 54px !important;
+  padding: 8px 6px !important;
+}
+body.ui-mobile .ba-layout,
+body.ui-mobile .qu-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 10px !important;
+}
+body.ui-mobile .ba-ex-grid,
+body.ui-mobile .fn-ex-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+

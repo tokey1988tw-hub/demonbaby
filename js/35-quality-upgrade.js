@@ -11,7 +11,9 @@ const QUALITY_TIER_COLORS = ['#9ca3af', '#4ade80', '#60a5fa', '#c084fc', '#fbbf2
 const QUALITY_PITY_THRESHOLD = 8;   // 🛡️ v3.9.10 全域升階累計失敗滿 8 次，下一次升階 100% 必成（比照亞丁遺物友善規則：自然成功不歸零，僅觸發必成時歸零）
 const QUALITY_PROTECT_ITEM_ID = 'item_quality_protect';
 const QUALITY_PROTECT_GOLD_PRICE = 100000000;   // 侏儒鍛造壇金幣直購原價 1 億（享持城 8 折＝8,000 萬）
+const QUALITY_CATALYST_ITEM_ID = 'item_catalyst_stable';   // 🧪 第三波：侏儒穩定催化劑（僅限 3→4 大師升階，+5% 成功率 25%→30%，保底免耗）
 let _qualityUseProtect = false;
+let _qualityUseCatalyst = false;
 
 // 升階步驟：index = 目前階級（0~3），升到 index+1。材料為「累加制」——完美/大師需要的圖騰/水晶數量已包含前面所有階段的份量。
 const QUALITY_UPGRADE_STEPS = [
@@ -108,6 +110,11 @@ function toggleQualityProtect(checked) {
   renderQualityUpgradeUI();
 }
 
+function toggleQualityCatalyst(checked) {
+  _qualityUseCatalyst = !!checked;
+  renderQualityUpgradeUI();
+}
+
 function getQualityProtectUnitPrice() {
   return (typeof shopPrice === 'function') ? shopPrice(QUALITY_PROTECT_GOLD_PRICE) : QUALITY_PROTECT_GOLD_PRICE;
 }
@@ -173,6 +180,8 @@ function executeQualityUpgrade() {
   let forcedSuccess = player.qualityPityCounter >= QUALITY_PITY_THRESHOLD;
   // 普通階(0)失敗本就不會降階、保底必成亦不會失敗：兩種情境皆自動免耗守護符
   let wantProtect = !!_qualityUseProtect && !forcedSuccess && tier > 0;
+  // 🧪 穩定催化劑僅限完美(3)→大師(4)，保底必成時自動免耗
+  let wantCatalyst = !!_qualityUseCatalyst && !forcedSuccess && tier === 3;
 
   if ((player.gold || 0) < step.gold) { if (typeof alertSysMsg === 'function') alertSysMsg('金幣不足！需要 ' + step.gold.toLocaleString() + ' 金幣。'); return false; }
   let stepMats = (typeof classicResolveReqList === 'function') ? classicResolveReqList(step.materials) : step.materials;
@@ -184,6 +193,13 @@ function executeQualityUpgrade() {
     let haveProt = (typeof countPlayerItem === 'function') ? countPlayerItem(QUALITY_PROTECT_ITEM_ID) : 0;
     if (haveProt < 1) {
       if (typeof alertSysMsg === 'function') alertSysMsg('【侏儒守護符】不足！請先購買、血祭兌換或取消勾選防降階保護。');
+      return false;
+    }
+  }
+  if (wantCatalyst) {
+    let haveCat = (typeof countPlayerItem === 'function') ? countPlayerItem(QUALITY_CATALYST_ITEM_ID) : 0;
+    if (haveCat < 1) {
+      if (typeof alertSysMsg === 'function') alertSysMsg('【侏儒穩定催化劑】不足！請於威頓村客盧亞「🔥 龍骸淬鍊與催化劑」煉製，或取消勾選。');
       return false;
     }
   }
@@ -208,9 +224,14 @@ function executeQualityUpgrade() {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('守護符扣除失敗，品質升階已取消。');
       return false;
     }
+    if (wantCatalyst && (typeof consumePlayerItem !== 'function' || !consumePlayerItem(QUALITY_CATALYST_ITEM_ID, 1))) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('穩定催化劑扣除失敗，品質升階已取消。');
+      return false;
+    }
 
     let itemName = (typeof DB !== 'undefined' && DB.items[item.id] && DB.items[item.id].n) || item.id;
-    let success = forcedSuccess || (Math.random() < step.successRate);
+    let effRate = wantCatalyst ? Math.min(1, step.successRate + 0.05) : step.successRate;
+    let success = forcedSuccess || (Math.random() < effRate);
     if (success) {
       item.qualityTier = tier + 1;
       if (forcedSuccess) player.qualityPityCounter = 0;   // 🔒 只有保底觸發的必成才歸零，自然成功不洗掉累計保底
@@ -332,12 +353,25 @@ function renderQualityUpgradeUI(targetContainer) {
       let btnText = pityReady
         ? '✨ 發動保底・100% 必定升階'
         : (willUseProt ? '🛡️ 使用守護符・安全升階' : '⚒️ 開始升階');
+      let haveCat = (typeof countPlayerItem === 'function') ? countPlayerItem(QUALITY_CATALYST_ITEM_ID) : 0;
+      let willUseCat = !!(tier === 3 && _qualityUseCatalyst && !pityReady);
+      let shownRate = pityReady ? '100%' : (((willUseCat ? (step.successRate + 0.05) : step.successRate) * 100).toFixed(0) + '%');
+      let catBlockHtml = (tier === 3) ? `
+        <div style="background:rgba(30,20,45,0.78);border:1px solid ${willUseCat ? '#f59e0b' : '#475569'};border-radius:6px;padding:8px 10px;margin-top:8px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#fde68a;cursor:pointer;min-height:36px;">
+            <input type="checkbox" ${_qualityUseCatalyst ? 'checked' : ''} onchange="toggleQualityCatalyst(this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;">
+            <span>🧪 投入【侏儒穩定催化劑】成功率 25% → 30% <b style="color:${haveCat > 0 ? '#34d399' : '#f87171'};">（持有 ${haveCat} 個）</b></span>
+          </label>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${pityReady ? '目前保底 100% 必成，本次自動免耗催化劑。' : '僅限 3→4 大師升階，成敗皆消耗 ×1（於威頓村客盧亞「🔥 龍骸淬鍊與催化劑」煉製）。'}</div>
+        </div>` : '';
+
       detailHtml += `
         <div style="background:rgba(20,18,25,0.8);border:1px solid #4b5563;border-radius:6px;padding:10px;margin-top:6px;">
-          <div style="font-size:12px;color:#d1d5db;margin-bottom:4px;">成功率：<span style="color:#fbbf24;font-weight:bold;">${pityReady ? '100%' : (step.successRate * 100).toFixed(0) + '%'}</span>${riskText}</div>
+          <div style="font-size:12px;color:#d1d5db;margin-bottom:4px;">成功率：<span style="color:#fbbf24;font-weight:bold;">${shownRate}</span>${willUseCat ? ' <span style="color:#34d399;font-size:11px;">(含催化劑 +5%)</span>' : ''}${riskText}</div>
           <div style="font-size:12px;color:#d1d5db;margin-bottom:4px;">金幣消耗：<span style="color:#fde047;font-weight:bold;">${step.gold.toLocaleString()}</span>（持有：${(player.gold || 0).toLocaleString()}）</div>
           <div style="font-size:12px;margin-top:6px;">${matHtml}</div>
         </div>
+        ${catBlockHtml}
         <div style="background:rgba(15,23,42,0.75);border:1px solid ${willUseProt ? '#38bdf8' : '#475569'};border-radius:6px;padding:8px 10px;margin-top:8px;">
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e2e8f0;cursor:pointer;">
             <input type="checkbox" ${_qualityUseProtect ? 'checked' : ''} onchange="toggleQualityProtect(this.checked)">
@@ -371,7 +405,7 @@ function renderQualityUpgradeUI(targetContainer) {
       <button onclick="closeNpcInteraction()" style="background:#374151;border:none;color:#d1d5db;padding:4px 10px;border-radius:4px;cursor:pointer;">✕ 關閉</button>
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px;">
+    <div class="qu-layout">
       <div style="background:rgba(20,18,25,0.8);border:1px solid #4b5563;border-radius:6px;padding:10px;">
         <div style="font-size:13px;font-weight:bold;color:#fbbf24;margin-bottom:8px;">選擇要升階的裝備 (${items.length})</div>
         <div style="max-height:420px;overflow-y:auto;">${itemListHtml}</div>
@@ -393,6 +427,7 @@ if (typeof window !== 'undefined') {
   window.executeQualityUpgrade = executeQualityUpgrade;
   window.selectQualityItem = selectQualityItem;
   window.toggleQualityProtect = toggleQualityProtect;
+  window.toggleQualityCatalyst = toggleQualityCatalyst;
   window.buyQualityProtectTalisman = buyQualityProtectTalisman;
   window.getQualityProtectUnitPrice = getQualityProtectUnitPrice;
   window.getQualityTargetItem = getQualityTargetItem;

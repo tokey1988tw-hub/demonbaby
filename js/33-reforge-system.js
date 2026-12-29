@@ -444,9 +444,17 @@ const REFORGE_AFFIX_POOLS = {
 
 let _reforgeSelectedUid = null;
 let _reforgeSelectedTier = 'tier3';
+let _reforgePreferredTier = 'tier3';
 let _reforgeLockedIndices = {};
 let _reforgeWeaponFocus = null;     // 'melee' | 'ranged' | 'magic' | 'all' | null(auto)
 let _reforgeShowCodex = false;      // 📖 詞綴圖鑑折疊切換
+const REFORGE_CATALYST_ITEM_ID = 'item_catalyst_mythic';   // 🧪 第三波：神話共鳴催化劑（僅限 T3 單次重鑄，神話 22%→25% / 紫 35%→32%）
+let _reforgeUseCatalyst = false;
+
+function toggleReforgeCatalyst(checked) {
+  _reforgeUseCatalyst = !!checked;
+  renderReforgeMasterUI();
+}
 
 // 🌟 v4.4 神話裝備解鎖第 4 槽；⚔️ v5.1 非遺物武器依天堂R 階級限制槽數（白1/綠2/藍紫金3/紅4；遺物與防具飾品維持原規則）
 function getReforgeMaxSlots(item) {
@@ -457,6 +465,44 @@ function getReforgeMaxSlots(item) {
   }
   let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
   return d.mythic ? 4 : 3;
+}
+
+// 🛡️ 方案 A：非遺物武器依階級限制重鑄檔位上限（白/綠=T2、藍=T3、紫/金/紅與遺物/防具/飾品=T4；既有詞綴保留不倒扣）
+const _REFORGE_TIER_NUM = { tier1: 1, tier2: 2, tier3: 3, tier4: 4 };
+function _reforgeTierNumber(tierKey) {
+  return Object.prototype.hasOwnProperty.call(_REFORGE_TIER_NUM, tierKey) ? _REFORGE_TIER_NUM[tierKey] : 4;
+}
+function getReforgeMaxTier(item) {
+  if (!item) return 4;
+  if (typeof getWeaponGradeMaxReforgeTier === 'function') {
+    let cap = Number(getWeaponGradeMaxReforgeTier(item));
+    if (Number.isFinite(cap) && cap >= 1 && cap <= 4) return Math.floor(cap);
+  }
+  return 4;
+}
+function isReforgeTierAllowedForItem(item, tierKey) {
+  return _reforgeTierNumber(tierKey) <= getReforgeMaxTier(item);
+}
+function _reforgeTierRequiredGradeLabel(tierKey) {
+  let num = _reforgeTierNumber(tierKey);
+  if (num >= 4) return '【英雄・紫】以上武器';
+  if (num === 3) return '【稀有・藍】以上武器';
+  return '';
+}
+function _reforgeTierBlockedReason(item, tierKey) {
+  let maxTier = getReforgeMaxTier(item);
+  let maxCfg = REFORGE_TIERS['tier' + maxTier] || REFORGE_TIERS.tier2;
+  let gm = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(item) : null;
+  let reqLabel = _reforgeTierRequiredGradeLabel(tierKey);
+  let gradeTxt = gm ? gm.badge : '此武器';
+  return `此 ${gradeTxt} 最高僅開放至【${_reforgeTierDisplayName(maxCfg)}】（T${maxTier}）！${reqLabel ? `改用 ${reqLabel} 即可解鎖此重鑄檔位（防具／飾品／遺物皆全開放，既有詞綴與 +15 強化上限不受影響）。` : ''}`;
+}
+function _clampSelectedReforgeTierForItem(item) {
+  if (!item) return;
+  let maxTier = getReforgeMaxTier(item);
+  let targetNum = Math.min(_reforgeTierNumber(_reforgePreferredTier), maxTier);
+  let nextKey = 'tier' + targetNum;
+  if (REFORGE_TIERS[nextKey]) _reforgeSelectedTier = nextKey;
 }
 
 // 🔥 v4.4 詞綴品階共鳴判定（單一真相：02 數值引擎、33 重鑄 UI、10 說明欄共用）
@@ -914,6 +960,18 @@ function applyPendingReforge() {
   let item = getReforgeTargetItem();
   let pending = getReforgePending(item);
   if (!item || !pending) return false;
+  // 🛡️ P1-4：低階武器若原本帶有舊存檔保留的高階詞綴（神話／創世）或舊保留槽，覆蓋前二次確認避免再也洗不回來
+  let oldAffs = Array.isArray(item.reforgeAffixes) ? item.reforgeAffixes : [];
+  let maxTier = getReforgeMaxTier(item);
+  let rareMin = _reforgeTierRank('mythic');
+  let losingIrreplaceableRare = maxTier < 3 && oldAffs.some((oa, idx) => {
+    if (!oa || _reforgeTierRank(oa.tier) < rareMin) return false;
+    let na = pending.newAffixes[idx];
+    return !na || na.key !== oa.key || _reforgeTierRank(na.tier) < _reforgeTierRank(oa.tier);
+  });
+  if (losingIrreplaceableRare && typeof confirm === 'function') {
+    if (!confirm('此低階武器目前保留有舊版【神話／創世】詞綴，套用新結果後將覆蓋且此武器階級無法再抽回神話／創世詞綴。\n確定要套用新詞綴嗎？')) return false;
+  }
   const _run = () => {
     if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pending) return false;
     item.reforgeAffixes = pending.newAffixes.map(a => Object.assign({}, a));
@@ -989,27 +1047,44 @@ function executeReforgingAction() {
     if (typeof alertSysMsg === 'function') alertSysMsg('此裝備無法重鑄！僅武器、防具、飾品可進行重鑄。');
     return false;
   }
-  let itemUid = item.uid || item.id;
-  let pendingAtClick = _getReforgePendingRaw();
-  if (!_confirmOverwriteRarePending(itemUid)) return false;
-
   let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier1;
+  if (!isReforgeTierAllowedForItem(item, tierCfg.id)) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(_reforgeTierBlockedReason(item, tierCfg.id));
+    return false;
+  }
   let costMultiplier = _reforgeLockMultiplier(item);
   let chk = _reforgeCheckResources(tierCfg, costMultiplier);
   if (!chk.ok) {
     if (typeof alertSysMsg === 'function') alertSysMsg(chk.error);
     return false;
   }
+  // 🧪 第三波：神話共鳴催化劑（僅限 T3 單次重鑄，神話 22%→25%、紫 35%→32%，不動創世 3% 與 10 抽保底）
+  let wantCatalyst = !!(tierCfg.id === 'tier3' && _reforgeUseCatalyst);
+  if (wantCatalyst && countPlayerItem(REFORGE_CATALYST_ITEM_ID) < 1) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('【神話共鳴催化劑】不足！請於威頓村客盧亞「🔥 龍骸淬鍊與催化劑」煉製，或取消勾選。');
+    return false;
+  }
+
+  let itemUid = item.uid || item.id;
+  let pendingAtClick = _getReforgePendingRaw();
+  if (!_confirmOverwriteRarePending(itemUid)) return false;
 
   const _run = () => {
-    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending 或鎖定倍率執行
-    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier) return false;
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending、鎖定倍率或受限檔位執行
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
     // 🔒 v4.63.0 (N-3)：扣費與重鑄結果包入 runItemTransaction，儲存或倉庫異常時完整回滾
     let spent = _reforgeDeductResources(tierCfg, costMultiplier, 1);
     if (!spent && tierCfg.gold * costMultiplier > 0) return false;
+    if (wantCatalyst && !consumePlayerItem(REFORGE_CATALYST_ITEM_ID, 1)) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('神話共鳴催化劑扣除失敗，重鑄已取消。');
+      return false;
+    }
 
+    let rollCfg = wantCatalyst
+      ? Object.assign({}, tierCfg, { probs: { purple: 0.32, gold: 0.40, mythic: 0.25, genesis: 0.03 } })
+      : tierCfg;
     let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
-    let newAffixes = _reforgeRollCandidate(item, itemType, tierCfg);
+    let newAffixes = _reforgeRollCandidate(item, itemType, rollCfg);
     let pityHit = !!newAffixes._pityTriggered;
     let cleanAffixes = newAffixes.map(a => Object.assign({}, a));
     let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
@@ -1069,16 +1144,16 @@ function executeAutoReforgeAction() {
     return false;
   }
   let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier1;
+  if (!isReforgeTierAllowedForItem(item, tierCfg.id)) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(_reforgeTierBlockedReason(item, tierCfg.id));
+    return false;
+  }
   let targetTier = REFORGE_TIER_META[_reforgeAutoTargetTier] ? _reforgeAutoTargetTier : 'mythic';
   if (!_reforgeCanTierRollTarget(tierCfg, targetTier)) {
     let tLabel = REFORGE_TIER_META[targetTier].badge;
-    if (typeof alertSysMsg === 'function') alertSysMsg(`目前檔次【${tierCfg.name}】無法開出 ${tLabel} 以上詞綴，請先切換較高重鑄檔次！`);
+    if (typeof alertSysMsg === 'function') alertSysMsg(`目前檔次【${_reforgeTierDisplayName(tierCfg)}】無法開出 ${tLabel} 以上詞綴，請先切換較高重鑄檔次！`);
     return false;
   }
-
-  let itemUid = item.uid || item.id;
-  let pendingAtClick = _getReforgePendingRaw();
-  if (!_confirmOverwriteRarePending(itemUid)) return false;
 
   let costMultiplier = _reforgeLockMultiplier(item);
   let firstChk = _reforgeCheckResources(tierCfg, costMultiplier);
@@ -1087,11 +1162,15 @@ function executeAutoReforgeAction() {
     return false;
   }
 
+  let itemUid = item.uid || item.id;
+  let pendingAtClick = _getReforgePendingRaw();
+  if (!_confirmOverwriteRarePending(itemUid)) return false;
+
   let maxRolls = Math.max(1, Math.min(100, Math.floor(Number(_reforgeAutoMaxRolls) || 20)));
 
   const _run = () => {
-    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending 或鎖定倍率執行
-    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier) return false;
+    // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending、鎖定倍率或受限檔位執行
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
     // 🚀 v4.63.0 (N-7 + N-3)：先計可負擔上限並於記憶體跑完連洗，再一次性批次扣金幣／倉庫並透過 runItemTransaction 原子落盤
     let affordableRolls = _reforgeCalcMaxAffordableRolls(tierCfg, costMultiplier, maxRolls);
     if (affordableRolls <= 0) {
@@ -1169,11 +1248,19 @@ function selectReforgeItem(uid) {
   _reforgeLockedIndices = {};
   // 💾 v4.63.0 (N-4)：切換裝備瀏覽不再直接清空 player.reforgePending，避免誤切點掉未套用的神話／創世詞綴
   _reforgeWeaponFocus = null;   // 切換裝備時依該武器自動重置最佳路線
+  _clampSelectedReforgeTierForItem(getReforgeTargetItem());
   renderReforgeMasterUI();
 }
 
 function selectReforgeTier(tierKey) {
-  if (REFORGE_TIERS[tierKey]) _reforgeSelectedTier = tierKey;
+  if (!REFORGE_TIERS[tierKey]) return;
+  let targetItem = getReforgeTargetItem();
+  if (targetItem && !isReforgeTierAllowedForItem(targetItem, tierKey)) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(_reforgeTierBlockedReason(targetItem, tierKey));
+    return;
+  }
+  _reforgePreferredTier = tierKey;
+  _reforgeSelectedTier = tierKey;
   renderReforgeMasterUI();
 }
 
@@ -1185,7 +1272,7 @@ function toggleReforgeLock(slotIndex) {
     let maxSlots = getReforgeMaxSlots(targetItem);
     let maxLocks = Math.max(0, maxSlots - 1);
     if (slotIndex >= maxSlots || maxLocks <= 0) {
-      if (typeof alertSysMsg === 'function') alertSysMsg(maxLocks <= 0 ? '此階級武器僅有 1 條重鑄槽，無法鎖定詞綴（升級高級以上武器可解鎖多槽）！' : '無法鎖定超出目前裝備槽數上限的舊保留槽！');
+      if (typeof alertSysMsg === 'function') alertSysMsg(maxLocks <= 0 ? '此階級武器僅有 1 條重鑄槽，無法鎖定詞綴（改用高級以上武器可解鎖多槽）！' : '無法鎖定超出目前裝備槽數上限的舊保留槽！');
       return;
     }
     let currentLocks = Object.keys(_reforgeLockedIndices).length;
@@ -1222,6 +1309,8 @@ function renderReforgeMasterUI(targetContainer) {
   let selectedItem = getReforgeTargetItem();
   let selectedType = getItemReforgeType(selectedItem);
   let maxSlots = getReforgeMaxSlots(selectedItem);
+  let maxReforgeTier = getReforgeMaxTier(selectedItem);
+  _clampSelectedReforgeTierForItem(selectedItem);
   let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier3;
   let costMultiplier = _reforgeLockMultiplier(selectedItem);
   let finalGoldCost = tierCfg.gold * costMultiplier;
@@ -1255,9 +1344,9 @@ function renderReforgeMasterUI(targetContainer) {
   }
 
   html += `
-    <div style="display:grid;grid-template-columns:225px 1fr;gap:14px;">
+    <div class="rf-layout">
       <!-- Left Column: Equipment List -->
-      <div style="background:rgba(26,23,34,0.85);border:1px solid #4b5563;border-radius:6px;padding:10px;max-height:500px;overflow-y:auto;">
+      <div class="rf-equip-list" style="background:rgba(26,23,34,0.85);border:1px solid #4b5563;border-radius:6px;padding:10px;">
         <div style="font-size:13px;font-weight:bold;color:#fcd34d;margin-bottom:8px;">選擇重鑄裝備 (${playerGears.length})</div>
         <div style="display:flex;flex-direction:column;gap:6px;">
   `;
@@ -1313,7 +1402,7 @@ function renderReforgeMasterUI(targetContainer) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #4b5563;padding-bottom:6px;margin-bottom:8px;flex-wrap:wrap;">
         <div style="font-size:15px;font-weight:bold;color:${sd.mythic ? '#fda4af' : (selGrade ? selGrade.color : '#fde047')};">
           ${selectedItem.en ? '+' + selectedItem.en + ' ' : ''}${sd.n || selectedItem.id}
-          ${sd.mythic ? '<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(131,24,67,0.6);color:#fbcfe8;border:1px solid #f472b6;">🌟 神話裝備 4 槽解放</span>' : (selGrade ? `<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.85);color:${selGrade.color};border:1px solid ${selGrade.borderColor};">${selGrade.badge}・上限 ${maxSlots} 槽</span>` : '')}
+          ${sd.mythic ? '<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(131,24,67,0.6);color:#fbcfe8;border:1px solid #f472b6;">🌟 神話裝備 4 槽解放</span>' : (selGrade ? `<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.85);color:${selGrade.color};border:1px solid ${selGrade.borderColor};">${selGrade.badge}・上限 ${maxSlots} 槽${maxReforgeTier < 4 ? `・最高 T${maxReforgeTier}` : ''}</span>` : '')}
         </div>
         ${res.level > 0 ? `<span style="font-size:11px;font-weight:bold;color:${res.color};padding:2px 8px;border-radius:999px;background:rgba(15,13,22,0.85);border:1px solid ${res.color};">${res.label}</span>` : `<span style="font-size:11px;color:#9ca3af;">3 神話+ 啟用 +10%｜3 創世或 4 神話+ 啟用 +20%</span>`}
       </div>
@@ -1328,11 +1417,11 @@ function renderReforgeMasterUI(targetContainer) {
             <span style="font-size:11px;color:#cbd5e1;font-weight:bold;">🧭 武器洗練定向（免費指定詞綴路線，不再洗出無用屬性）：</span>
             <span style="font-size:11px;color:${REFORGE_WEAPON_FOCUS_META[curFocus].color};">${REFORGE_WEAPON_FOCUS_META[curFocus].desc}</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+          <div class="rf-focus-grid">
             ${Object.keys(REFORGE_WEAPON_FOCUS_META).map(fk => {
               let fm = REFORGE_WEAPON_FOCUS_META[fk];
               let act = fk === curFocus;
-              return `<button type="button" onclick="setReforgeWeaponFocus('${fk}')" style="padding:4px 6px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:bold;border:1px solid ${act ? fm.color : '#475569'};background:${act ? 'rgba(30,41,59,0.95)' : 'rgba(15,23,42,0.6)'};color:${act ? fm.color : '#94a3b8'};">${fm.label}</button>`;
+              return `<button type="button" onclick="setReforgeWeaponFocus('${fk}')" style="padding:6px 6px;min-height:36px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:bold;border:1px solid ${act ? fm.color : '#475569'};background:${act ? 'rgba(30,41,59,0.95)' : 'rgba(15,23,42,0.6)'};color:${act ? fm.color : '#94a3b8'};">${fm.label}</button>`;
             }).join('')}
           </div>
         </div>
@@ -1341,7 +1430,7 @@ function renderReforgeMasterUI(targetContainer) {
 
     let maxLockCnt = Math.max(0, maxSlots - 1);
     let displaySlotCnt = Math.max(maxSlots, affs.length);   // 🛡️ 舊存檔保留槽完整顯示，絕不刪除既有詞綴
-    html += `<div style="font-size:12px;color:#cbd5e1;margin-bottom:7px;">當前詞綴槽位（上限 ${maxSlots} 槽${maxLockCnt > 0 ? `，點擊右側 🔒 可鎖定詞綴，最多鎖定 ${maxLockCnt} 條` : '，1 槽武器不可鎖定；升級高級以上武器可解鎖多槽'}）：</div>
+    html += `<div style="font-size:12px;color:#cbd5e1;margin-bottom:7px;">當前詞綴槽位（上限 ${maxSlots} 槽${maxLockCnt > 0 ? `，點擊右側 🔒 可鎖定詞綴，最多鎖定 ${maxLockCnt} 條` : '，1 槽武器不可鎖定；改用高級以上武器可解鎖多槽'}）：</div>
       <div style="display:flex;flex-direction:column;gap:6px;">`;
 
     for (let slot = 0; slot < displaySlotCnt; slot++) {
@@ -1442,28 +1531,33 @@ function renderReforgeMasterUI(targetContainer) {
   html += `
         </div>
 
+        ${selectedItem && maxReforgeTier < 4 ? `<div style="font-size:11.5px;color:#cbd5e1;background:rgba(30,41,59,0.72);border:1px solid #475569;border-radius:5px;padding:6px 9px;line-height:1.45;">ℹ️ 此武器最高開放 <b style="color:#fde68a;">T${maxReforgeTier}</b> 重鑄；防具、飾品與遺物仍開放全部 T1～T4 檔位（既有詞綴與 +15 強化上限不變）。</div>` : ''}
+
         <!-- 4-Tier Selection -->
-        <div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:8px;">
+        <div class="rf-tiers">
   `;
 
   Object.values(REFORGE_TIERS).forEach(t => {
-    let isSel = (_reforgeSelectedTier === t.id);
+    let isLockedByGrade = !!(selectedItem && !isReforgeTierAllowedForItem(selectedItem, t.id));
+    let isSel = (!isLockedByGrade && _reforgeSelectedTier === t.id);
     let _probLine = Object.keys(t.probs)
       .sort((a, b) => REFORGE_TIER_ORDER.indexOf(a) - REFORGE_TIER_ORDER.indexOf(b))
-      .map(k => `<span style="color:${REFORGE_TIER_META[k].color};">${REFORGE_TIER_META[k].label}${(t.probs[k] * 100).toFixed(0)}%</span>`)
+      .map(k => `<span style="color:${isLockedByGrade ? '#64748b' : REFORGE_TIER_META[k].color};">${REFORGE_TIER_META[k].label}${(t.probs[k] * 100).toFixed(0)}%</span>`)
       .join(' / ');
     let pityBadge = '';
-    if (t.pityKey && t.pityMax > 0) {
+    if (isLockedByGrade) {
+      pityBadge = `<div style="font-size:11px;color:#fbbf24;margin-top:4px;font-weight:bold;line-height:1.3;">🔒 需${_reforgeTierRequiredGradeLabel(t.id)}</div>`;
+    } else if (t.pityKey && t.pityMax > 0) {
       let curP = _getReforgePity(t.pityKey);
       let pLabel = t.pityTier === 'genesis' ? '創世保底' : '神話保底';
       pityBadge = `<div style="font-size:10px;color:${t.pityTier === 'genesis' ? '#f9a8d4' : '#fca5a5'};margin-top:3px;">🔥 ${pLabel}：${curP}/${t.pityMax}（滿 ${t.pityMax} 必中）</div>`;
     }
     html += `
-      <div onclick="selectReforgeTier('${t.id}')" style="border:1px solid ${isSel ? t.color : '#4b5563'};background:${isSel ? (t.id === 'tier4' ? 'rgba(80,7,36,0.55)' : 'rgba(30,41,59,0.92)') : 'rgba(20,18,25,0.75)'};padding:8px 10px;border-radius:6px;cursor:pointer;text-align:center;">
-        <div style="font-size:13px;font-weight:bold;color:${t.color};">${_reforgeTierDisplayName(t)}</div>
-        <div style="font-size:10px;color:#cbd5e1;margin-top:3px;">${_probLine}</div>
+      <button type="button" onclick="selectReforgeTier('${t.id}')" ${isLockedByGrade ? 'aria-disabled="true"' : ''} style="width:100%;min-height:44px;border:1px solid ${isLockedByGrade ? '#334155' : (isSel ? t.color : '#4b5563')};background:${isLockedByGrade ? 'rgba(13,15,22,0.88)' : (isSel ? (t.id === 'tier4' ? 'rgba(80,7,36,0.55)' : 'rgba(30,41,59,0.92)') : 'rgba(20,18,25,0.75)')};padding:8px 10px;border-radius:6px;cursor:${isLockedByGrade ? 'not-allowed' : 'pointer'};text-align:center;font-family:inherit;">
+        <div style="font-size:13px;font-weight:bold;color:${isLockedByGrade ? '#94a3b8' : t.color};">${isLockedByGrade ? '🔒 ' : ''}${_reforgeTierDisplayName(t)}</div>
+        <div style="font-size:10px;color:${isLockedByGrade ? '#64748b' : '#cbd5e1'};margin-top:3px;line-height:1.35;">${_probLine}</div>
         ${pityBadge}
-      </div>
+      </button>
     `;
   });
 
@@ -1486,6 +1580,15 @@ function renderReforgeMasterUI(targetContainer) {
   });
 
   let autoReachable = _reforgeCanTierRollTarget(tierCfg, _reforgeAutoTargetTier);
+  let haveRfCat = countPlayerItem(REFORGE_CATALYST_ITEM_ID);
+  let rfCatHtml = (tierCfg.id === 'tier3') ? `
+          <div style="border-top:1px solid #374151;padding-top:7px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#f5d0fe;cursor:pointer;min-height:36px;">
+              <input type="checkbox" ${_reforgeUseCatalyst ? 'checked' : ''} onchange="toggleReforgeCatalyst(this.checked)" style="width:16px;height:16px;accent-color:#d946ef;">
+              <span>🧪 單次重鑄投入【神話共鳴催化劑】神話 22%→25% <b style="color:${haveRfCat > 0 ? '#34d399' : '#f87171'};">（持有 ${haveRfCat} 個）</b></span>
+            </label>
+            <span style="font-size:11px;color:#94a3b8;">紫 35%→32%，不動創世 3% 與保底（自動連洗不耗催化劑）</span>
+          </div>` : '';
   html += `
               </div>
             </div>
@@ -1493,6 +1596,7 @@ function renderReforgeMasterUI(targetContainer) {
               ⚡ 單次重鑄
             </button>
           </div>
+          ${rfCatHtml}
           <div style="border-top:1px solid #374151;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;">
               <span>自動連洗至</span>
@@ -1509,7 +1613,7 @@ function renderReforgeMasterUI(targetContainer) {
                 <option value="50" ${_reforgeAutoMaxRolls === 50 ? 'selected' : ''}>50 次</option>
                 <option value="100" ${_reforgeAutoMaxRolls === 100 ? 'selected' : ''}>100 次</option>
               </select>
-              ${!autoReachable ? '<span style="color:#f87171;font-size:11px;">（此檔次開不出該品階）</span>' : ''}
+              ${!autoReachable ? `<span style="color:#f87171;font-size:11px;">（目前 T${_reforgeTierNumber(tierCfg.id)} 開不出此目標，請調低目標品階或改用較高檔次）</span>` : ''}
             </div>
             <button onclick="executeAutoReforgeAction()" ${autoReachable ? '' : 'disabled'} style="padding:7px 14px;border-radius:6px;cursor:${autoReachable ? 'pointer' : 'not-allowed'};background:${autoReachable ? 'linear-gradient(135deg,#7c3aed,#5b21b6)' : '#374151'};border:1px solid ${autoReachable ? '#c4b5fd' : '#4b5563'};color:#fff;font-weight:bold;font-size:12px;">
               🔁 自動連洗
@@ -1536,16 +1640,25 @@ if (typeof window !== 'undefined') {
   window.setReforgeAutoTarget = setReforgeAutoTarget;
   window.setReforgeAutoMaxRolls = setReforgeAutoMaxRolls;
   window.setReforgeWeaponFocus = setReforgeWeaponFocus;
+  window.toggleReforgeCatalyst = toggleReforgeCatalyst;
   window.toggleReforgeCodex = toggleReforgeCodex;
   window.upgradeLegacyReforgeAffixes = upgradeLegacyReforgeAffixes;
   window.countLegacyReforgeItems = countLegacyReforgeItems;
   window.getReforgeMaxSlots = getReforgeMaxSlots;
+  window.getReforgeMaxTier = getReforgeMaxTier;
+  window.isReforgeTierAllowedForItem = isReforgeTierAllowedForItem;
   window.getReforgeResonance = getReforgeResonance;
   window.selectReforgeItem = selectReforgeItem;
   window.selectReforgeTier = selectReforgeTier;
   window.toggleReforgeLock = toggleReforgeLock;
   window.getReforgeTargetItem = getReforgeTargetItem;
-  window._reforgeSelectedTier = _reforgeSelectedTier;
+  try {
+    Object.defineProperty(window, '_reforgeSelectedTier', {
+      configurable: true,
+      get: function () { return _reforgeSelectedTier; },
+      set: function (v) { if (REFORGE_TIERS[v]) { _reforgePreferredTier = v; _reforgeSelectedTier = v; } }
+    });
+  } catch (e) { window._reforgeSelectedTier = _reforgeSelectedTier; }
   window._reforgeLockedIndices = _reforgeLockedIndices;
   window.REFORGE_TIER_META = REFORGE_TIER_META;
   window.REFORGE_TIERS = REFORGE_TIERS;

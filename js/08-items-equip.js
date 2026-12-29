@@ -80,6 +80,7 @@ function _rememberCatchupGainItemStack(item) {
     cache.first = inv.length ? inv[0] : null;
     cache.last = item;
 }
+let _craftQualityTier = 0;   // 🔥 第二波過熱鍛造：裝備初始品質（0=普通, 1=優良；由 doCraft try/finally 嚴格控制）
 function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, deferUi=false, fixedAffixes=null, blessRate=null) {   // ⚠️ 第 7 參供既定詞綴來源；第 8 參供製作等來源指定祝福率
     let _deferCatchupUi = !deferUi && typeof state !== 'undefined' && !!state.ff;
     // 卷軸變祝福／詛咒機率：各 1%（互斥）
@@ -148,7 +149,9 @@ function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, de
     let seteff = false;
 
     let _tEn = 0;   // 🏛️ v3.0.83 傳統模式已取消：掉落自帶強化值停用（任何來源恆 +0·手動強化照常）
+    let _qTier = (!forceNormal && !_noAffixCtx && _craftQualityTier > 0 && d && !isRelic(d) && ((d.type === 'wpn' && !d.isArrow) || d.type === 'arm' || d.type === 'acc')) ? _craftQualityTier : 0;
     let _probe = { id: id, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff };
+    if (_qTier > 0) _probe.qualityTier = _qTier;
     // 🔒 v3.6.92 改為「併入鎖定堆疊」（用戶拍板·取代 v3.5.84 的分裂制）：鎖定的物品再次獲得→直接併同一格，
     //    整疊都受鎖定保護（＝要用就得先手動解鎖整疊）。同簽章永遠只有一格是本作現行不變量，
     //    倉庫(js/12 _whStackFind)、載入合併(js/13 consolidateInventory)、上鎖/解鎖(js/10 toggleLock) 皆同口徑。
@@ -168,7 +171,7 @@ function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, de
         : player.inv.find(i => !i.gw && (!_lockMergeOff || !i.lock) && sameItemSig(i, _probe)));   // 🔧 架構#3：統一簽章比對（itemSig 已含 en→+0 只併 +0、+3 只併 +3，永不誤併不同強化值）；⚠️ 巨靈願望戒指(gw)每只獨立·簽章不含 gw 故顯式排除
     if(ex) ex.cnt = (typeof _itemTransaction !== 'undefined' && _itemTransaction)
         ? _itemTransactionCount(_itemTransactionCount(ex.cnt) + cnt) : ex.cnt + cnt;   // 舊存檔缺 cnt 視為 1；交易不得合併出 NaN、字串或溢位
-    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_gw) _push.gw = _gw; player.inv.push(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記
+    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_qTier > 0) _push.qualityTier = _qTier; if (_gw) _push.gw = _gw; player.inv.push(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記
 
     // 紀錄這次產生的物品屬性
     let itemInfo = { id: id, cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff };
@@ -781,6 +784,7 @@ function useItem(u, silent = false) {
     if (d.eff === 'ken_raid_box') { if (silent) return; openKenRaidBox(item, 1); return; }   // 👑 開啟反王的逆襲討伐箱
     if (d.eff === 'dom_rift_box') { if (silent) return; if (typeof openDomRiftBox === 'function') openDomRiftBox(item, 1); return; }   // 🗼 開啟侵蝕的裂痕箱
     if (d.eff === 'ut_awaken_potion') { if (silent) return; if (typeof useDemonAwakenPotion === 'function') useDemonAwakenPotion(item); return; }   // 🧪 飲用魔族覺醒藥水（免疫地下神殿詛咒 10 分鐘）
+    if (d.eff === 'dragonward') { if (silent) return; if (typeof useDragonWardPotion === 'function') useDragonWardPotion(item); return; }   // 🐉 飲用四龍守護藥水（對應屬性抗性 +10，30 分鐘互斥）
     if (d.eff === 'sandworm_bag') { if (silent) return; if (typeof openSandwormBag === 'function') openSandwormBag(item, 1); return; }   // 🏜️ 開啟沙蟲的沙袋
     if (d.eff === 'sandworm_box') { if (silent) return; if (typeof openSandwormBox === 'function') openSandwormBox(item, 1); return; }   // 🎁 開啟沙蟲寶箱
     if (d.eff === 'zeros_bag') { if (silent) return; if (typeof openZerosBag === 'function') openZerosBag(item, 1); return; }   // 🔥 開啟傑羅斯的袋子
@@ -2370,6 +2374,10 @@ function renderStatusEffects() {
     if(player.buffs.blue>0 && !_skipIconized) buffs.push(`<span class="text-blue-400 font-bold">藍水</span>`);
     if(player.buffs.cautious>0 && !_skipIconized) buffs.push(`<span class="text-violet-400 font-bold">慎水</span>`);
     if(player.buffs.elfcookie>0 && !_skipIconized) buffs.push(`<span class="text-yellow-300 font-bold">精靈餅乾</span>`);
+    if(player.buffs.dragonward_earth>0) buffs.push(`<span class="text-amber-300 font-bold">地龍守護(${Math.ceil(player.buffs.dragonward_earth/60)}m)</span>`);
+    if(player.buffs.dragonward_water>0) buffs.push(`<span class="text-sky-300 font-bold">水龍守護(${Math.ceil(player.buffs.dragonward_water/60)}m)</span>`);
+    if(player.buffs.dragonward_wind>0)  buffs.push(`<span class="text-emerald-300 font-bold">風龍守護(${Math.ceil(player.buffs.dragonward_wind/60)}m)</span>`);
+    if(player.buffs.dragonward_fire>0)  buffs.push(`<span class="text-rose-300 font-bold">火龍守護(${Math.ceil(player.buffs.dragonward_fire/60)}m)</span>`);
     if (player.d && (player.d.loadTier || 0) >= 2) {
         let _lwPct = player.d.weightPct || 0;
         let _lwPen = player.d.loadTier >= 3 ? '-20%' : '-10%';

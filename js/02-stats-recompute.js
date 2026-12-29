@@ -980,6 +980,11 @@ d.mr += (baseMr + bonusMr);
     if(p.buffs.sk_elf_winddash > 0) { d.er += 15; }   // 🌪️ v4.32 風之疾走：ER+15、移速+33%（移除連乘攻速+15%以拉平四屬妖精差距）
     if(p.buffs.sk_elf_stormshot > 0) { d.rangedCrit += 22; d.rangedCritDmg += 50; }   // 🌪️ v4.32 暴風神射：移除攻速+20%→改遠爆+22%、遠爆傷+50%
     if(p.buffs.sk_elf_blazewpn > 0) { d.meleeCrit += 12; d.meleeCritDmg += 30; }   // 🔥 烈炎武器（火妖平衡）：近爆率+12%、近爆傷+30%
+    // 🐉 第三波四龍守護藥水：對應屬性抗性 +10（30 分鐘互斥）
+    if(p.buffs.dragonward_earth > 0) d.resEarth += 10;
+    if(p.buffs.dragonward_water > 0) d.resWater += 10;
+    if(p.buffs.dragonward_wind > 0)  d.resWind  += 10;
+    if(p.buffs.dragonward_fire > 0)  d.resFire  += 10;
     { let _clvW = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; let _clvOn = !p.classicMode && ((p.statuses && p.statuses.cleave > 0) || (p.mastery === 'k_cleave' && _clvW && _clvW.eff === 'cleave')); if(_clvOn) { spdMult *= (p.mastery === 'k_cleave' ? (1/1.5) : (1/1.2)); if (p.mastery === 'k_cleave') { d.meleeDmgPct += 35; d.extraHit += 18; } } }   // 切割：攻速+20%（🏅 切割精通：+50%、近傷+35%、額外命中+18）
     if (typeof player !== 'undefined' && p === player && !p._allyName && (p._crushFuryUntil || 0) > state.ticks) spdMult *= (1/1.2);   // 🔨 v3.6.47 重裝戰士的粉碎鎚：即死觸發攻速+20%（8秒·js/04 授予·js/03 到期重算·經典亦生效比照即死本體；傭兵版走 _crushFuryTicks 於 js/06 攻擊間隔）
     { let _ffOn = typeof player !== 'undefined' && p === player && !p._allyName && (p._fangFuryUntil || 0) > state.ticks; let _ffw = p.eq.wpn && DB.items[p.eq.wpn.id]; spdMult *= critFurySpeedMultiplier(_ffOn, _ffw && _ffw.critFuryHaste && _ffw.critFuryHaste.pct); }   // 🏺 v3.7.52 邪惡利牙：爆擊觸發攻速+30%（5秒·js/04 授予·js/03 到期重算；傭兵版走 _fangFuryTicks 於 js/06 攻擊間隔）
