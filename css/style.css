@@ -1365,6 +1365,16 @@
 .classic-qual-btn.is-empty { opacity:0.65; }
 .classic-qual-btn.is-empty:hover { opacity:0.92; }
 .classic-qual-btn span { font-size:9px; font-weight:700; opacity:0.88; }
+.classic-qual-bar.rs-subslot-bar { gap:2px; margin-top:3px; flex-wrap:nowrap; }
+.classic-qual-btn.rs-subslot-btn { padding:2px 1px; gap:1px; font-size:10px; white-space:nowrap; }
+.classic-qual-btn.rs-subslot-btn span { font-size:8px; opacity:0.82; }
+.classic-qual-btn.rs-excl-btn { flex:0 0 auto; padding:2px 5px; white-space:nowrap; }
+.rs-relic-bar .classic-qual-btn.is-empty,
+.rs-subslot-bar .classic-qual-btn.is-empty,
+#wh-relic-filter-bar .classic-qual-btn.is-empty { opacity:0.36; }
+.rs-relic-bar .classic-qual-btn.is-empty:hover,
+.rs-subslot-bar .classic-qual-btn.is-empty:hover,
+#wh-relic-filter-bar .classic-qual-btn.is-empty:hover { opacity:0.82; }
 
 /* ===== 登入首頁：310 固定底圖＋273～300 左下逐幀動畫 ===== */
 #creation-screen { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; overflow:auto; padding:0; background:#050505; }

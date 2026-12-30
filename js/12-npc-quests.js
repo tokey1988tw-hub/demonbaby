@@ -107,42 +107,86 @@ function whCategory(id){
     if(whIsMaterial(id)) return 'material';                     // 材料（製作原料／寶石／etc）
     return 'item';                                              // 其餘皆道具
 }
-function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
+function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
 // 🗄️ 倉庫「子分類」：武器/防具沿用裝備收集冊的圖鑑類型(equipCatKey/EQUIP_CATEGORIES)細分；道具分 遺物石/卡片/技能/製作/任務/卷軸/其他。空字串 ''＝全部。
 let _whSubFilter = '';
 let _whRelicTier = 'all';
 let _whRelicSlot = 'all';
+let _whRelicPart = 'all';
+let _whRelicExcl = false;
 function whSetSubFilter(v){
     _whSubFilter = v || '';
-    if (_whSubFilter !== 'relicstone') { _whRelicTier = 'all'; _whRelicSlot = 'all'; }
+    if (_whSubFilter !== 'relicstone') { _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false; }
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
 function whSetRelicTier(t){ _whRelicTier = t || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
-function whSetRelicSlot(s){ _whRelicSlot = s || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
-function _whRelicFilterBarHtml(){
+function whSetRelicSlot(s){ _whRelicSlot = s || 'all'; _whRelicPart = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whSetRelicPart(p){ _whRelicPart = p || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whToggleRelicExcl(){ _whRelicExcl = !_whRelicExcl; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whJumpRelicStone(){
+    let already = (_whFilter === 'item' && _whSubFilter === 'relicstone');
+    _whFilter = 'item';
+    _whSubFilter = 'relicstone';
+    if (already) {
+        _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false;
+    }
+    if (typeof _whSearchInput !== 'undefined' && _whSearchInput) { _whSearchInput = ''; }
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function _whRelicFilterBarHtml(invPool, whPool, mobTabMode){
     if (_whFilter !== 'item' || _whSubFilter !== 'relicstone') return '';
     let tiers = (typeof INV_RELIC_TIERS !== 'undefined') ? INV_RELIC_TIERS : [
-        { key: 'all', short: '全', title: '全部階級', color: '#cbd5e1' },
-        { key: '4', short: 'T4', title: 'T4 遺物石', color: '#f472b6' },
-        { key: '3', short: 'T3', title: 'T3 遺物石', color: '#facc15' },
-        { key: '2', short: 'T2', title: 'T2 遺物石', color: '#60a5fa' },
-        { key: '1', short: 'T1', title: 'T1 遺物石', color: '#94a3b8' }
+        { key: 'all', short: '全', title: '全部階級', color: '#e2e8f0' },
+        { key: '4', short: 'T4', title: 'T4 遺物石', color: '#c084fc' },
+        { key: '3', short: 'T3', title: 'T3 遺物石', color: '#60a5fa' },
+        { key: '2', short: 'T2', title: 'T2 遺物石', color: '#4ade80' },
+        { key: '1', short: 'T1', title: 'T1 遺物石', color: '#cbd5e1' }
     ];
     let slots = (typeof INV_RELIC_SLOTS !== 'undefined') ? INV_RELIC_SLOTS : [
-        { key: 'all', short: '全', title: '全部部位', color: '#cbd5e1' },
-        { key: 'wpn', short: '武', title: '武器遺物石', color: '#f87171' },
-        { key: 'arm', short: '防', title: '防具遺物石', color: '#38bdf8' },
-        { key: 'acc', short: '飾', title: '飾品遺物石', color: '#c084fc' }
+        { key: 'all', short: '全', title: '全部部位', color: '#e2e8f0' },
+        { key: 'wpn', short: '武', title: '武器遺物石', color: '#fca5a5' },
+        { key: 'arm', short: '防', title: '防具遺物石', color: '#93c5fd' },
+        { key: 'acc', short: '飾', title: '飾品遺物石', color: '#fde047' }
     ];
+    let subMap = (typeof INV_RELIC_SUB_SLOTS !== 'undefined') ? INV_RELIC_SUB_SLOTS : { arm: [], acc: [] };
+    let hasCounter = (typeof _rsCountRelicStones === 'function');
+    let cInv = hasCounter ? _rsCountRelicStones(invPool || [], _whRelicTier, _whRelicSlot, _whRelicPart, _whRelicExcl) : null;
+    let cWh  = hasCounter ? _rsCountRelicStones(whPool  || [], _whRelicTier, _whRelicSlot, _whRelicPart, _whRelicExcl) : null;
+    const _getCnt = (getter) => {
+        if (!cInv || !cWh) return { cnt: 0, tip: '' };
+        let vi = getter(cInv) || 0, vw = getter(cWh) || 0;
+        if (mobTabMode === 'inv') return { cnt: vi, tip: ` (${vi} 顆)` };
+        if (mobTabMode === 'wh')  return { cnt: vw, tip: ` (${vw} 顆)` };
+        return { cnt: vi + vw, tip: `（背包 ${vi}／倉庫 ${vw}）` };
+    };
     let tPills = tiers.map(t => {
         let isAct = _whRelicTier === t.key;
-        return `<button type="button" onclick="whSetRelicTier('${t.key}')" title="${t.title}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${t.short}</button>`;
+        let info = _getCnt(c => t.key === 'all' ? c.all : (c.tiers[t.key] || 0));
+        let isEmpty = t.key !== 'all' && info.cnt === 0 && !isAct;
+        return `<button type="button" onclick="whSetRelicTier('${t.key}')" title="${t.title}${info.tip}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
     }).join('');
     let sPills = slots.map(s => {
         let isAct = _whRelicSlot === s.key;
-        return `<button type="button" onclick="whSetRelicSlot('${s.key}')" title="${s.title}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${s.short}</button>`;
+        let info = _getCnt(c => s.key === 'all' ? c.slots.all : (c.slots[s.key] || 0));
+        let isEmpty = s.key !== 'all' && info.cnt === 0 && !isAct;
+        return `<button type="button" onclick="whSetRelicSlot('${s.key}')" title="${s.title}${info.tip}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}</button>`;
     }).join('');
-    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:3px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;"><span class="text-xs text-slate-400 mr-1">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 3px;">|</span>${sPills}</div>`;
+    let exInfo = _getCnt(c => c.excl || 0);
+    let exEmpty = exInfo.cnt === 0 && !_whRelicExcl;
+    let exBtn = `<button type="button" onclick="whToggleRelicExcl()" title="只看專屬古物昇華石${exInfo.tip}" style="color:${_whRelicExcl ? '#fef9c3' : '#fde047'};${_whRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_whRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專屬</button>`;
+    let subRow = '';
+    let subDefs = subMap[_whRelicSlot];
+    if (Array.isArray(subDefs) && subDefs.length) {
+        let pPills = subDefs.map(p => {
+            let isAct = _whRelicPart === p.key;
+            let info = _getCnt(c => p.key === 'all' ? (c.slots[_whRelicSlot] || 0) : (c.parts[p.key] || 0));
+            let isEmpty = p.key !== 'all' && info.cnt === 0 && !isAct;
+            let cntBadge = (p.key !== 'all' && info.cnt > 0) ? `<span>${info.cnt > 99 ? '99+' : info.cnt}</span>` : '';
+            return `<button type="button" onclick="whSetRelicPart('${p.key}')" title="${p.title}${info.tip}" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
+        }).join('');
+        subRow = `<div class="classic-qual-bar rs-subslot-bar" style="width:100%;margin-top:3px;">${pPills}</div>`;
+    }
+    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:4px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;"><span class="text-xs text-slate-400 mr-1" style="align-self:center;white-space:nowrap;">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${sPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${exBtn}${subRow}</div>`;
 }
 // 製作材料 id 集合（掃所有配方的 req/mats·排除金幣）：用來把倉庫道具歸入「製作」子分類。延後到首次呼叫才建（確保 js/14 配方已載入）。
 let _whCraftMatIds = null;
@@ -180,7 +224,7 @@ function whSubCatOptions(){
     if(_whFilter === 'armor' && !options.some(c => c.key === 'tshirt')) options.splice(2, 0, { key:'tshirt', name:'內衣' });   // 🔧 v2.6.77 倉庫防具子分類補「內衣」（EQUIP_CATEGORIES 無此鍵→手動插入·參考用戶 2667 修正版）
     return options;
 }
-// 倉庫物品是否符合「主分類＋子分類＋遺物石二級篩選」：子分類空＝只看主分類
+// 倉庫物品是否符合「主分類＋子分類＋遺物石二級/細部位篩選」：子分類空＝只看主分類
 function whMatchFilter(id){
     if(whCategory(id) !== _whFilter) return false;
     if(!_whSubFilter) return true;
@@ -189,11 +233,16 @@ function whMatchFilter(id){
     }
     if(_whFilter === 'item') {
         if (whItemSubCat(id) !== _whSubFilter) return false;
-        if (_whSubFilter === 'relicstone' && (_whRelicTier !== 'all' || _whRelicSlot !== 'all')) {
+        if (_whSubFilter === 'relicstone' && (_whRelicTier !== 'all' || _whRelicSlot !== 'all' || _whRelicPart !== 'all' || _whRelicExcl)) {
+            if (typeof _rsMatchRelicStoneMeta === 'function') {
+                return _rsMatchRelicStoneMeta(id, _whRelicTier, _whRelicSlot, _whRelicPart, _whRelicExcl);
+            }
             let meta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[id]) ? RELIC_STONE_META[id] : null;
             if (!meta) return false;
             if (_whRelicTier !== 'all' && String(meta.tier || 1) !== _whRelicTier) return false;
             if (_whRelicSlot !== 'all' && (meta.origType || '') !== _whRelicSlot) return false;
+            if (_whRelicPart !== 'all' && (meta.origSlot || '') !== _whRelicPart) return false;
+            if (_whRelicExcl && !(Array.isArray(meta.exclusiveTargets) && meta.exclusiveTargets.length > 0)) return false;
         }
         return true;
     }
@@ -884,14 +933,15 @@ function renderWarehouseNPC(div){
                 <div class="mob-wh-row">
                     <button type="button" class="mob-wh-catbtn${_whFilter==='weapon'?' active':''}" onclick="whSetFilter('weapon')">⚔️武器</button>
                     <button type="button" class="mob-wh-catbtn${_whFilter==='armor'?' active':''}" onclick="whSetFilter('armor')">🛡️防具</button>
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='item'?' active':''}" onclick="whSetFilter('item')">🧪道具</button>
+                    <button type="button" class="mob-wh-catbtn${(_whFilter==='item'&&_whSubFilter!=='relicstone')?' active':''}" onclick="whSetFilter('item')">🧪道具</button>
                     <button type="button" class="mob-wh-catbtn${_whFilter==='material'?' active':''}" onclick="whSetFilter('material')">🧱材料</button>
+                    <button type="button" class="mob-wh-catbtn${(_whFilter==='item'&&_whSubFilter==='relicstone')?' active':''}" onclick="whJumpRelicStone()" title="一鍵切換到遺物石篩選（再點一次重置子篩選）">💎遺物</button>
                     <select onchange="whSetSubFilter(this.value)" class="mob-wh-subsel" aria-label="細分類">
                         <option value="">全分類</option>
                         ${subOptsHtml}
                     </select>
                 </div>
-                ${_whRelicFilterBarHtml()}
+                ${_whRelicFilterBarHtml((player.inv || []).filter(it => it && !it.lock), w.items, activeIsInv ? 'inv' : 'wh')}
                 <div class="mob-wh-row">
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
@@ -936,6 +986,7 @@ function renderWarehouseNPC(div){
                 <option value="">全部</option>
                 ${whSubCatOptions().map(o => `<option value="${o.key}" ${_whSubFilter===o.key?'selected':''}>${o.name}</option>`).join('')}
             </select>
+            <button type="button" onclick="whJumpRelicStone()" class="btn px-2.5 text-xs font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0 ${(_whFilter==='item'&&_whSubFilter==='relicstone') ? 'bg-purple-800 border-purple-400 text-purple-100' : 'bg-slate-800 border-slate-500 text-purple-200 hover:bg-slate-700'}" title="一鍵切換到遺物石篩選（已在遺物石時再點一次重置子篩選）">💎 遺物石</button>
             <span class="text-slate-500 text-xs">（存入／取出共用此分類）</span>
             <span class="text-slate-300 font-bold ms-2">搜尋：</span>
             <input id="wh-search-input" type="search" placeholder="輸入 2 字以上" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" title="輸入 2 字以上時，跨分類模糊搜尋背包與倉庫物品（支援注音等中文輸入法）" class="w-44 bg-slate-900 border border-slate-600 text-white rounded h-8 px-2">
@@ -946,7 +997,7 @@ function renderWarehouseNPC(div){
             <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
         </div>
-        ${_whRelicFilterBarHtml()}
+        ${_whRelicFilterBarHtml((player.inv || []).filter(it => it && !it.lock), w.items)}
         ${_whBatchMode ? `<div id="wh-batch-bar" class="grid grid-cols-2 gap-3 text-xs">
             <div class="flex items-center gap-1.5 bg-cyan-950/40 border border-cyan-700/60 rounded px-2 py-1.5">
                 <button type="button" onclick="whSelectAllVisible('inv')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">全選背包</button>

@@ -527,7 +527,75 @@ const INV_RELIC_SLOTS = [
     { key: 'arm', short: '防', title: '防具遺物石', color: '#93c5fd' },
     { key: 'acc', short: '飾', title: '飾品遺物石', color: '#fde047' }
 ];
-let _invRelicTier = 'all', _invRelicSlot = 'all';
+const INV_RELIC_SUB_SLOTS = {
+    arm: [
+        { key: 'all',    short: '全', title: '全部防具部位', color: '#e2e8f0' },
+        { key: 'helm',   short: '頭', title: '頭盔遺物石', color: '#93c5fd' },
+        { key: 'tshirt', short: '衣', title: '內衣遺物石', color: '#93c5fd' },
+        { key: 'armor',  short: '甲', title: '盔甲遺物石', color: '#93c5fd' },
+        { key: 'cloak',  short: '披', title: '斗篷遺物石', color: '#93c5fd' },
+        { key: 'gloves', short: '手', title: '手套遺物石', color: '#93c5fd' },
+        { key: 'shield', short: '盾', title: '盾牌／臂甲遺物石', color: '#93c5fd' },
+        { key: 'boots',  short: '靴', title: '長靴遺物石', color: '#93c5fd' },
+        { key: 'shin',   short: '脛', title: '脛甲遺物石', color: '#93c5fd' }
+    ],
+    acc: [
+        { key: 'all',    short: '全', title: '全部飾品部位', color: '#e2e8f0' },
+        { key: 'amulet', short: '鍊', title: '項鍊遺物石', color: '#fde047' },
+        { key: 'ear',    short: '耳', title: '耳環遺物石', color: '#fde047' },
+        { key: 'ring',   short: '戒', title: '戒指遺物石', color: '#fde047' },
+        { key: 'belt',   short: '腰', title: '腰帶遺物石', color: '#fde047' }
+    ]
+};
+let _invRelicTier = 'all', _invRelicSlot = 'all', _invRelicPart = 'all', _invRelicExcl = false;
+function _rsIsExclusiveMeta(meta) {
+    return !!(meta && Array.isArray(meta.exclusiveTargets) && meta.exclusiveTargets.length > 0);
+}
+function _rsMatchRelicStoneMeta(id, tier, slot, part, exclOnly) {
+    if (typeof RELIC_STONE_META === 'undefined' || !RELIC_STONE_META[id]) return false;
+    let meta = RELIC_STONE_META[id];
+    if (tier && tier !== 'all' && String(meta.tier || 1) !== String(tier)) return false;
+    if (slot && slot !== 'all' && (meta.origType || '') !== slot) return false;
+    if (part && part !== 'all' && (meta.origSlot || '') !== part) return false;
+    if (exclOnly && !_rsIsExclusiveMeta(meta)) return false;
+    return true;
+}
+function _rsCountRelicStones(items, tier, slot, part, exclOnly) {
+    let counts = { all: 0, tiers: {}, slots: { all: 0, wpn: 0, arm: 0, acc: 0 }, parts: {}, excl: 0 };
+    if (!Array.isArray(items) || typeof RELIC_STONE_META === 'undefined') return counts;
+    for (let i = 0; i < items.length; i++) {
+        let it = items[i];
+        if (!it || !it.id) continue;
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[it.id] : null;
+        if (!d || !d.relicStone) continue;
+        let meta = RELIC_STONE_META[it.id];
+        if (!meta) continue;
+        let cnt = Math.max(1, Number(it.cnt) || 1);
+        let tKey = String(meta.tier || 1);
+        let sKey = meta.origType || '';
+        let pKey = meta.origSlot || '';
+        let isEx = _rsIsExclusiveMeta(meta);
+        // 階級計數（套用大類／細部位／專屬條件）
+        if ((slot === 'all' || sKey === slot) && (part === 'all' || pKey === part) && (!exclOnly || isEx)) {
+            counts.tiers[tKey] = (counts.tiers[tKey] || 0) + cnt;
+            counts.all += cnt;
+        }
+        // 大類計數（套用階級／專屬條件）
+        if ((tier === 'all' || tKey === tier) && (!exclOnly || isEx)) {
+            counts.slots.all += cnt;
+            if (counts.slots[sKey] !== undefined) counts.slots[sKey] += cnt;
+            // 細部位計數（僅統計當前大類內各細部位）
+            if (slot !== 'all' && sKey === slot) {
+                counts.parts[pKey] = (counts.parts[pKey] || 0) + cnt;
+            }
+        }
+        // 專屬切換鈕計數（套用階級／大類／細部位條件）
+        if (isEx && (tier === 'all' || tKey === tier) && (slot === 'all' || sKey === slot) && (part === 'all' || pKey === part)) {
+            counts.excl += cnt;
+        }
+    }
+    return counts;
+}
 function setInvRelicTier(t) {
     if (!INV_RELIC_TIERS.some(x => x.key === t)) t = 'all';
     if (_invRelicTier === t) return;
@@ -536,18 +604,27 @@ function setInvRelicTier(t) {
 }
 function setInvRelicSlot(s) {
     if (!INV_RELIC_SLOTS.some(x => x.key === s)) s = 'all';
-    if (_invRelicSlot === s) return;
+    if (_invRelicSlot === s && _invRelicPart === 'all') return;
     _invRelicSlot = s;
+    _invRelicPart = 'all';
+    renderTabs(true);
+}
+function setInvRelicPart(p) {
+    let subList = INV_RELIC_SUB_SLOTS[_invRelicSlot];
+    if (!subList || !subList.some(x => x.key === p)) p = 'all';
+    if (_invRelicPart === p) return;
+    _invRelicPart = p;
+    renderTabs(true);
+}
+function toggleInvRelicExcl() {
+    _invRelicExcl = !_invRelicExcl;
     renderTabs(true);
 }
 function _matchInvRelicFilter(item, d) {
     if (_invItemCat !== 'relic') return true;
-    if (_invRelicTier === 'all' && _invRelicSlot === 'all') return true;
-    if (!d || !d.relicStone || typeof RELIC_STONE_META === 'undefined' || !RELIC_STONE_META[item.id]) return false;
-    let meta = RELIC_STONE_META[item.id];
-    if (_invRelicTier !== 'all' && String(meta.tier || 1) !== _invRelicTier) return false;
-    if (_invRelicSlot !== 'all' && (meta.origType || '') !== _invRelicSlot) return false;
-    return true;
+    if (_invRelicTier === 'all' && _invRelicSlot === 'all' && _invRelicPart === 'all' && !_invRelicExcl) return true;
+    if (!d || !d.relicStone) return false;
+    return _rsMatchRelicStoneMeta(item.id, _invRelicTier, _invRelicSlot, _invRelicPart, _invRelicExcl);
 }
 function setInvItemCategory(cat) {
     if (!INV_ITEM_CATEGORIES.some(c => c.key === cat)) cat = 'all';
@@ -807,7 +884,7 @@ function renderTabs(force) {
         equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
         wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}`,
         arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}`,
-        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}#${_invSearchTerm}#${_qjItmSig}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
     let _prevSub = renderTabs._subSig || {};
@@ -3300,7 +3377,7 @@ function _qjCanSelect(d, i, type) {
     if (type === 'wpn') return d.type === 'wpn' && matchInvEquipFilter('wpn', i, d);
     if (type === 'arm') return (d.type === 'arm' || d.type === 'acc') && matchInvEquipFilter('arm', i, d);
     if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
-    return _invItemCat === 'all' || getInvItemCategory(i.id, d) === _invItemCat;
+    return (_invItemCat === 'all' || getInvItemCategory(i.id, d) === _invItemCat) && _matchInvRelicFilter(i, d);
 }
 // 該分頁可批次標記廢品的背包物品（未鎖定）：wpn=武器(含箭矢)、arm=防具/飾品、item=其餘（藥水/卷軸/書/材料等）
 function _qjEligibleItems(type) {
@@ -3309,15 +3386,35 @@ function _qjEligibleItems(type) {
 function _buildEquipQualBarHTML(type) {
     if (type === 'item') {
         if (_invItemCat !== 'relic') return '';
+        let counts = _rsCountRelicStones(player && player.inv, _invRelicTier, _invRelicSlot, _invRelicPart, _invRelicExcl);
         let tPills = INV_RELIC_TIERS.map(t => {
             let isAct = _invRelicTier === t.key;
-            return `<button type="button" onclick="setInvRelicTier('${t.key}')" title="${t.title}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${t.short}</button>`;
+            let cnt = t.key === 'all' ? counts.all : (counts.tiers[t.key] || 0);
+            let isEmpty = t.key !== 'all' && cnt === 0 && !isAct;
+            return `<button type="button" onclick="setInvRelicTier('${t.key}')" title="${t.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
         }).join('');
         let sPills = INV_RELIC_SLOTS.map(s => {
             let isAct = _invRelicSlot === s.key;
-            return `<button type="button" onclick="setInvRelicSlot('${s.key}')" title="${s.title}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${s.short}</button>`;
+            let cnt = s.key === 'all' ? counts.slots.all : (counts.slots[s.key] || 0);
+            let isEmpty = s.key !== 'all' && cnt === 0 && !isAct;
+            return `<button type="button" onclick="setInvRelicSlot('${s.key}')" title="${s.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}</button>`;
         }).join('');
-        return `<div class="classic-qual-bar" style="flex-wrap:wrap;gap:2px;">${tPills}<span style="opacity:0.35;padding:0 2px;">|</span>${sPills}</div>`;
+        let exEmpty = counts.excl === 0 && !_invRelicExcl;
+        let exBtn = `<button type="button" onclick="toggleInvRelicExcl()" title="只看專屬古物昇華石 (${counts.excl} 顆)" style="color:${_invRelicExcl ? '#fef9c3' : '#fde047'};${_invRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_invRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專</button>`;
+        let subRow = '';
+        let subDefs = INV_RELIC_SUB_SLOTS[_invRelicSlot];
+        if (subDefs) {
+            let subTotal = counts.slots[_invRelicSlot] || 0;
+            let pPills = subDefs.map(p => {
+                let isAct = _invRelicPart === p.key;
+                let cnt = p.key === 'all' ? subTotal : (counts.parts[p.key] || 0);
+                let isEmpty = p.key !== 'all' && cnt === 0 && !isAct;
+                let cntBadge = (p.key !== 'all' && cnt > 0) ? `<span>${cnt > 99 ? '99+' : cnt}</span>` : '';
+                return `<button type="button" onclick="setInvRelicPart('${p.key}')" title="${p.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
+            }).join('');
+            subRow = `<div class="classic-qual-bar rs-subslot-bar">${pPills}</div>`;
+        }
+        return `<div class="classic-qual-bar rs-relic-bar" style="flex-wrap:wrap;gap:2px;">${tPills}<span style="opacity:0.35;padding:0 1px;">|</span>${sPills}<span style="opacity:0.35;padding:0 1px;">|</span>${exBtn}</div>${subRow}`;
     }
     if (type !== 'wpn' && type !== 'arm') return '';
     let activeQ = type === 'wpn' ? _invWpnQual : _invArmQual;
