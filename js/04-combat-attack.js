@@ -2420,14 +2420,16 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
             mobInsightPrefix += `<span class="text-rose-400 font-bold">【雙刀暴擊】${mob.n}的雙刀撕裂了你！</span> `;
         }
 
-        // 盾牌格檔：受到傷害減少50%。發動率＝受重擊時為盾牌格檔值；非重擊為 30%；🏅 騎士生存精通額外 +20%
+        // 盾牌格檔：受到傷害減少50%。發動率＝受重擊時為盾牌格檔值＋遺物石格檔（總上限 35%）；非重擊為 30%；🏅 騎士生存精通額外 +20%
         let blocked = false;
         let blockReduced = 0;
         let _lancePair = player.eq.shield && player.eq.shield.id === 'relic_guard_towershield' && player.eq.wpn && player.eq.wpn.id === 'relic_bk_lance';   // 🏺 v3.5.27 黑騎士的精銳長槍＋漆黑塔盾：格檔100%（重擊/非重擊皆同）·經典模式亦可觸發
-        if(player.eq.shield && (!player.classicMode || _lancePair)) {   // 🎮 經典模式：盾牌無格檔（長槍＋塔盾成對＝例外放行）
-            let _sh = DB.items[player.eq.shield.id];
-            let _blockChance = _lancePair ? 100 : ((_sh && _sh.block) ? (heavy ? _sh.block : _sh.block * 0.3) : 0);
-            if (!_lancePair && player.cls === 'knight' && player.mastery === 'k_survive') _blockChance = Math.min(100, _blockChance + 20);
+        let _rsBlock = (!player.classicMode && player.d && player.d.block > 0) ? Math.min(35, player.d.block) : 0;
+        if((player.eq.shield || _rsBlock > 0) && (!player.classicMode || _lancePair)) {   // 🎮 經典模式：盾牌與遺物石格檔停用（長槍＋塔盾成對＝例外放行）
+            let _sh = player.eq.shield ? DB.items[player.eq.shield.id] : null;
+            let _baseBlock = ((_sh && _sh.block) ? _sh.block : 0) + _rsBlock;
+            let _blockChance = _lancePair ? 100 : (_baseBlock > 0 ? Math.min(100, (heavy ? _baseBlock : _baseBlock * 0.3)) : 0);
+            if (!_lancePair && player.eq.shield && player.cls === 'knight' && player.mastery === 'k_survive') _blockChance = Math.min(100, _blockChance + 20);
             if(_blockChance > 0 && Math.random() * 100 < _blockChance) { let _before = totalDmg; totalDmg = Math.floor(totalDmg * 0.5); blockReduced = _before - totalDmg; blocked = true; }
         }
 
@@ -2900,7 +2902,8 @@ function _enemyAttackAllyInner(mob, ally, isBasicAttack = false) {
     if ((d.physDrGated || 0) > 0 && state.ticks >= (ally._physDrCd || 0)) { totalDmg = Math.floor(totalDmg * (1 - Math.min(90, d.physDrGated) / 100)); ally._physDrCd = state.ticks + 30; }   // 🐍 v3.1.76 祭祀儀式陶罐（傭兵）：受一般攻擊傷害 -%·每 3 秒 1 次（每傭兵獨立節流·鏡像玩家 js/04:812）
     // 盾牌/臂甲格檔（同玩家公式；經典模式停用·🏺 v3.5.27 長槍＋塔盾成對＝100%且經典亦可·鏡像玩家）
     { let _alp = ally.eq && ally.eq.shield && ally.eq.shield.id === 'relic_guard_towershield' && ally.eq.wpn && ally.eq.wpn.id === 'relic_bk_lance';
-      if (ally.eq && ally.eq.shield && (!player.classicMode || _alp)) { let _sh = DB.items[ally.eq.shield.id]; let _bc = _alp ? 100 : ((_sh && _sh.block) ? (heavy ? _sh.block : _sh.block * 0.3) : 0); if (_bc > 0 && Math.random() * 100 < _bc) totalDmg = Math.floor(totalDmg * 0.5); } }
+      let _aRsBlock = (!player.classicMode && d && d.block > 0) ? Math.min(35, d.block) : 0;
+      if ((ally.eq && ally.eq.shield || _aRsBlock > 0) && (!player.classicMode || _alp)) { let _sh = (ally.eq && ally.eq.shield) ? DB.items[ally.eq.shield.id] : null; let _ab = ((_sh && _sh.block) ? _sh.block : 0) + _aRsBlock; let _bc = _alp ? 100 : (_ab > 0 ? Math.min(100, (heavy ? _ab : _ab * 0.3)) : 0); if (_bc > 0 && Math.random() * 100 < _bc) totalDmg = Math.floor(totalDmg * 0.5); } }
     totalDmg = Math.floor(totalDmg * mobRageDmgMult(mob) * (typeof egMobOutgoingDmgMult === 'function' ? egMobOutgoingDmgMult(mob) : 1));   // 🔥 狂暴／霸主狂化（攻擊傭兵）
     if (isBasicAttack && typeof ironGuardTauntWeakensAttack === 'function' && ironGuardTauntWeakensAttack(mob)) totalDmg = Math.floor(totalDmg * 0.88);   // 🔮 鐵衛 5/5：受嘲諷目標的一般攻擊與技能傷害 -12%
     totalDmg = Math.max(1, Math.floor(Math.max(1, totalDmg) * riftDamageMult()));   // 🌀 裂痕加成（與玩家一致）

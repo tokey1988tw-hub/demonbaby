@@ -1521,6 +1521,7 @@ function scanAndRepairLegacySave(slot, dryRun){
             lock: !!it.lock, junk: false,
             relicPowerPct: pct, relicRefines: it.relicRefines || 0, relicStar: star
         };
+        if(Array.isArray(it.gw) && it.gw.length) obj.gw = it.gw.slice();
         if(!keepUid) freshSplitSet.add(obj);
         return obj;
     };

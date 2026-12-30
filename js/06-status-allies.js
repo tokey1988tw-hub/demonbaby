@@ -5412,9 +5412,10 @@ function hasSummonCtrlRing(owner) {
     if (eq.shin && DB.items[eq.shin.id] && DB.items[eq.shin.id].summonCtrl) return true;   // 🏺 遺物 召喚儀式的魔術布（脛甲）：等同召喚控制戒指
     return false;
 }
-// 🏺 遺物 巨靈的承諾（耳環）：裝備於耳飾欄時，傭兵/寵物死亡立即自動使用復活卷軸（跳過復活冷卻·仍消耗卷軸）。純看玩家裝備。
+// 🏺 遺物 巨靈的承諾（耳環／遺物石）：裝備於耳飾欄或鑲嵌遺物石時，傭兵/寵物死亡立即自動使用復活卷軸（跳過復活冷卻·仍消耗卷軸，不重複消耗）。
 function playerHasAutoReviveEarring() {
     let eq = (player && player.eq) || {};
     let e1 = eq.ear1, e2 = eq.ear2;
-    return !!((e1 && DB.items[e1.id] && DB.items[e1.id].autoReviveScroll) || (e2 && DB.items[e2.id] && DB.items[e2.id].autoReviveScroll));
+    if ((e1 && DB.items[e1.id] && DB.items[e1.id].autoReviveScroll) || (e2 && DB.items[e2.id] && DB.items[e2.id].autoReviveScroll)) return true;
+    return !!(typeof rsHasFlag === 'function' && rsHasFlag(player, 'autoReviveScroll'));
 }
