@@ -212,6 +212,7 @@
     overrideMode: null,    // 使用者手動點擊切換時優先於網址 ?ui= 參數
     nav: 'battle',         // 'battle' | 'bag' | 'char' | 'map' | 'more'
     battleSub: 'stage',    // 'stage' | 'npc' | 'combat' | 'sys' | 'world' | 'squad'
+    shownLogView: null,    // 剛切入的日誌分頁（切入當下自動解鎖並捲底，避免鎖定殘留看起來沒新訊息）
     bagSub: 'weapons',     // 'weapons' | 'armors' | 'items'
     charSub: 'stats',      // 'stats' | 'equip' | 'skill'
     moreSub: 'automation', // 'automation' | 'clan' | 'pvp' | 'audit'
@@ -1045,7 +1046,7 @@
       const sqSkillBtn = document.getElementById('mob-btn-squad-skill-toggle');
       const backStageBtn = document.getElementById('mob-btn-back-stage');
       if (bgBar) bgBar.classList.toggle('hidden', !isCoverPage);
-      if (bgTxt) bgTxt.textContent = _mState.inTown ? '🏡 城鎮安全區' : '⚔️ 背景戰鬥運作中・動畫已暫停省電';
+      if (bgTxt) bgTxt.textContent = _formatMobBgBattleTxt();
       if (gearBtn) gearBtn.classList.toggle('hidden', _mState.battleSub !== 'combat');
       if (sqSkillBtn) {
         const hasAllies = !!(typeof player !== 'undefined' && player && Array.isArray(player.allies) && player.allies.some(Boolean));
@@ -1069,9 +1070,16 @@
 
       if (_mState.battleSub === 'combat' && typeof switchLogTab === 'function') { try { switchLogTab('combat'); } catch (e) {} }
       if (_mState.battleSub === 'sys' && typeof switchLogTab === 'function') { try { switchLogTab('sys'); } catch (e) {} }
+      if (_mState.battleSub !== _mState.shownLogView) {
+        _mState.shownLogView = _mState.battleSub;
+        if (_mState.battleSub === 'combat' && typeof combatLogToBottom === 'function') { try { combatLogToBottom(); } catch (e) {} }
+        else if (_mState.battleSub === 'sys' && typeof sysLogToBottom === 'function') { try { sysLogToBottom(); } catch (e) {} }
+        else if (_mState.battleSub === 'world' && typeof worldLogToBottom === 'function') { try { worldLogToBottom(); } catch (e) {} }
+      }
       if (_mState.battleSub === 'npc') _syncMobileNpcGrid(true);
       if (_mState.battleSub === 'squad') _syncMobileSquadEmpty();
     } else if (_mState.nav === 'bag') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'weapons', label: '⚔️ 武器' },
         { k: 'armors',  label: '🛡️ 防具' },
@@ -1091,6 +1099,7 @@
       }
       _callSwitchTab(_mState.bagSub);
     } else if (_mState.nav === 'char') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'stats', label: '📊 能力' },
         { k: 'equip', label: '🛡️ 裝備' },
@@ -1098,8 +1107,10 @@
       ], _mState.charSub, 'mobSetCharSub');
       _callSwitchTab(_mState.charSub);
     } else if (_mState.nav === 'map') {
+      _mState.shownLogView = null;
       _syncMobileMapList(true);
     } else if (_mState.nav === 'more') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'automation', label: '⚙️ 設定/掛機' },
         { k: 'clan',       label: '🏰 血盟' },
@@ -1117,6 +1128,8 @@
     if (_wantStagePause && !_wasPaused) {
       try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); else if (typeof _vfxCvClear === 'function') _vfxCvClear(false); } catch (e) {}
     } else if (_wasPaused && !_wantStagePause) {
+      try { if (typeof _syncVfxBaselinesAfterDim === 'function') _syncVfxBaselinesAfterDim(); } catch (e) {}
+      try { if (typeof renderMobs === 'function') renderMobs(); } catch (e) {}
       try { if (typeof _mobAnimApply === 'function') _mobAnimApply(); } catch (e) {}
       try { if (typeof _allySpritesApply === 'function') _allySpritesApply(); } catch (e) {}
       try { if (typeof _playerMorphApply === 'function') _playerMorphApply(); } catch (e) {}
@@ -1565,8 +1578,30 @@
       }
     }
     _syncMobileSquadEmpty();
-    _syncMobileBattleStage();
+    const _bgPaused = document.body.classList.contains('mob-battle-paused');
+    if (_bgPaused) {
+      const bgTxt = document.getElementById('mob-bg-battle-txt');
+      if (bgTxt) {
+        const nextTxt = _formatMobBgBattleTxt();
+        if (bgTxt.textContent !== nextTxt) bgTxt.textContent = nextTxt;
+      }
+    } else {
+      _syncMobileBattleStage();
+    }
     _syncMobileSkillBar(false);
+  }
+
+  function _formatMobBgBattleTxt() {
+    if (_mState.inTown) return '🏡 城鎮安全區';
+    let t = null;
+    if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      const cand = mapState.mobs[mapState.targetIdx];
+      if (cand && !cand._dead && (cand.curHp || 0) > 0) t = cand;
+      else t = mapState.mobs.find(m => m && !m._dead && (m.curHp || 0) > 0) || null;
+    }
+    if (!t) return '⚔️ 背景戰鬥中・搜尋目標...（動畫已暫停）';
+    const pct = Math.max(0, Math.min(100, Math.round(((t.curHp || 0) / Math.max(1, t.hp || 1)) * 100)));
+    return `⚔️ 背景激戰中・${t.n} ${pct}%（動畫已暫停）`;
   }
 
   // ---------- 5-b. 沉浸式戰場浮動地圖名（全 300+ 地圖完整中文解析）+ 鎖定目標／BOSS 大血條 ----------

@@ -1140,14 +1140,14 @@ function _vfxQueueDmg(m) {
     let d = prev - m.curHp;
     m._vfxHp = m.curHp;
     let big = m._vfxBig; m._vfxBig = false;   // 'crit' | 'heavy' | undefined（只有爆擊/重擊才放大上色，不再用傷害量門檻）
-    if (d > 0 && m.curHp > 0 && !document.hidden && !isAfkDimmed()) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 分頁隱藏／黑屏省電不入佇列（_vfxHp 已於上方消化差值→恢復畫面不會補噴舊傷害）
+    if (d > 0 && m.curHp > 0 && !document.hidden && !isAfkDimmed() && !isMobileBattlePaused()) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 分頁隱藏／黑屏省電／手機切頁暫停不入佇列（_vfxHp 已於上方消化差值→恢復畫面不會補噴舊傷害）
         let ele = (m.justHit && m.justHit !== true) ? m.justHit : 'normal';
         _vfxPending.push({ uid: m.uid, dmg: d, ele: ele, big: big });
     }
 }
 // innerHTML 重建後呼叫：此時格子已布局，可取螢幕座標生成飄字
 function _vfxFlush() {
-    if (document.hidden || isAfkDimmed()) { _vfxPending = []; return; }   // 🌙 分頁隱藏／黑屏省電：丟棄佇列不生成
+    if (document.hidden || isAfkDimmed() || isMobileBattlePaused()) { _vfxPending = []; return; }   // 🌙 分頁隱藏／黑屏省電／手機切頁暫停：丟棄佇列不生成
     if (window.__vfxOff && window.__vfxNumOff) { _vfxPending = []; return; }   // 🔢 v3.0.9 特效關但數字開→仍走 flush 顯示數字（粒子/impact 於下方另由 __vfxOff 個別關）
     if (!_vfxPending.length) return;
     let layer = _vfxLayer();
@@ -1178,7 +1178,7 @@ function _vfxFlush() {
 }
 // 未命中沒有 HP 差值，無法走 _vfxQueueDmg；直接依目標目前的畫面位置顯示淡灰提示。
 function vfxMiss(mob) {
-    if (window.__vfxNumOff || !mob || document.hidden || isAfkDimmed() || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 分頁隱藏／黑屏省電不生成
+    if (window.__vfxNumOff || !mob || document.hidden || isAfkDimmed() || isMobileBattlePaused() || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 分頁隱藏／黑屏省電／手機切頁暫停不生成
     let ml = document.getElementById('mob-list');
     let slot = ml && ml.querySelector('.mob-target[data-uid="' + mob.uid + '"]');
     if (!slot) return;
@@ -1472,7 +1472,7 @@ function _mobImgAnchor(imgEl) {
 function vfxKill(mob) {
     try {
         if (!mob) return;
-        if (document.hidden || isAfkDimmed()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏或黑屏省電：死亡殘影/粒子/致命數字全跳過
+        if (document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏／黑屏省電／手機切頁暫停：死亡殘影/粒子/致命數字全跳過
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🚀 v3.2.65 背景補跑不播擊殺特效 → 🩹 v3.4.49 小補跑(≤2秒·前景微卡頓 GC/存檔造成)放行：死亡殘影仍受 _deathGhostCount 節流·長補跑維持靜音免回前景爆量
         // 🎚️ v3.0.1 關閉特效時「保留死亡動畫」：不再整個 return，改為只擋「傷害數字/頭目閃光」等純裝飾（見下），死亡序列殘影(death_*.png)＋死亡特效層(death_effect)照播＝怪物死亡畫面不消失
         let ml = document.getElementById('mob-list');
@@ -1887,7 +1887,7 @@ const _BOSS_ENTRANCE_ELE = {
 let _bossEntranceLast = {};
 function vfxBossEntrance(mob, opts) {
     try {
-        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏或黑屏省電不播出場特效
+        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏／黑屏省電／手機切頁暫停不播出場特效
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🩹 v3.4.97 比照 vfxKill(v3.4.49)：前景微卡頓的小補跑(≤2秒)放行——變身/出怪常落在補跑批次·原 _vfxMute 一律靜音＝「變身名條有時不出現」主因；長背景補跑維持靜音（2 秒同名去重防爆量）
         let cfg = BOSS_ENTRANCE_FX[mob.n];
         if (!cfg) {
@@ -1955,7 +1955,7 @@ function vfxBossEntrance(mob, opts) {
 let _bossRageLast = new WeakMap();   // 怪物離場後不保留每次重生的 uid。
 function vfxBossRage(mob, forceRegenRage) {
     try {
-        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed()) return;
+        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🩹 v3.4.97 同 vfxBossEntrance：狂暴也是傷害觸發·小補跑放行
         let cfg = BOSS_ENTRANCE_FX[mob.n];
         if (!forceRegenRage && (!cfg || !(Number(mob.rageHpPct) > 0))) return;
@@ -2080,7 +2080,7 @@ if (typeof castSkill === 'function' && !castSkill._vfxWrapped) {
 }
 
 function _renderMobsImpl() {
-    if(state.ff || isAfkDimmed()) return; // 補跑／黑屏省電期間不刷新畫面
+    if(state.ff || isAfkDimmed() || isMobileBattlePaused()) return; // 補跑／黑屏省電／手機切頁暫停期間不刷新戰場 DOM
     _initMobListGuard();
     if(_mobPointerDown) { _mobRebuildPending = true; return; }   // 🚀 按住怪物卡期間延後重繪→點擊切換目標不被中斷
     let _slotHtmls = [], _slotMeta = [], _rageTransitions = [];   // 🚀 改差異更新：先各格產生 html 字串與局部更新鍵，同隻怪僅掉血／改狀態時就地更新不拆重蓋 DOM；狂暴只記錄「未啟用→啟用」轉場
@@ -3237,7 +3237,7 @@ function _mobAnimProbe(name) {
 // 🎬 觸發單次動作（js/04 攻擊/技能掛點呼叫）：鎖定動作（登場/技能）播放中→忽略新觸發（強制放完）
 function _mobAnimTrigger(m, k) {
     if (!m) return;
-    if ((typeof state !== 'undefined' && state.ff) || isAfkDimmed()) return;   // 🎬 v3.2.72 / v4.63.3 (P-5) 背景補跑與黑屏省電期間不觸發怪物動作動畫/技能特效登記
+    if ((typeof state !== 'undefined' && state.ff) || isAfkDimmed() || isMobileBattlePaused()) return;   // 🎬 v3.2.72 / v4.63.3 (P-5) 背景補跑／黑屏省電／手機切頁暫停期間不觸發怪物動作動畫/技能特效登記
     let cur = m._animAct;
     let _ak0 = _mobAnimKey(m);
     if (cur && cur.lock) {   // 鎖定動作播放中？（以快取序列長度判斷是否還沒播完）
@@ -3612,7 +3612,7 @@ function _pmCurActivePrio() {   // 目前「仍在播放中」動作的權重（
     return ((Date.now() - st.t) < seq.length * fms) ? (_PM_PRIO[st.act] || 0) : 0;   // 仍在播→其權重·已播完→0(idle)
 }
 function _playerMorphTrigger(k, skId) {   // js/04 attack／castSkill·manualCast 包裝 skill／HP-delta hurt 呼叫（🗡️ v3.0.67 職業形態亦適用·呼叫端零改動）
-    if (isAfkDimmed()) return;
+    if (isAfkDimmed() || isMobileBattlePaused()) return;
     if (k === 'attack' && typeof player !== 'undefined' && player) {
         if (player._polyWeaponBlocked) return;   // 🦋 v7.9.15 武器不符變身限制（如絲莉安未持弓）不播放變身攻擊動作
         let _pfAtk = player._setPoly || ((player.buffs && player.buffs.poly > 0 && player.poly) ? player.poly : null);
@@ -4023,7 +4023,7 @@ function _partySpritePos() {
 let _allySpriteStates = {};   // slot → { act, t, prevHp, el, imgs, key, skGen }
 function _allySpriteTrigger(ally, k, skId) {   // js/06 掛點：allyAttackOnce→'attack'·三施法函式→'skill'
     try {
-        if (!ally || ally._slot == null || isAfkDimmed()) return;
+        if (!ally || ally._slot == null || isAfkDimmed() || isMobileBattlePaused()) return;
         let st = _allySpriteStates[String(ally._slot)];
         if (!st || st.act === 'death') return;
         if (st.act === 'skill' && k === 'attack') {   // 🔮 v3.0.96 鏡像玩家(v3.0.94)：技能動畫優先——攻擊排隊(pendAtk)到技能播完才播（傭兵受擊走 HP-delta 本就不打斷施法）
@@ -4039,8 +4039,11 @@ function _allySpriteTrigger(ally, k, skId) {   // js/06 掛點：allyAttackOnce�
 function _syncVfxBaselinesAfterDim() {
     try {
         if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
-            mapState.mobs.forEach(m => { if (m) { m._vfxHp = m.curHp; m._animAct = null; } });
+            mapState.mobs.forEach(m => { if (m) { m._vfxHp = m.curHp; m._vfxBig = false; m.justHit = false; m._animAct = null; } });
         }
+        _vfxPending = [];
+        if (typeof _mobPointerDown !== 'undefined') _mobPointerDown = false;
+        if (typeof _mobRebuildPending !== 'undefined') _mobRebuildPending = false;
         if (typeof _pmState !== 'undefined' && _pmState && typeof player !== 'undefined' && player) {
             _pmState.prevHp = player.hp;
             _pmState.pendAtk = false;
