@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065013,\"version\":\"4.65.13\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.13\",\"manifestSha256\":\"c8dbaaac1926dba4bc64fa756b34c5cd176995954c1e84a2c1680dbfe1721265\",\"notes\":\"v4.65.7~v4.65.13：SW快取精準換圖、極速超頻重製（0.25s上限+70%線性增傷）、T3遺物石平衡與機制修復、變身攻速遺物石重製、遺物石兩層部位篩選與按鈕加大防誤觸、手機地圖按鈕加大1.5倍\"}",
-  "sig": "jsIFB9mH8Oe8lGC/pWO4hCPfoGZALYDPAzD6AzrtAelRD0+BoEuV21KbxJocVnojgZrEsw6QpI1/YYT3su32Bw=="
+  "payload": "{\"seq\":4065014,\"version\":\"4.65.14\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.14\",\"manifestSha256\":\"c49fbbeea6f9ca08b45ee1ced7ba59c80d881113da8ebdc4e62469900049ae3d\",\"notes\":\"v4.65.14：補齊百科 22 顆遺物石掉落來源與原遺物說明、調整隊伍快捷門檻（省水 60%／平衡 70%／王戰 90%／保命 99%）與介面優化\"}",
+  "sig": "hcfdyoPLsruHH8UY5goA13jFyg3tEpVVsg0dFgCNuJiv8uC0GH1OG5uqheA59E0vVUcMvMx907D7abP11jsPAQ=="
 }
