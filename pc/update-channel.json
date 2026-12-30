@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065014,\"version\":\"4.65.14\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.14\",\"manifestSha256\":\"c49fbbeea6f9ca08b45ee1ced7ba59c80d881113da8ebdc4e62469900049ae3d\",\"notes\":\"v4.65.14：補齊百科 22 顆遺物石掉落來源與原遺物說明、調整隊伍快捷門檻（省水 60%／平衡 70%／王戰 90%／保命 99%）與介面優化\"}",
-  "sig": "hcfdyoPLsruHH8UY5goA13jFyg3tEpVVsg0dFgCNuJiv8uC0GH1OG5uqheA59E0vVUcMvMx907D7abP11jsPAQ=="
+  "payload": "{\"seq\":4065016,\"version\":\"4.65.16\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.16\",\"manifestSha256\":\"ad92ff508088f64ab2b5aa254c9f02569013272d85f91190da7f256cbaab8f99\",\"notes\":\"v4.65.16 瘦身批次A+B(全場景原生WebP、移除163張冗餘舊場景JPG -79MB)＋手機切頁暫停DOM/VFX短路與日誌切入自動捲底修復\"}",
+  "sig": "zALUyqfbPZQ5Dui4BRZ00M0dtAykoCzZueDdwRMWxvzIb57+JOYYpLLpcPGqS4soc19FkBD1DxBnPD9CMiz1Dw=="
 }
