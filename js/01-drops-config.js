@@ -2650,41 +2650,32 @@ function atkSpdBaseIntervalFromApm(apm) { return Math.round(6000 / Math.max(1, a
 function atkSpdBaseItv(p) { return atkSpdBaseIntervalFromApm(atkSpdApm(p)); }   // 基礎攻擊間隔（秒·2位小數·未含加速/精通等倍率）
 function hitstunTicks(p) { let av = (p && p.avatar && HITSTUN_TICKS[p.avatar]) ? p.avatar : ATK_AV_BY_CLS[(p && p.cls) || '']; return HITSTUN_TICKS[av] != null ? HITSTUN_TICKS[av] : 5; }   // ⚔️ 職業硬直 tick（被擊時延遲攻擊）
 function castLockTicks(p) { let av = (p && p.avatar && CAST_TICKS[p.avatar]) ? p.avatar : ATK_AV_BY_CLS[(p && p.cls) || '']; return CAST_TICKS[av] != null ? CAST_TICKS[av] : 12; }   // 🔮 職業施法冷卻下限 tick
-// ===== ⚡ v4.5 極速超頻系統（方案一・二段混合制）=====
-// 主迴圈為 1 tick = 0.10 秒（最高 10 擊/秒）；理論攻擊間隔低於 0.10 秒時，將溢出攻速轉為有效戰力：
-//   • 第一段（1.00× ~ 2.00×，理論 0.10s ~ 0.05s）：轉為「極速追擊機率 0%~100%」（單 tick 最多追加 1 次輕量追擊，不遞迴全套武器法術）
-//   • 第二段（> 2.00×，理論 < 0.05s）：鎖定 100% 追擊，超出 2 倍的溢出無上限等比轉為「超頻最終傷害倍率」（overMult / 2），維持 100% DPS 等價
-//   • 法系微幅受惠（嚴格設限避免物理邊緣化）：每 +100% 溢出僅 +6% 魔傷（上限 +12%）與 -4% 攻擊施法冷卻（上限 -8%，下限 0.30s）
+// ===== ⚡ v4.65.8 極速超頻系統（方案 A・線性收斂增傷）=====
+// 實際出刀維持 240 APM（最小攻擊間隔 0.25 秒）；理論間隔 aspdRaw 低於 0.25 秒時，將溢出攻速轉為最終傷害倍率（不追加額外追擊，零效能負擔）：
+//   • 超頻度 x = clamp(1 - aspdRaw / 0.25, 0, 1)
+//   • 普攻最終傷害倍率：1 + 0.70 × x（每再快 0.01s 穩定 +2.8%，理論極限收斂至 +70%，不突破全局 70% 原則）
+//   • 法系微幅受惠：主動魔傷 1 + 0.12 × x（極限 +12%）、一般攻擊施法冷卻 1 - 0.08 × x（極限 -8%，仍受 0.35s 下限約束，不影響 v4.65.5 獨立冷卻）
 const ASPD_OVERCLOCK_CFG = {
-    floorSec: 0.10,
-    maxPursuitMult: 2.0,
-    magicDmgRatio: 0.06,
+    floorSec: 0.25,
+    physDmgMax: 0.70,
     magicDmgMax: 0.12,
-    castCdRatio: 0.04,
-    castCdMax: 0.08,
-    castCdMinTicks: 3
+    castCdMax: 0.08
 };
-function computeAspdOverclock(rawAspd, slowActive) {
-    let base = Number(rawAspd);
-    if (!Number.isFinite(base) || base <= 0) base = ASPD_OVERCLOCK_CFG.floorSec;
-    let eff = slowActive ? (base * 2) : base;
-    if (eff >= ASPD_OVERCLOCK_CFG.floorSec - 1e-9) {
-        return { rawAspd: eff, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
-    }
-    let overMult = ASPD_OVERCLOCK_CFG.floorSec / eff;
-    let excess = Math.max(0, overMult - 1);
-    let pursuitChance = Math.min(1, excess);
-    let dmgMult = overMult > ASPD_OVERCLOCK_CFG.maxPursuitMult ? (overMult / ASPD_OVERCLOCK_CFG.maxPursuitMult) : 1;
-    let magicDmgMult = 1 + Math.min(ASPD_OVERCLOCK_CFG.magicDmgMax, excess * ASPD_OVERCLOCK_CFG.magicDmgRatio);
-    let castCdMult = 1 - Math.min(ASPD_OVERCLOCK_CFG.castCdMax, excess * ASPD_OVERCLOCK_CFG.castCdRatio);
+function computeAspdOverclock(rawAspd) {
+    const cap = ASPD_OVERCLOCK_CFG.floorSec;
+    let raw = Number(rawAspd);
+    if (!Number.isFinite(raw) || raw <= 0) raw = cap;
+    const x = Math.max(0, Math.min(1, 1 - raw / cap));
+    const active = x > 0.005;
     return {
-        rawAspd: eff,
-        overMult: overMult,
-        pursuitChance: pursuitChance,
-        dmgMult: dmgMult,
-        magicDmgMult: magicDmgMult,
-        castCdMult: castCdMult,
-        active: overMult > 1.005
+        rawAspd: raw,
+        overMult: Math.max(1, cap / raw),
+        overRatio: x,
+        pursuitChance: 0,   // 相容舊呼叫端（方案 A 取消追擊，純最終傷害倍率）
+        dmgMult: active ? (1 + ASPD_OVERCLOCK_CFG.physDmgMax * x) : 1,
+        magicDmgMult: active ? (1 + ASPD_OVERCLOCK_CFG.magicDmgMax * x) : 1,
+        castCdMult: active ? (1 - ASPD_OVERCLOCK_CFG.castCdMax * x) : 1,
+        active: active
     };
 }
 function castIntervalTicks(p, support) {
@@ -2695,18 +2686,18 @@ function castIntervalTicks(p, support) {
     let out = Math.max(_minCast, Number(v) || 12);
     if (p && p._bossPowerMap && p._bossPowerMap.heruby_grimoire) out = Math.max(_minCast, out * 0.85);   // ✦ 軍王禁典：施法冷卻 -15%
     if (typeof rsGetSkillCdrPct === 'function') { let _rsCdr = rsGetSkillCdrPct(p); if (_rsCdr > 0) out = Math.max(_minCast, out * (1 - _rsCdr / 100)); }   // ⏱️ v7.5 遺物石銘文【疾詠節約】：冷卻縮減 -6%~-24%
-    if (!support && p && p.d && p.d.aspd > 0) {
+    if (!support && p && p.d) {
         let _ocCast = (p._allyName && typeof allyAspdOverclock === 'function')
             ? allyAspdOverclock(p, false)
-            : computeAspdOverclock(p.d.aspd, !!(p.statuses && p.statuses.slowAtk > 0));
+            : (p.d.aspdOverclock || computeAspdOverclock(p.d.aspdRaw || p.d.aspd));
         if (_ocCast && _ocCast.castCdMult < 1) {
-            out = Math.min(out, Math.max(Math.max(_minCast, ASPD_OVERCLOCK_CFG.castCdMinTicks), out * _ocCast.castCdMult));
+            out = Math.min(out, Math.max(_minCast, out * _ocCast.castCdMult));
         }
     }
     out = Math.max(_minCast, out);
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) out *= (1 / 0.85);
     return out;
-}   // 🔮 施法間隔：攻擊／輔助可分流；保留小數 tick 才能準確呈現 CSV 的每分鐘次數，僅於極速超頻溢出時微幅縮短攻擊施法冷卻。
+}   // 🔮 施法間隔：攻擊／輔助可分流；保留小數 tick 才能準確呈現 CSV 的每分鐘次數，僅於極速超頻溢出時微幅縮短一般攻擊施法冷卻。
 function nextCastCooldown(current, p, support) {
     let carry = Number(current);
     carry = Number.isFinite(carry) && carry < 0 ? Math.max(-0.999999, carry) : 0;

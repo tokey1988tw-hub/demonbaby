@@ -2401,13 +2401,11 @@ function renderStatusEffects() {
             if (_n >= 2) buffs.push(`<span class="c-sherine font-bold">${_g} ${_n}/5</span>`);
         }
     }
-    // ⚡ v4.5 極速超頻狀態顯示（主手理論攻速突破 0.10s 時即時顯示追擊與增傷）
+    // ⚡ v4.65.8 極速超頻狀態顯示（主手理論攻速突破 0.25s 時即時顯示最終增傷）
     { let _ocDisp = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : null;
       if (_ocDisp && _ocDisp.active) {
-          let _ocTxt = _ocDisp.dmgMult > 1
-              ? `⚡極速超頻×${_ocDisp.overMult.toFixed(2)}(追擊100%+傷${Math.round((_ocDisp.dmgMult - 1) * 100)}%)`
-              : `⚡極速超頻×${_ocDisp.overMult.toFixed(2)}(追擊${Math.round(_ocDisp.pursuitChance * 100)}%)`;
-          buffs.push(`<span class="text-sky-300 font-bold">${_ocTxt}</span>`);
+          let _ocPct = ((_ocDisp.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
+          buffs.push(`<span class="text-sky-300 font-bold">⚡極速超頻+${_ocPct}%</span>`);
       } }
     // 🐉 v3.9 魔眼／龍甲增益：村莊時（右上圖示列隱藏）於狀態文字欄補顯
     if (!_skipIconized) {
@@ -2639,9 +2637,10 @@ function _updateUIImpl() {
 	if(document.getElementById('dt-hpr')) document.getElementById('dt-hpr').innerText = formatBonus(player.d.hpR || 0);
     document.getElementById('dt-er').innerText = `${effResistPct(player.d.er)}%`;   // 🔧 顯示有效迴避率（>50 每+5才+1%）
     document.getElementById('dt-dr').innerText = player.d.dr;
-    { let _attackSec = (typeof playerAttackIntervalTicks === 'function')
+    { let _capSec = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+      let _attackSec = (typeof playerAttackIntervalTicks === 'function')
             ? playerAttackIntervalTicks(false) / 10
-            : Math.max(0.1, Number(player.d.aspd) || 0.1);
+            : Math.max(_capSec, Number(player.d.aspd) || _capSec);
       let _spdEl = document.getElementById('dt-spd');
       if (_spdEl) {
           let _ocUi = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : (player.d && player.d.aspdOverclock);
@@ -2649,25 +2648,26 @@ function _updateUIImpl() {
           let _lbl = (_row && typeof _row.querySelector === 'function') ? _row.querySelector('span') : null;
           _spdEl.innerText = `${_attackSec.toFixed(2)}s`;
           if (_ocUi && _ocUi.active) {
+              let _pctMain = ((_ocUi.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
               _spdEl.style.color = '#38bdf8';
-              if (_lbl) { _lbl.textContent = `攻速⚡×${_ocUi.overMult.toFixed(2)}`; _lbl.style.color = '#7dd3fc'; }
+              if (_lbl) { _lbl.textContent = `攻速⚡+${Math.round((_ocUi.dmgMult - 1) * 100)}%`; _lbl.style.color = '#7dd3fc'; }
               let _tipLines = [
-                  `⚡ 極速超頻啟動（理論間隔 ${_ocUi.rawAspd.toFixed(3)}s／極速倍率 ×${_ocUi.overMult.toFixed(2)}）`,
-                  `・第一段（1.00×~2.00×）：極速追擊機率 ${Math.round(_ocUi.pursuitChance * 100)}%（單拍最多 1 次輕量追擊）`,
-                  `・第二段（>2.00×）：普攻最終傷害 ${_ocUi.dmgMult > 1 ? '+' + Math.round((_ocUi.dmgMult - 1) * 100) + '%（×' + _ocUi.dmgMult.toFixed(2) + '）' : '未觸發（需低於 0.050s）'}`
+                  `⚡ 極速超頻啟動（理論間隔 ${_ocUi.rawAspd.toFixed(3)}s／實際上限 ${_capSec.toFixed(2)}s・${Math.round(60 / _capSec)} 次/分）`,
+                  `・普攻最終傷害：+${_pctMain}%（×${_ocUi.dmgMult.toFixed(2)}，理論上限 +70%）`
               ];
               let _ocOffUi = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(true) : (player.d && player.d.aspdOffOverclock);
               if (_ocOffUi && _ocOffUi.active) {
-                  _tipLines.push(`・副手雙斧超頻：×${_ocOffUi.overMult.toFixed(2)}（追擊 ${Math.round(_ocOffUi.pursuitChance * 100)}%${_ocOffUi.dmgMult > 1 ? '／最終傷 +' + Math.round((_ocOffUi.dmgMult - 1) * 100) + '%' : ''}）`);
+                  let _pctOff = ((_ocOffUi.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
+                  _tipLines.push(`・副手雙斧超頻：理論 ${_ocOffUi.rawAspd.toFixed(3)}s → 副手最終傷 +${_pctOff}%（×${_ocOffUi.dmgMult.toFixed(2)}）`);
               }
-              _tipLines.push(`・法術微幅超頻：主動魔傷 +${((_ocUi.magicDmgMult - 1) * 100).toFixed(1)}%（上限 +12%）、攻擊施法冷卻 -${((1 - _ocUi.castCdMult) * 100).toFixed(1)}%（上限 -8%）`);
+              _tipLines.push(`・法術微幅超頻：主動魔傷 +${((_ocUi.magicDmgMult - 1) * 100).toFixed(1)}%（上限 +12%）、一般攻擊施法冷卻 -${((1 - _ocUi.castCdMult) * 100).toFixed(1)}%（上限 -8%）`);
               let _tip = _tipLines.join('\n');
               _spdEl.title = _tip;
               if (_row) _row.title = _tip;
           } else {
               _spdEl.style.color = '';
               if (_lbl) { _lbl.textContent = '攻擊速度'; _lbl.style.color = ''; }
-              let _baseTip = `一般攻擊間隔 ${_attackSec.toFixed(2)} 秒（約 ${Math.round(60 / Math.max(0.1, _attackSec))} 次/分）；低於 0.10 秒將自動啟動【⚡極速超頻】`;
+              let _baseTip = `一般攻擊間隔 ${_attackSec.toFixed(2)} 秒（約 ${Math.round(60 / Math.max(_capSec, _attackSec))} 次/分）；理論間隔低於 ${_capSec.toFixed(2)} 秒時將自動啟動【⚡極速超頻】，溢出攻速轉為普攻最終增傷`;
               _spdEl.title = _baseTip;
               if (_row) _row.title = _baseTip;
           }

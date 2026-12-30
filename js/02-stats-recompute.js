@@ -1358,9 +1358,12 @@ d.mr += (baseMr + bonusMr);
     d.aspd = d.aspd * spdMult;   // 攻速倍率（加速/勇敢/餅乾/精通/裝備等）套入攻擊間隔；施法改由 castIntervalTicks 只讀職業／變身 cast
     if (typeof cpGiltasWaterAtkSpdMult === 'function') {
         let _gwm = cpGiltasWaterAtkSpdMult(p);
-        if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22 深淵極凍寒潮：我方攻速 -18%
+        if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22/v4.65.8 深淵極凍寒潮：維持於 aspdRaw 內（不提高該王基礎難度，高溢速改以超頻降幅反映）
     }
-    d.aspd = Math.max(0.25, d.aspd);   // v4.32 攻擊速度硬上限：240 APM（最小攻擊間隔 0.25 秒）
+    let _aspdCap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    d.aspdRaw = d.aspd;
+    d.aspdPen = 1;
+    d.aspd = Math.max(_aspdCap, d.aspdRaw);   // v4.32/v4.65.8 攻擊速度硬上限：240 APM（最小攻擊間隔 0.25 秒）
     if (typeof cpGiltasEarthDebuffActive === 'function' && cpGiltasEarthDebuffActive(p)) {
         d.ac = (d.ac || 0) + 15;                            // ⛰️ v4.22 異界崩裂岩陣：AC 弱化 +15
         d.dr = Math.max(0, Math.floor((d.dr || 0) * 0.80)); // ⛰️ v4.22 異界崩裂岩陣：減傷 -20%
@@ -1398,8 +1401,9 @@ d.mr += (baseMr + bonusMr);
         let _pct = _limit > 0 ? Math.floor(_cur / _limit * 100) : 999;
         let _tier = _pct <= 49 ? 0 : (_pct <= 81 ? 1 : (_pct <= 99 ? 2 : 3));
         d.weightPct = _pct; d.loadTier = _tier; d.weightCur = _cur; d.weightMax = _limit;
-        if (_tier === 2) d.aspd = d.aspd * 1.10;        // v4.34 82~99%：溫和懲罰 攻速 -10%（間隔 ×1.10）
-        else if (_tier === 3) d.aspd = d.aspd * 1.20;   // v4.34 100%+：溫和懲罰 攻速 -20%（間隔 ×1.20）
+        let _wPen = _tier === 2 ? 1.10 : (_tier === 3 ? 1.20 : 1);   // v4.34 82~99%：攻速 -10%；100%+：攻速 -20%
+        d.aspdPen *= _wPen;
+        d.aspd = d.aspd * _wPen;
         if (!_recomputingAlly && typeof player !== 'undefined' && p === player && !p._allyName && typeof state !== 'undefined' && state) {
             let _lastT = (typeof state._lastLoadTier === 'number') ? state._lastLoadTier : 0;
             state._lastLoadTier = _tier;
@@ -1410,21 +1414,21 @@ d.mr += (baseMr + bonusMr);
         }
     }
 
-    // ⚔️ v3.5.100 副手獨立攻速：以「副手/主手 基礎間隔比」× 已完成全部修正的 d.aspd 推導（0＝沒副手）。
-    //   ⭐ 刻意用比例而不是重算一次：d.aspd 上面經過 spdMult（加速術/勇敢藥水/精靈餅乾/行走加速/切割/劍術/巨斧/
-    //      雙斧/王族劍術/奇古獸/魔劍精通、遺物 atkSpdPct、變身 polyAtkSpdPct、meleeHaste）與負重階懲罰（×2/×3），
-    //      而且還可能被變身 profile 整段覆蓋。若副手重算一次，就得把那十幾條逐一複製——漏一條兩手就會不同步。
-    //      用比例則全部自動繼承，只保留「兩把武器種類不同」這唯一該有的差異。
+    // ⚔️ v3.5.100 / v4.65.8 副手獨立攻速：以「副手/主手 基礎間隔比」× 主手未截斷的 d.aspdRaw 推導，再獨立夾 0.25s 並同乘負重懲罰 d.aspdPen（0＝沒副手）。
     //   ⚠️ 間隔與 APM 成反比 → 比例是 主手APM/副手APM（不是反過來）。
     d.aspdOff = 0;
+    d.aspdOffRaw = 0;
     if (p.eq && p.eq.offwpn && typeof atkSpdApm === 'function') {
         let _mApm = atkSpdApm(p), _oApm = atkSpdApm(p, p.eq.offwpn.id);
-        if (_mApm > 0 && _oApm > 0) d.aspdOff = Math.max(0.25, d.aspd * (_mApm / _oApm));   // v4.32 副手同步套用 240 APM 硬上限
+        if (_mApm > 0 && _oApm > 0) {
+            d.aspdOffRaw = d.aspdRaw * (_mApm / _oApm);
+            d.aspdOff = Math.max(_aspdCap, d.aspdOffRaw) * d.aspdPen;   // v4.65.8 副手同套 240 APM 硬上限與負重懲罰
+        }
     }
-    // ⚡ v4.5 極速超頻（方案一・二段混合制）：主手與副手各自保留完整溢出超頻快照（僅衍生欄位、不入存檔）
+    // ⚡ v4.65.8 極速超頻（方案 A・線性收斂增傷）：主手與副手各自依未截斷 raw 保留完整溢出超頻快照（僅衍生欄位、不入存檔）
     if (typeof computeAspdOverclock === 'function') {
-        d.aspdOverclock = computeAspdOverclock(d.aspd, false);
-        d.aspdOffOverclock = (d.aspdOff > 0) ? computeAspdOverclock(d.aspdOff, false) : computeAspdOverclock(1, false);
+        d.aspdOverclock = computeAspdOverclock(d.aspdRaw);
+        d.aspdOffOverclock = (d.aspdOffRaw > 0) ? computeAspdOverclock(d.aspdOffRaw) : computeAspdOverclock(_aspdCap);
     }
     p.mhp = Math.round(p.mhp * 100) / 100;
     p.mmp = Math.round(p.mmp * 100) / 100;
