@@ -123,10 +123,10 @@ let _adenKenUiTab = 'raid';
     DB.maps['aden_ken_stage_4'] = ['ken_raid_senis_2', 'ken_raid_ken_2', 'ken_raid_kurt_2'];
 
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG['aden_ken_stage_1'] = 'assets/area/1920x1080/肯特外門區.jpg';
-      SPECIAL_AREA_BG['aden_ken_stage_2'] = 'assets/area/1920x1080/冥法軍王之室.jpg';
-      SPECIAL_AREA_BG['aden_ken_stage_3'] = 'assets/area/1920x1080/風木內城.jpg';
-      SPECIAL_AREA_BG['aden_ken_stage_4'] = 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.jpg';
+      SPECIAL_AREA_BG['aden_ken_stage_1'] = 'assets/area/1920x1080/肯特外門區.webp';
+      SPECIAL_AREA_BG['aden_ken_stage_2'] = 'assets/area/1920x1080/冥法軍王之室.webp';
+      SPECIAL_AREA_BG['aden_ken_stage_3'] = 'assets/area/1920x1080/風木內城.webp';
+      SPECIAL_AREA_BG['aden_ken_stage_4'] = 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.webp';
     }
 
     // 7. 頭目與小怪掉落表（席琳結晶／遺物席琳結晶一律由席琳／瘋狂席琳世界全局低率掉落，不於普通世界掉落）

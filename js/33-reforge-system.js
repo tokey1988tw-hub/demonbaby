@@ -1766,9 +1766,9 @@ if (typeof window !== 'undefined') {
 
     // 5. 背景備份
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG['giran_outer'] = 'assets/area/1920x1080/肯特外門區.jpg';
-      SPECIAL_AREA_BG['giran_inner'] = 'assets/area/1920x1080/肯特內城.jpg';
-      SPECIAL_AREA_BG['town_giran_castle'] = 'assets/area/1920x1080/肯特內城.jpg';
+      SPECIAL_AREA_BG['giran_outer'] = 'assets/area/1920x1080/肯特外門區.webp';
+      SPECIAL_AREA_BG['giran_inner'] = 'assets/area/1920x1080/肯特內城.webp';
+      SPECIAL_AREA_BG['town_giran_castle'] = 'assets/area/1920x1080/肯特內城.webp';
     }
   }
 

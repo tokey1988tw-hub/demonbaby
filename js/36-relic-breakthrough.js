@@ -704,9 +704,9 @@ if (typeof window !== 'undefined') {
 
     // 5. 背景備份
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG['aden_outer'] = 'assets/area/1920x1080/肯特外門區.jpg';
-      SPECIAL_AREA_BG['aden_inner'] = 'assets/area/1920x1080/肯特內城.jpg';
-      SPECIAL_AREA_BG['town_aden_castle'] = 'assets/area/1920x1080/風木內城.jpg';
+      SPECIAL_AREA_BG['aden_outer'] = 'assets/area/1920x1080/肯特外門區.webp';
+      SPECIAL_AREA_BG['aden_inner'] = 'assets/area/1920x1080/肯特內城.webp';
+      SPECIAL_AREA_BG['town_aden_castle'] = 'assets/area/1920x1080/風木內城.webp';
     }
   }
 

@@ -202,10 +202,10 @@ let _aqwkNpcTab = 'raid';
     DB.maps['aq_raid_lair'] = ['aq_minion_royal'];
 
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG['aq_raid_1'] = 'assets/area/1920x1080/螞蟻洞窟1樓.jpg';
-      SPECIAL_AREA_BG['aq_raid_2'] = 'assets/area/1920x1080/螞蟻洞窟2樓.jpg';
-      SPECIAL_AREA_BG['aq_raid_3'] = 'assets/area/1920x1080/沙漠地監3樓.jpg';
-      SPECIAL_AREA_BG['aq_raid_lair'] = 'assets/area/1920x1080/沙漠地監4樓.jpg';
+      SPECIAL_AREA_BG['aq_raid_1'] = 'assets/area/1920x1080/螞蟻洞窟1樓.webp';
+      SPECIAL_AREA_BG['aq_raid_2'] = 'assets/area/1920x1080/螞蟻洞窟2樓.webp';
+      SPECIAL_AREA_BG['aq_raid_3'] = 'assets/area/1920x1080/沙漠地監3樓.webp';
+      SPECIAL_AREA_BG['aq_raid_lair'] = 'assets/area/1920x1080/沙漠地監4樓.webp';
     }
 
     // 5. 完整掉落表（嚴格遵守：席琳結晶／遺物席琳結晶僅於席琳／瘋狂席琳世界全局掉落，此處絕不混入）

@@ -213,7 +213,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c1_s4', type: 'boss', title: '冒險洞窟決戰：遠古惡魔・巴風特',
         bosses: ['story_baphomet'],
-        bg: 'assets/area/1920x1080/說話之島地監2樓.jpg',
+        bg: 'assets/area/1920x1080/說話之島地監2樓.webp',
         briefDesc: '遠古羊角惡魔盤踞冒險洞窟深處，擅長地裂術與震裂術；血量降至 50% 以下將召喚惡魔隨從助戰！',
         warnText: '屬性弱點：地屬抗性建議・半血召喚隨從',
         phase2: {
@@ -325,7 +325,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c2_s4', type: 'boss', title: '古魯丁地監 7 樓：不滅之怨・死亡騎士',
         bosses: ['story_dk'],
-        bg: 'assets/area/1920x1080/古魯丁地監7樓.jpg',
+        bg: 'assets/area/1920x1080/古魯丁地監7樓.webp',
         briefDesc: '昔日亞丁近衛軍總長遭賽尼斯禁術化作的不死劍豪！揮劍迅猛、具備地面震裂與吸血鬼之吻；HP ≤ 40% 將燃起不滅冥炎狂暴化！',
         warnText: '不死系頭目（銀質／祝福武器有奇效）・40% HP 攻速狂暴',
         phase2: {
@@ -397,7 +397,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c3_s3', type: 'boss', title: '外城門宿敵決戰：克特 ＆ 魔女賽尼斯',
         bosses: ['story_kurt', 'story_senis'],
-        bg: 'assets/area/1920x1080/肯特外門區.jpg',
+        bg: 'assets/area/1920x1080/肯特外門區.webp',
         briefDesc: '反王左右手聯手鎮守外城！克特全力施展極道落雷與衝擊之暈，賽尼斯於後方轟炸冰雪暴與流星雨！',
         warnText: '雙王同步作戰・注意抗暈（衝擊之暈）與水／火魔防',
         arenaIntroDialog: [
@@ -419,7 +419,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c3_s4', type: 'boss', title: '王座最終決戰：篡位之主・反王肯恩',
         bosses: ['story_ken_rauhel'],
-        bg: 'assets/area/1920x1080/風木內城.jpg',
+        bg: 'assets/area/1920x1080/風木內城.webp',
         briefDesc: '篡奪亞丁王權的霸主！具備霸王闇劍氣與王權威壓（緩速）；HP ≤ 50% 將解放源自北方艾爾摩遺跡的黑曜王權之力！',
         warnText: '50% HP 解放黑曜王權（攻速＆傷害大幅強化）',
         phase2: {
@@ -494,7 +494,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c4_s3', type: 'boss', title: '四大軍王防線：海露拜 ＆ 史雷佛',
         bosses: ['story_heruby', 'story_slayer'],
-        bg: 'assets/area/1920x1080/冥法軍王之室.jpg',
+        bg: 'assets/area/1920x1080/冥法軍王之室.webp',
         briefDesc: '魔獸軍王巴蘭卡與法令軍王蕾雅已遭聯軍牽制！前方由【冥法軍王海露拜】與【暗殺軍王史雷佛】聯手死守內殿！',
         warnText: '雙軍王高壓合擊・必中黑暗流星雨＆極速放射斬',
         arenaIntroDialog: [
@@ -516,7 +516,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c4_s4', type: 'boss', title: '天堂1 終章決戰：真・冥皇丹特斯',
         bosses: ['story_dantes'],
-        bg: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.jpg',
+        bg: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.webp',
         briefDesc: '地底帝國拉斯塔巴德之主！身懷吸血鬼之吻、地面震裂與集體衝暈；HP ≤ 45% 解放暗黑真身，揭開百五十年前巴溫與神界裂痕的最終真相！',
         warnText: '45% HP 暗黑真身全面強化・注意抗暈、高 MR 與爆發續戰',
         phase2: {
@@ -728,7 +728,7 @@ const STORY_CHAPTERS = [
     });
     DB.maps[STORY_ARENA_MAP] = ['story_baphomet'];
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG[STORY_ARENA_MAP] = 'assets/area/1920x1080/說話之島地監2樓.jpg';
+      SPECIAL_AREA_BG[STORY_ARENA_MAP] = 'assets/area/1920x1080/說話之島地監2樓.webp';
       SPECIAL_AREA_BG['seals_1f'] = 'assets/area/1920x1080/古代巨人之墓.webp';
       SPECIAL_AREA_BG['seals_2f'] = 'assets/area/1920x1080/精靈墓穴.webp';
       SPECIAL_AREA_BG['seals_3f'] = 'assets/area/1920x1080/底比斯 金字塔內部.webp';

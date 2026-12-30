@@ -49,28 +49,28 @@ UT_DEMON_EYES.forEach(e => { UT_DEMON_EYE_BY_ID[e.id] = e; });
 const ABYSS_MAPS = [
   {
     mapId: 'ut_outer', realm: 'ut', name: '傲慢地下神殿・外圍祭壇', shortName: '地下神殿・外圍',
-    lvRange: 'Lv.102～107', bg: 'assets/area/1920x1080/暗影神殿.jpg',
+    lvRange: 'Lv.102～107', bg: 'assets/area/1920x1080/暗影神殿.webp',
     bossId: 'ut_boss_demon', bossIcon: 'assets/icons/monsters/地下_火焰之影.png',
     bossName: '火焰之影的魔神',
     desc: '瀰漫魔神詛咒的地下祭壇外圍，出沒全套 HD 神殿狂信軍團與七色魔神之眼。擊敗「火焰之影的魔神」可開通魔神內殿。'
   },
   {
     mapId: 'ut_inner', realm: 'ut', name: '傲慢地下神殿・魔神內殿', shortName: '地下神殿・內殿',
-    lvRange: 'Lv.106～112', bg: 'assets/area/1920x1080/魔族神殿.jpg',
+    lvRange: 'Lv.106～112', bg: 'assets/area/1920x1080/魔族神殿.webp',
     bossId: 'ut_boss_shadow', bossIcon: 'assets/icons/monsters/地下_火焰之影.png',
     bossName: '火焰之影 (Lv.112)',
     desc: '血之召喚者「火焰之影」坐鎮的深層內殿！高頻刷新七色魔神之眼，擊敗火焰之影可解鎖【燃燒的炎魔要塞】並爭奪神話【埃癸斯之盾】！'
   },
   {
     mapId: 'balrog_fort', realm: 'bf', name: '燃燒的炎魔要塞・外域', shortName: '炎魔要塞・外域',
-    lvRange: 'Lv.107～110', bg: 'assets/area/1920x1080/火龍窟.jpg',
+    lvRange: 'Lv.107～110', bg: 'assets/area/1920x1080/火龍窟.webp',
     bossId: 'bf_boss_cocoon', bossIcon: 'assets/icons/monsters/要塞_炎魔封印魔繭.png',
     bossName: '炎魔・封印魔繭',
     desc: '突破赫歐斯魔力封印後的燃燒要塞外域！出沒全新炎魔監視者、炎魔司祭、炎魔死神與守護石，擊碎封印魔繭開啟煉獄玉座。'
   },
   {
     mapId: 'balrog_throne', realm: 'bf', name: '燃燒的炎魔要塞・煉獄玉座', shortName: '炎魔要塞・玉座',
-    lvRange: 'Lv.110～112', bg: 'assets/area/1920x1080/巴拉卡斯巢穴.jpg',
+    lvRange: 'Lv.110～112', bg: 'assets/area/1920x1080/巴拉卡斯巢穴.webp',
     bossId: 'bf_balrog_p1', bossIcon: 'assets/icons/monsters/要塞_炎魔煉獄真身.png',
     bossName: '三階段炎魔（封印魔繭→魔紋覺醒→煉獄真身）',
     desc: '全遊戲最高峰超終局戰場！玉座禁止瞬移，將直面炎魔三階段無縫變身連戰，最終擊敗【炎魔・煉獄真身】贏取【古代魔神四件套】與【炎魔的煉獄印記】！'

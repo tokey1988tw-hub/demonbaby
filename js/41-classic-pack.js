@@ -40,12 +40,12 @@ const CLASSIC_PACK_MAP_KEYS = [
 ];
 
 const CLASSIC_PACK_AREA_BG = {
-  sandworm_lair:       'assets/area/1920x1080/沙漠.jpg',
-  zeros_lair:          'assets/area/1920x1080/龍之谷地監深層.jpg',
-  dark_dragon_1f:      'assets/area/1920x1080/龍之谷地監5樓.jpg',
-  dark_dragon_2f:      'assets/area/1920x1080/龍之谷地監6樓.jpg',
-  rasta_silent_hall:   'assets/area/1920x1080/拉斯塔巴德正門.jpg',
-  rasta_giltas_throne: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.jpg'
+  sandworm_lair:       'assets/area/1920x1080/沙漠.webp',
+  zeros_lair:          'assets/area/1920x1080/龍之谷地監深層.webp',
+  dark_dragon_1f:      'assets/area/1920x1080/龍之谷地監5樓.webp',
+  dark_dragon_2f:      'assets/area/1920x1080/龍之谷地監6樓.webp',
+  rasta_silent_hall:   'assets/area/1920x1080/拉斯塔巴德正門.webp',
+  rasta_giltas_throne: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.webp'
 };
 
 // ============================================================

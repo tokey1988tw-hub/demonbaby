@@ -594,9 +594,9 @@ if (typeof window !== 'undefined') {
 
     // 5. 背景備份
     if (typeof SPECIAL_AREA_BG !== 'undefined') {
-      SPECIAL_AREA_BG['orc_outer'] = 'assets/area/1920x1080/風木外門區.jpg';
-      SPECIAL_AREA_BG['orc_inner'] = 'assets/area/1920x1080/風木內城.jpg';
-      SPECIAL_AREA_BG['town_orc_castle'] = 'assets/area/1920x1080/風木內城.jpg';
+      SPECIAL_AREA_BG['orc_outer'] = 'assets/area/1920x1080/風木外門區.webp';
+      SPECIAL_AREA_BG['orc_inner'] = 'assets/area/1920x1080/風木內城.webp';
+      SPECIAL_AREA_BG['town_orc_castle'] = 'assets/area/1920x1080/風木內城.webp';
     }
   }
 

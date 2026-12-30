@@ -16,7 +16,7 @@
 const DOMINANCE_FLOORS = [
   {
     floor: 1, mapId: 'dom_f1', name: '支配之塔 1樓', shortName: '1F・扭曲之境',
-    reqDomTier: null, tpDomTier: 11, bg: 'assets/area/1920x1080/傲慢之塔2~10樓.jpg',
+    reqDomTier: null, tpDomTier: 11, bg: 'assets/area/1920x1080/傲慢之塔2~10樓.webp',
     bossId: 'dom_boss_1', awakenId: 'dom_awaken_1',
     bossName: '支配・扭曲的潔尼斯女王', awakenName: '覺醒的扭曲的潔尼斯女王',
     animDir: '支配_扭曲的潔尼斯女王', hasWeaponFx: true,
@@ -36,7 +36,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 2, mapId: 'dom_f2', name: '支配之塔 2樓', shortName: '2F・幻象深淵',
-    reqDomTier: 11, tpDomTier: 11, bg: 'assets/area/1920x1080/傲慢之塔11~20樓.jpg',
+    reqDomTier: 11, tpDomTier: 11, bg: 'assets/area/1920x1080/傲慢之塔11~20樓.webp',
     bossId: 'dom_boss_2', awakenId: 'dom_awaken_2',
     bossName: '支配・不幸的幻象眼魔', awakenName: '覺醒的不幸的幻象眼魔',
     animDir: '支配_不幸的幻象眼魔', hasWeaponFx: true,
@@ -57,7 +57,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 3, mapId: 'dom_f3', name: '支配之塔 3樓', shortName: '3F・猩紅血殿',
-    reqDomTier: 21, tpDomTier: 21, bg: 'assets/area/1920x1080/傲慢之塔21~30樓.jpg',
+    reqDomTier: 21, tpDomTier: 21, bg: 'assets/area/1920x1080/傲慢之塔21~30樓.webp',
     bossId: 'dom_boss_3', awakenId: 'dom_awaken_3',
     bossName: '支配・恐怖的吸血鬼', awakenName: '覺醒的恐怖的吸血鬼',
     animDir: '支配_恐怖的吸血鬼', hasWeaponFx: false,
@@ -77,7 +77,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 4, mapId: 'dom_f4', name: '支配之塔 4樓', shortName: '4F・亡者墳場',
-    reqDomTier: 31, tpDomTier: 31, bg: 'assets/area/1920x1080/傲慢之塔31~40樓.jpg',
+    reqDomTier: 31, tpDomTier: 31, bg: 'assets/area/1920x1080/傲慢之塔31~40樓.webp',
     bossId: 'dom_boss_4', awakenId: 'dom_awaken_4',
     bossName: '支配・死亡的殭屍王', awakenName: '覺醒的死亡的殭屍王',
     animDir: '支配_死亡的殭屍王', hasWeaponFx: false,
@@ -98,7 +98,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 5, mapId: 'dom_f5', name: '支配之塔 5樓', shortName: '5F・煉獄獸巢',
-    reqDomTier: 41, tpDomTier: 41, bg: 'assets/area/1920x1080/傲慢之塔41~50樓.jpg',
+    reqDomTier: 41, tpDomTier: 41, bg: 'assets/area/1920x1080/傲慢之塔41~50樓.webp',
     bossId: 'dom_boss_5', awakenId: 'dom_awaken_5',
     bossName: '支配・地獄的黑豹', awakenName: '覺醒的地獄的黑豹',
     animDir: '支配_地獄的黑豹', hasWeaponFx: true,
@@ -119,7 +119,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 6, mapId: 'dom_f6', name: '支配之塔 6樓', shortName: '6F・不死陵墓',
-    reqDomTier: 51, tpDomTier: 51, bg: 'assets/area/1920x1080/傲慢之塔51~60樓.jpg',
+    reqDomTier: 51, tpDomTier: 51, bg: 'assets/area/1920x1080/傲慢之塔51~60樓.webp',
     bossId: 'dom_boss_6', awakenId: 'dom_awaken_6',
     bossName: '支配・不死的木乃伊王', awakenName: '覺醒的不死的木乃伊王',
     animDir: '支配_不死的木乃伊王', hasWeaponFx: true,
@@ -139,7 +139,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 7, mapId: 'dom_f7', name: '支配之塔 7樓', shortName: '7F・殘忍花域',
-    reqDomTier: 61, tpDomTier: 61, bg: 'assets/area/1920x1080/傲慢之塔61~70樓.jpg',
+    reqDomTier: 61, tpDomTier: 61, bg: 'assets/area/1920x1080/傲慢之塔61~70樓.webp',
     bossId: 'dom_boss_7', awakenId: 'dom_awaken_7',
     bossName: '支配・殘忍的艾莉絲', awakenName: '覺醒的殘忍的艾莉絲',
     animDir: '支配_殘忍的艾莉絲', hasWeaponFx: false,
@@ -158,7 +158,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 8, mapId: 'dom_f8', name: '支配之塔 8樓', shortName: '8F・闇黑軍團',
-    reqDomTier: 71, tpDomTier: 71, bg: 'assets/area/1920x1080/傲慢之塔71~80樓.jpg',
+    reqDomTier: 71, tpDomTier: 71, bg: 'assets/area/1920x1080/傲慢之塔71~80樓.webp',
     bossId: 'dom_boss_8', awakenId: 'dom_awaken_8',
     bossName: '支配・闇黑的騎士范德', awakenName: '覺醒的闇黑的騎士范德',
     animDir: '支配_闇黑的騎士范德', hasWeaponFx: true,
@@ -179,7 +179,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 9, mapId: 'dom_f9', name: '支配之塔 9樓', shortName: '9F・不滅魔塔',
-    reqDomTier: 81, tpDomTier: 81, bg: 'assets/area/1920x1080/傲慢之塔81~90樓.jpg',
+    reqDomTier: 81, tpDomTier: 81, bg: 'assets/area/1920x1080/傲慢之塔81~90樓.webp',
     bossId: 'dom_boss_9', awakenId: 'dom_awaken_9',
     bossName: '支配・不滅的巫妖', awakenName: '覺醒的不滅的巫妖',
     animDir: '支配_不滅的巫妖', hasWeaponFx: true,
@@ -198,7 +198,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 10, mapId: 'dom_f10', name: '支配之塔 10樓', shortName: '10F・傲慢王座',
-    reqDomTier: 91, tpDomTier: 91, bg: 'assets/area/1920x1080/傲慢之塔91~100樓.jpg',
+    reqDomTier: 91, tpDomTier: 91, bg: 'assets/area/1920x1080/傲慢之塔91~100樓.webp',
     bossId: 'dom_boss_10', awakenId: 'dom_awaken_10',
     bossName: '支配・傲慢的烏格奴斯', awakenName: '覺醒的傲慢的烏格奴斯',
     animDir: '支配_傲慢的烏格奴斯', hasWeaponFx: false,
@@ -217,7 +217,7 @@ const DOMINANCE_FLOORS = [
   },
   {
     floor: 11, mapId: 'dom_top', name: '支配之塔 頂樓', shortName: '頂樓・死神祭壇',
-    isTop: true, reqDomTier: null, tpDomTier: null, bg: 'assets/area/1920x1080/暗影神殿.jpg',
+    isTop: true, reqDomTier: null, tpDomTier: null, bg: 'assets/area/1920x1080/暗影神殿.webp',
     bossId: 'dom_boss_top', awakenId: 'dom_awaken_top',
     bossName: '支配・邪惡的鐮刀死神', awakenName: '覺醒的邪惡的鐮刀死神',
     animDir: '支配_邪惡的鐮刀死神', hasWeaponFx: true,
