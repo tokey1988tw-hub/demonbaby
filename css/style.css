@@ -1365,10 +1365,14 @@
 .classic-qual-btn.is-empty { opacity:0.65; }
 .classic-qual-btn.is-empty:hover { opacity:0.92; }
 .classic-qual-btn span { font-size:9px; font-weight:700; opacity:0.88; }
-.classic-qual-bar.rs-subslot-bar { display:grid; grid-template-columns:repeat(auto-fit,minmax(30px,1fr)); gap:2px; margin-top:3px; }
-.classic-qual-btn.rs-subslot-btn { padding:2px 1px; gap:1px; font-size:10px; white-space:nowrap; }
-.classic-qual-btn.rs-subslot-btn span { font-size:8px; opacity:0.82; }
-.classic-qual-btn.rs-excl-btn { flex:0 0 auto; padding:2px 5px; white-space:nowrap; }
+.classic-qual-bar.rs-relic-bar { flex-wrap:wrap; gap:6px 3px; margin-top:6px; align-items:center; }
+.classic-qual-bar.rs-relic-bar .classic-qual-btn { min-height:28px; padding:4px 3px; font-size:12px; }
+.classic-qual-bar.rs-subslot-bar { display:grid; grid-template-columns:repeat(auto-fit,minmax(34px,1fr)); gap:6px 4px; margin-top:7px; padding-top:7px; border-top:1px solid rgba(148,163,184,0.22); }
+.classic-qual-btn.rs-subslot-btn { min-height:28px; padding:4px 2px; gap:2px; font-size:11.5px; white-space:nowrap; }
+.classic-qual-btn.rs-subslot-btn span { font-size:9px; opacity:0.85; }
+.classic-qual-btn.rs-excl-btn { flex:0 0 auto; padding:4px 6px; white-space:nowrap; }
+#wh-relic-filter-bar { gap:6px 4px; }
+#wh-relic-filter-bar .classic-qual-btn { min-height:28px; padding:4px 6px; font-size:12px; }
 .rs-relic-bar .classic-qual-btn.is-empty,
 .rs-subslot-bar .classic-qual-btn.is-empty,
 #wh-relic-filter-bar .classic-qual-btn.is-empty { opacity:0.48; }

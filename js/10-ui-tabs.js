@@ -3421,7 +3421,7 @@ function _buildEquipQualBarHTML(type) {
             }).join('');
             subRow = `<div class="classic-qual-bar rs-subslot-bar">${pPills}</div>`;
         }
-        return `<div class="classic-qual-bar rs-relic-bar" style="flex-wrap:wrap;gap:2px;">${tPills}<span style="opacity:0.35;padding:0 1px;">|</span>${sPills}<span style="opacity:0.35;padding:0 1px;">|</span>${exBtn}</div>${subRow}`;
+        return `<div class="classic-qual-bar rs-relic-bar">${tPills}<span style="opacity:0.35;padding:0 1px;">|</span>${sPills}<span style="opacity:0.35;padding:0 1px;">|</span>${exBtn}</div>${subRow}`;
     }
     if (type !== 'wpn' && type !== 'arm') return '';
     let activeQ = type === 'wpn' ? _invWpnQual : _invArmQual;

@@ -195,11 +195,11 @@ function _whRelicFilterBarHtml(invPool, whPool, mobTabMode){
             let cntBadge = p.key !== 'all' ? _mkBadge(info.cnt) : '';
             return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="whSetRelicPart('${p.key}')" title="${p.title}${info.tip}" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
         }).join('');
-        subRow = `<div class="classic-qual-bar rs-subslot-bar" style="width:100%;margin-top:3px;">${pPills}</div>`;
+        subRow = `<div class="classic-qual-bar rs-subslot-bar" style="width:100%;">${pPills}</div>`;
     }
     let searching = _whSearchActive();
     let searchHint = searching ? `<div class="text-xs text-amber-300" style="width:100%;margin-bottom:2px;">🔍 搜尋中（篩選暫停，點選下方按鈕將結束搜尋）</div>` : '';
-    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:4px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;${searching ? 'opacity:0.62;' : ''}">${searchHint}<span class="text-xs text-slate-400 mr-1" style="align-self:center;white-space:nowrap;">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${sPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${exBtn}${subRow}</div>`;
+    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;padding:6px 8px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;${searching ? 'opacity:0.62;' : ''}">${searchHint}<span class="text-xs text-slate-400 mr-1" style="align-self:center;white-space:nowrap;">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${sPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${exBtn}${subRow}</div>`;
 }
 // 製作材料 id 集合（掃所有配方的 req/mats·排除金幣）：用來把倉庫道具歸入「製作」子分類。延後到首次呼叫才建（確保 js/14 配方已載入）。
 let _whCraftMatIds = null;
