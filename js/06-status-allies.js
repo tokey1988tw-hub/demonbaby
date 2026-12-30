@@ -1118,27 +1118,6 @@ function allyQiguAttack(ally, t, wpn) {
     let ri = mapState.mobs.findIndex(m => m && m.uid === t.uid);
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
     allyWeaponProcs(ally, t, { hit: true, dmg: dmg });   // 🔮 共鳴等（幻術士魔杖；非共鳴武器內部 no-op，主目標已死自動轉移）
-    // ⚡ v4.5 傭兵奇古獸極速超頻・第一段輕量追擊（不遞迴觸發奇古獸特效與武器附魔）
-    if (!ally._downed && (ally.curHp || 0) > 0 && _ocAQ && _ocAQ.pursuitChance > 0 && Math.random() < _ocAQ.pursuitChance) {
-        let qt = (t && t.curHp > 0 && !t._dead) ? t : getTarget();
-        if (qt && qt.curHp > 0) {
-            let qDice = (qt.s === 'L') ? wpn.dmgL : wpn.dmgS;
-            let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
-            let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
-            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _wgAQ.ignMrPct) : Math.floor(qEffMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
-            let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
-            qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(ally.eq.wpn)));
-            if (_wgAQ && _wgAQ.magicDmgPct > 0) qDmg = Math.max(1, Math.floor(qDmg * (1 + _wgAQ.magicDmgPct / 100)));
-            qDmg = Math.max(1, Math.floor(qDmg * allyRlFuryMult(ally)));
-            qDmg = Math.max(1, Math.floor(qDmg * fragileMult(qt) * illuLvMult(ally)));
-            qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
-            if (_ocAQ.dmgMult > 1) qDmg = Math.max(1, Math.floor(qDmg * _ocAQ.dmgMult));
-            if (typeof egSquadApplyIncomingDmg === 'function') qDmg = egSquadApplyIncomingDmg(qt, qDmg, ele, true);   // 👥 v4.50 傭兵奇古獸追擊同套組隊四屬抗＋獨立魔傷減免
-            let _qDisp = Math.max(1, Math.floor(qDmg * royalAllyMult()));
-            logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【協力·${ally._allyName}·極速追擊】</span>奇古獸殘影轟擊 <span class="${getMobColor(qt.lv)}">${qt.n}</span>，造成 ${_qDisp} 點魔法傷害${_ocAQ.dmgMult > 1 ? ` [超頻×${_ocAQ.dmgMult.toFixed(2)}]` : ''}。`, 'magic');
-            _allyDamageMob(ally, qt, qDmg, (ele !== 'none') ? ele : 'magic', 'magic');
-        }
-    }
 }
 function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選用·ms)：三重矢連發時逐箭錯開（未傳＝0 立即發射）
     if (!ally || !ally.d) return;
@@ -1228,7 +1207,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (!_normA) {   // 🥊 v2.6.20 骰19：擦傷(50%·不爆)；其餘未命中（鏡像玩家 getPhysicalDmg 782/785）
             if (r === 19) _grazeA = true;
             else if (((wpn && wpn.missGrazeRate) || (ally._rsCombat && ally._rsCombat.missGrazeRate)) && Math.random() * 100 < Math.max((wpn && wpn.missGrazeRate) || 0, (ally._rsCombat && ally._rsCombat.missGrazeRate) || 0)) _grazeA = true;   // 🏺 水精靈王的撫摸（傭兵）：未命中時改判擦傷
-            else { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>的攻擊未命中。`, 'miss'); allyWeaponProcs(ally, t, { hit: false, dmg: 0 }); if (typeof rsOnAttackAttempt === 'function') rsOnAttackAttempt(ally, t, false); if (wpn && Math.random() * 100 < (ally._forceComboRate != null ? ally._forceComboRate : comboTriggerChance(ally, wpn, ally.eq && ally.eq.wpn))) allyComboAttack(ally, t, true); if (_ocA && _ocA.pursuitChance > 0) allyOverclockPursuit(ally, t, false, _ocA); return; }   // 🔧 未命中也判定共鳴/魔擊/月光爆裂/連擊/極速追擊（⚔️ v3.5.100 迅猛雙斧副手已改獨立計時器·不再跟主手觸發）
+            else { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>的攻擊未命中。`, 'miss'); allyWeaponProcs(ally, t, { hit: false, dmg: 0 }); if (typeof rsOnAttackAttempt === 'function') rsOnAttackAttempt(ally, t, false); if (wpn && Math.random() * 100 < (ally._forceComboRate != null ? ally._forceComboRate : comboTriggerChance(ally, wpn, ally.eq && ally.eq.wpn))) allyComboAttack(ally, t, true); return; }   // 🔧 未命中也判定共鳴/魔擊/月光爆裂/連擊（⚔️ v3.5.100 迅猛雙斧副手已改獨立計時器·不再跟主手觸發）
         }
         let heavy = (r === 20) || _crushA;   // 🥊 v2.6.20 粉碎：骰19重擊
         if (!heavy && !_grazeA && !ally.classicMode && ally.eq && ally.eq.wpn && getWeaponTags(ally.eq.wpn.id).includes('鋼爪') && Math.random() < 0.05) heavy = true;   // ⚔️ 鋼爪內建特性（傭兵·鏡像玩家 getPhysicalDmg）：一般攻擊命中(非擦傷)額外 5% 重擊·經典停用
@@ -1410,11 +1389,6 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
     }
     let ri = mapState.mobs.findIndex(m => m && m.uid === t.uid);
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
-    // ⚡ v4.5 傭兵主手極速超頻・第一段輕量追擊（於擊殺結算後執行，若主目標已亡自動轉移下個活目標；排除法師與三重矢）
-    if (ally.cls !== 'mage' && !_allyInTriple && !ally._downed && (ally.curHp || 0) > 0 && typeof allyAspdOverclock === 'function') {
-        let _ocAPost = allyAspdOverclock(ally, false);
-        if (_ocAPost && _ocAPost.pursuitChance > 0) allyOverclockPursuit(ally, t, false, _ocAPost);
-    }
     // 👑 v2.7.94 王族魔法精通（傭兵）：一般攻擊命中(到此=已命中·未命中提早 return)10% 免MP額外施放選定攻擊魔法。gate cls==='royal'(法師分支非王族不觸發)＋精通＋非免費施放中(防連擊/副手子攻擊重複 roll·免費施放本身不再遞迴)
     if (ally.cls === 'royal' && !_allyRoyalFreeCast && allyHasMastery(ally, 'k_royal_magic') && Math.random() < 0.1) allyRoyalFreeCast(ally);
     return;
@@ -1495,7 +1469,6 @@ function allyDualWieldOffhandAttack(ally, t) {
         logCombat(`<span class="font-bold" style="color:#fbbf24;">【協力·${ally._allyName}·迅猛雙斧】</span>副手追擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
         // 僅新遺物補攻擊觸發；false 保留命中特效條件，副手實例避免娃娃重複觸發。
         if (owpn && owpn.relicBaseId) allyWeaponProcs(ally, t, { hit: false, dmg: 0 }, ally.eq.offwpn);
-        if (_ocAOff && _ocAOff.pursuitChance > 0) allyOverclockPursuit(ally, t, true, _ocAOff);
         return;
     }
     if (allyOffhandInstakillProc(ally, ally.eq.offwpn, owpn, t)) return;   // ⚔️ v3.5.97 副手即死 proc（鏡像玩家：成功則不再跑一般扣血）
@@ -1503,7 +1476,7 @@ function allyDualWieldOffhandAttack(ally, t) {
     if (ally.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg = Math.max(1, dmg * 2);   // ⚔️ 狂暴：副手亦為一般攻擊
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq.offwpn, owpn, ally), t.e)));   // ⚔️ 副手武器屬性剋制倍率
     dmg = allyOffhandDmgMods(ally, owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
-    if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.5 傭兵副手超頻第二段最終傷害
+    if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.65.8 傭兵副手超頻最終傷害倍率（方案 A）
     dmg = Math.max(1, dmg);
     if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode, ally, ally.eq.offwpn);
     let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
@@ -1513,37 +1486,6 @@ function allyDualWieldOffhandAttack(ally, t) {
     // ⚔️ v3.5.97 副手扣血後的 proc ＋ 附魔施放（鏡像玩家 dualWieldOffhandAttack 尾端；擺在 _allyDamageMob 之後＝擊殺已結算）
     allyOffhandAfterHit(ally, ally.eq.offwpn, owpn, t, dmg);
     allyWeaponProcs(ally, t, { hit: true, dmg: dmg }, ally.eq.offwpn);
-    if (_ocAOff && _ocAOff.pursuitChance > 0) allyOverclockPursuit(ally, t, true, _ocAOff);
-}
-// ⚡ v4.5 傭兵極速超頻・第一段輕量追擊（主手近戰／遠程與副手雙斧共用；不遞迴附魔施放／連擊／即死）
-function allyOverclockPursuit(ally, t, isOffhand, oc) {
-    if (!ally || ally._downed || (ally.curHp || 0) <= 0 || !oc || !(oc.pursuitChance > 0)) return;
-    if (Math.random() >= oc.pursuitChance) return;
-    let tgt = (t && t.curHp > 0 && !t._dead) ? t : getTarget();
-    if (!tgt || tgt.curHp <= 0) return;
-    let wi = isOffhand ? (ally.eq && ally.eq.offwpn) : (ally.eq && ally.eq.wpn);
-    let wo = wi ? DB.items[wi.id] : null;
-    if (isOffhand && (!allyDualWieldOffhandOk(ally) || !wi || !allyWarriorDualWieldWpnOk(ally, wi.id))) return;
-    let isRanged = !isOffhand && !!(wo && wo.ranged);
-    if (!isOffhand && wo && wo.isBow && typeof playArrowFx === 'function') playArrowFx(ally, tgt, 45);
-    let r = allyStrikeRoll(ally, tgt, isOffhand ? { wpnInst: wi } : {});
-    let tagLabel = isOffhand ? '雙斧極速追擊' : '極速追擊';
-    if (!r.hit) {
-        if (typeof vfxMiss === 'function') vfxMiss(tgt);
-        logCombat(`<span class="font-bold" style="color:#38bdf8;">⚡【協力·${ally._allyName}·${tagLabel}】</span>對 <span class="${getMobColor(tgt.lv)}">${tgt.n}</span> 未命中。`, 'miss');
-        return;
-    }
-    let dmg = Math.max(1, Math.floor(r.dmg * elementCounterMult(getWpnEle(wi, wo, ally), tgt.e)));
-    if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
-    let _dispDmg = Math.max(1, Math.floor(dmg * royalAllyMult()));
-    if (ally._setDragonblood2 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_dispDmg * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
-    let _vamp = ((wo && wo.vampPct) || 0) + ((wi && wi.reforgeVampPct) || 0);
-    if (_vamp > 0 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(_dispDmg * _vamp));
-    let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
-    let ocTag = oc.dmgMult > 1 ? ` [超頻×${oc.dmgMult.toFixed(2)}]` : '';
-    logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【協力·${ally._allyName}·${tagLabel}】</span>殘影追擊 <span class="${getMobColor(tgt.lv)}">${tgt.n}</span>，造成 ${_dispDmg} 點傷害${mark ? '（' + mark + '!）' : ''}${ocTag}。`, 'player');
-    _allyDamageMob(ally, tgt, dmg, getWpnEle(wi, wo, ally), isRanged ? 'ranged' : 'melee');
 }
 // 法師協力：依其選定攻擊魔法施放（手動重現 castSkill 魔法傷害公式：單體/全體、魔攻係數、法師倍率、魔暴、MR減免、剋屬性固定加值）
 function allyCastMagic(ally, sk) {
@@ -3694,46 +3636,52 @@ function allyTryDispel(ally) {
     logCombat(`<span class="text-emerald-300 font-bold">協力·${ally._allyName}</span> 施放 ${skd.n}，解除了 ${_dispelTargetName(_tgt)} 的負面狀態。`, 'heal', 'mercenary');
     return true;
 }
-// 傭兵一般行動間隔：使用完整 ally.d.aspd（職業/性別/武器＋常駐藥水＋變身/精通/負重），暫態切割與緩速在此補入。
+// ⚡ v4.65.8 傭兵未截斷理論攻速（集中套用切割／粉碎鎚／邪惡利牙三種暫態加速；主副手與超頻共用單一真相）
+function allyHasteRaw(ally, isOffhand) {
+    if (!ally) return 0;
+    let raw = isOffhand
+        ? ((ally.d && Number(ally.d.aspdOffRaw || ally.d.aspdOff)) || 0)
+        : ((ally.d && Number(ally.d.aspdRaw || ally.d.aspd)) || atkSpdBaseItv(ally));
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) raw *= (1 / 1.2);
+    if (ally._crushFuryTicks > 0) raw *= (1 / 1.2);   // 🔨 v3.6.47 粉碎鎚即死觸發：攻速+20%（經典亦生效·比照即死本體）
+    if (ally._fangFuryTicks > 0) raw *= (1 / 1.3);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（5秒·鏡像玩家 _fangFuryUntil）
+    return raw;
+}
+// 傭兵一般行動間隔：先以 allyHasteRaw 套用 240 APM（0.25s）硬上限，再乘上負重懲罰 d.aspdPen、緩速與壓制場。
 function allyAttackIntervalTicks(ally, st) {
-    let itv = Math.max(1, ((ally.d && ally.d.aspd) ? ally.d.aspd : atkSpdBaseItv(ally)) * 10);
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) itv = Math.max(1, itv * (1/1.2));
-    if (ally._crushFuryTicks > 0) itv = Math.max(1, itv * (1/1.2));   // 🔨 v3.6.47 粉碎鎚即死觸發：攻速+20%（經典亦生效·比照即死本體）
-    if (ally._fangFuryTicks > 0) itv = Math.max(1, itv * (1/1.3));   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（5秒·鏡像玩家 _fangFuryUntil）
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    let raw = allyHasteRaw(ally, false);
+    if (!Number.isFinite(raw) || raw <= 0) raw = cap;
+    let pen = (ally && ally.d && Number.isFinite(ally.d.aspdPen) && ally.d.aspdPen > 0) ? ally.d.aspdPen : 1;
+    let itv = Math.max(cap, raw) * pen * 10;
     if (st && st.slowAtk > 0) itv *= 2;
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) itv *= (1 / 0.85);
     return itv;
 }
-// ⚔️ v3.5.100 傭兵副手攻擊間隔（鏡像玩家 playerOffhandIntervalTicks）。回傳 0＝沒有可用副手。
-//   ally.d.aspdOff 由 recomputeStats 產出（buildAlly 換身共用同一函式），已含全部速度修正。
+// ⚔️ v3.5.100 / v4.65.8 傭兵副手攻擊間隔（鏡像玩家 playerOffhandIntervalTicks）。回傳 0＝沒有可用副手。
 function allyOffhandIntervalTicks(ally, st) {
     if (!ally || !ally.eq || !ally.eq.offwpn) return 0;
-    let a = (ally.d) ? Number(ally.d.aspdOff) : 0;
-    if (!Number.isFinite(a) || a <= 0) return 0;
-    let itv = Math.max(1, a * 10);
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) itv = Math.max(1, itv * (1/1.2));
-    if (ally._crushFuryTicks > 0) itv = Math.max(1, itv * (1/1.2));   // 🔨 v3.6.47 粉碎鎚即死觸發：副手揮擊同吃攻速+20%（比照切割雙掛點）
-    if (ally._fangFuryTicks > 0) itv = Math.max(1, itv * (1/1.3));   // 🏺 v3.7.52 邪惡利牙（傭兵）：副手揮擊同吃攻速+30%（比照粉碎鎚雙掛點）
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    let raw = allyHasteRaw(ally, true);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    let pen = (ally.d && Number.isFinite(ally.d.aspdPen) && ally.d.aspdPen > 0) ? ally.d.aspdPen : 1;
+    let itv = Math.max(cap, raw) * pen * 10;
     if (st && st.slowAtk > 0) itv *= 2;
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) itv *= (1 / 0.85);
     return itv;
 }
-// ⚡ v4.5 極速超頻（傭兵執行期查詢：同步反映切割／粉碎鎚／邪惡利牙暫態加速與緩速）
+// ⚡ v4.65.8 極速超頻（傭兵執行期查詢：以 allyHasteRaw 計算，不再與 slowAtk 重複扣減）
 function allyAspdOverclock(ally, isOffhand) {
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
     if (typeof computeAspdOverclock !== 'function' || !ally) {
-        return { rawAspd: 0.1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+        return { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    let raw = isOffhand
-        ? ((ally.d && Number(ally.d.aspdOff)) || 0)
-        : ((ally.d && ally.d.aspd) ? Number(ally.d.aspd) : atkSpdBaseItv(ally));
+    let raw = allyHasteRaw(ally, isOffhand);
     if (isOffhand && (!Number.isFinite(raw) || raw <= 0)) {
-        return { rawAspd: 1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+        return { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) raw *= (1 / 1.2);
-    if (ally._crushFuryTicks > 0) raw *= (1 / 1.2);
-    if (ally._fangFuryTicks > 0) raw *= (1 / 1.3);
-    let slow = !!(ally.statuses && ally.statuses.slowAtk > 0);
-    return computeAspdOverclock(raw, slow);
+    return computeAspdOverclock(raw);
 }
 function alliesTick() {
     if (!player.allies || !player.allies.length) return;

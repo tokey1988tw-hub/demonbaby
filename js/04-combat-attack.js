@@ -801,7 +801,7 @@ function playerAttack() {
         if (wpn && wpn.eleBonusDmg && target.e === wpn.eleBonusDmg.ele) result.dmg += (wpn.eleBonusDmg.add || 0);   // 🏺 兇殘惡鬼的毒牙：對特定屬性敵人額外固定傷害 +N（如對風屬性+10）
         if (wpn && wpn.immParalyzeBonusDmg && (target.boss || target.immParalyze || target.immStun)) result.dmg += wpn.immParalyzeBonusDmg;   // 🏺 屍毒之針：對免疫麻痺（頭目/免疫）目標額外固定傷害 +N
         if (wpn && wpn.slowScaleDmg) result.dmg += Math.max(0, Math.floor((((player.d && player.d.aspd) || 0) - 0.10) / 0.05));   // 🏺 v3.6.44 大地碎裂劍：攻速極限 0.10 秒為基準·攻擊間隔每慢 0.05 秒近傷 +1
-        if (_ocMain && _ocMain.dmgMult > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _ocMain.dmgMult));   // ⚡ v4.5 極速超頻第二段（>2.00×）：普攻最終傷害等比放大
+        if (_ocMain && _ocMain.dmgMult > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _ocMain.dmgMult));   // ⚡ v4.65.8 極速超頻（方案 A）：溢出攻速轉普攻最終傷害倍率（上限 +70%）
         if (player._polyDragonDmgPct > 0 && (target.race || '') === '龍') result.dmg = Math.max(1, Math.floor(result.dmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.15 【傳說】屠龍者變身：對龍族最終傷害加成
         var _dmgBeforeMainMult = result.dmg;   // 🏺 v3.6.44 艾爾摩尖頭槍：穿透波及傷害以「主目標加成前」為基準
         { let _rsPMain = (typeof rsGetPierceConfig === 'function') ? rsGetPierceConfig(player) : null; let _pmm = Math.max((wpn && wpn.pierceMainMult) || 1, (_rsPMain && _rsPMain.mainMult) || 1); if (_pmm > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _pmm)); }   // 🏺 v3.6.44+v4.65 艾爾摩尖頭槍／遺物石：一般攻擊主目標傷害 ×N
@@ -1143,9 +1143,6 @@ function playerAttack() {
 
     // 🐉 龍鱗臂甲 額外攻擊：每攻擊週期結束後追加 N 次全傷害近戰攻擊
     dragonExtraAttackProc(target);
-
-    // ⚡ v4.5 極速超頻・第一段追擊（攻速突破 0.10s 時依溢出比例追加 1 次輕量普攻）
-    if (_ocMain && _ocMain.pursuitChance > 0 && typeof overclockPursuitProc === 'function') overclockPursuitProc(target, arrowData, _ocMain);
 }
 
 // ===== 🔧 龍的一擊（屠龍劍 dragonStrike）：發動一般攻擊時（不論命中）依武器機率(12%)觸發，
