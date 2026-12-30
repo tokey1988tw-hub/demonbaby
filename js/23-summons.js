@@ -222,7 +222,7 @@ function necroSkeletonList() {
     return _necroSkeletonsV2;
 }
 function necroBookEquipped(owner) {
-    return !!(owner && owner.eq && owner.eq.shield && owner.eq.shield.id === 'relic_necro_book');
+    return !!((owner && owner.eq && owner.eq.shield && owner.eq.shield.id === 'relic_necro_book') || (typeof rsHasFlag === 'function' && rsHasFlag(owner, 'necroBook')));
 }
 function _necroOwnerKey(owner) {
     if (!owner || typeof player === 'undefined') return '';
@@ -290,8 +290,9 @@ function necroDismissAll() {
 function _necroTeamHeal(holders) {
     if (!holders.length || typeof healBeneficiaries !== 'function' || typeof _supHeal !== 'function' || typeof _supMhp !== 'function') return;
     let pct = holders.reduce((m, owner) => {
-        let d = DB.items[owner.eq.shield.id] || {};
-        return Math.max(m, Number(d.killTeamHealPct) || 0);
+        let d = (owner && owner.eq && owner.eq.shield && DB.items[owner.eq.shield.id]) || {};
+        let rsPct = (typeof rsGetNum === 'function') ? rsGetNum(owner, 'killTeamHealPct', 0) : 0;
+        return Math.max(m, Number(d.killTeamHealPct) || 0, Number(rsPct) || 0);
     }, 0);
     if (!(pct > 0)) return;
     let targets = healBeneficiaries().slice();
