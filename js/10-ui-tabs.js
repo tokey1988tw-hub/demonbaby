@@ -4555,10 +4555,12 @@ function renderSquadPanel() {
             let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
             let curPreset = _detectAllySkillPreset(mpPct, hpPct, potPct, skillPct);
             let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1" style="border-left:3px solid ${accent};">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                    <div class="text-sm font-bold text-amber-200">${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
-                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+            let _openKey = (typeof _squadUndoOwnerKey === 'function' ? _squadUndoOwnerKey() : '') + ':' + s;
+            let isOpen = !!(window._mobSquadSkillOpen && window._mobSquadSkillOpen[_openKey]);
+            return `<div class="squad-skill-card bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1${isOpen ? ' is-open' : ''}" data-squad-slot="${s}" style="border-left:3px solid ${accent};">
+                <div class="squad-skill-head" onclick="toggleSquadSkillCard('${s}')" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div class="text-sm font-bold text-amber-200 flex items-center gap-1"><span class="squad-skill-chev">${isOpen ? '▾' : '▸'}</span>${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;" onclick="event.stopPropagation()">
                         ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
                             let pr = SQUAD_SKILL_PRESETS[k], on = (curPreset === k);
                             return `<button type="button" onclick="applySquadSkillPresetOne('${s}','${k}')" style="font-size:10px;padding:2px 6px;border-radius:4px;background:${on ? '#b45309' : '#0f172a'};border:1px solid ${on ? '#fbbf24' : '#334155'};color:${on ? '#fff' : '#94a3b8'};font-weight:${on ? '700' : '400'};" title="${pr.tip}">${pr.short}</button>`;
@@ -4566,6 +4568,7 @@ function renderSquadPanel() {
                         ${!curPreset ? '<span style="font-size:10px;color:#64748b;padding:0 2px;">自訂</span>' : ''}
                     </div>
                 </div>
+                <div class="squad-skill-body flex flex-col gap-1">
                 <div class="flex items-center gap-1 text-xs"><span class="text-amber-300 font-bold shrink-0" style="width:3rem;">主攻 1</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 0)" title="優先施放（建議高冷卻大招或破防技）">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
                 <div class="squad-atk-rot-grid">
                     <div class="squad-atk-rot-item"><span class="text-sky-300 font-bold shrink-0" style="font-size:11px;">次攻 2</span><select class="bg-slate-900 border border-slate-600 text-cyan-200 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 1)" title="主攻 1 冷卻中或目標已中狀態時施放">${_allySkillOptions(a, 'atk', a._atkSkill2 || '')}</select></div>
@@ -4579,6 +4582,7 @@ function renderSquadPanel() {
                     <span class="flex-1 flex items-center justify-center gap-0.5 text-rose-400 bg-slate-900/40 border border-rose-800 rounded py-0.5" title="低於此％時，暫停施放消耗 HP 的技能（龍騎士 HP 技／轉換技能／立方和諧），退回普攻。0 = 關閉。">HP&lt;<input type="number" min="0" max="100" value="${skillPct}" class="w-10 bg-slate-900 border border-rose-700 text-center text-white rounded" onchange="setAllyHpSkill('${s}', this.value)">%停技</span>
                 </div>
                 ${_allyAutoBuffChips(a)}
+                </div>
             </div>`;
         }).join('');
         _squadRebuilt = true;
@@ -4642,6 +4646,20 @@ function renderSquadPanel() {
     }
 }
 
+function toggleSquadSkillCard(slot) {
+    if (typeof document === 'undefined' || !document.body || !document.body.classList.contains('ui-mobile')) return;
+    if (!window._mobSquadSkillOpen) window._mobSquadSkillOpen = Object.create(null);
+    let key = (typeof _squadUndoOwnerKey === 'function' ? _squadUndoOwnerKey() : '') + ':' + slot;
+    let open = !window._mobSquadSkillOpen[key];
+    window._mobSquadSkillOpen[key] = open;
+    let card = document.querySelector(`#squad-tab-skill .squad-skill-card[data-squad-slot="${slot}"]`);
+    if (card) {
+        card.classList.toggle('is-open', open);
+        let chev = card.querySelector('.squad-skill-chev');
+        if (chev) chev.textContent = open ? '▾' : '▸';
+    }
+}
+
 function switchSquadTab(t) {
     _squadTab = t;
     ['team', 'skill'].forEach(id => {
@@ -4654,14 +4672,15 @@ function switchSquadTab(t) {
             b.style.color = on ? '#ffffff' : '#cbd5e1';
         }
     });
+    if (typeof window._mobSyncSquadTabBtn === 'function') window._mobSyncSquadTabBtn(t);
 }
 
 // ⚡ 隊伍技能分頁一鍵快捷預設（僅寫既有 4 項門檻欄位，零新存檔欄位）
 const SQUAD_SKILL_PRESETS = {
-    eco:     { label: '省水', short: '省水', mp: 70, heal: 70, pot: 35, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<35%喝水・HP<60%停耗血技' },
-    balance: { label: '平衡', short: '平衡', mp: 40, heal: 60, pot: 60, hpSkill: 40, tip: 'MP>40%攻擊・HP<60%治癒・HP<60%喝水・HP<40%停耗血技' },
-    boss:    { label: '王戰', short: '王戰', mp: 10, heal: 70, pot: 70, hpSkill: 30, tip: 'MP>10%攻擊・HP<70%治癒・HP<70%喝水・HP<30%停耗血技' },
-    safe:    { label: '保命', short: '保命', mp: 60, heal: 80, pot: 80, hpSkill: 70, tip: 'MP>60%攻擊・HP<80%治癒・HP<80%喝水・HP<70%停耗血技' }
+    eco:     { label: '省水 60%', short: '省水', mp: 70, heal: 70, pot: 60, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<60%喝水・HP<60%停耗血技' },
+    balance: { label: '平衡 70%', short: '平衡', mp: 40, heal: 70, pot: 70, hpSkill: 40, tip: 'MP>40%攻擊・HP<70%治癒・HP<70%喝水・HP<40%停耗血技' },
+    boss:    { label: '王戰 90%', short: '王戰', mp: 10, heal: 90, pot: 90, hpSkill: 30, tip: 'MP>10%攻擊・HP<90%治癒・HP<90%喝水・HP<30%停耗血技' },
+    safe:    { label: '保命 99%', short: '保命', mp: 60, heal: 99, pot: 99, hpSkill: 70, tip: 'MP>60%攻擊・HP<99%治癒・HP<99%喝水・HP<70%停耗血技' }
 };
 let _squadPresetUndo = null;
 function _squadUndoOwnerKey() {

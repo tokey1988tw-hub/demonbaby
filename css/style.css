@@ -1365,6 +1365,7 @@
 .classic-qual-btn.is-empty { opacity:0.65; }
 .classic-qual-btn.is-empty:hover { opacity:0.92; }
 .classic-qual-btn span { font-size:9px; font-weight:700; opacity:0.88; }
+.squad-skill-chev { display:none; }
 .classic-qual-bar.rs-relic-bar { flex-wrap:wrap; gap:6px 3px; margin-top:6px; align-items:center; }
 .classic-qual-bar.rs-relic-bar .classic-qual-btn { min-height:28px; padding:4px 3px; font-size:12px; }
 .classic-qual-bar.rs-subslot-bar { display:grid; grid-template-columns:repeat(auto-fit,minmax(34px,1fr)); gap:6px 4px; margin-top:7px; padding-top:7px; border-top:1px solid rgba(148,163,184,0.22); }

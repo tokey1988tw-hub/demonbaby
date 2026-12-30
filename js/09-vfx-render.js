@@ -453,10 +453,15 @@ function _preloadDeathFx(name, n) {
 //    WAAPI onfinish 暫停、保險 setTimeout 被 Chrome 節流到每分鐘 1 次 → 特效元素「只進不出」越積越多。
 //    隱藏時本來就看不見，跳過生成對特效表現零影響；配合檔尾 visibilitychange→_vfxClearAll() 立即釋放已存在的。
 function isAfkDimmed() { return !!(typeof document !== 'undefined' && document.body && document.body.classList.contains('mob-ps-dimmed')); }
-function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.ff) || (typeof document !== 'undefined' && document.hidden) || isAfkDimmed(); }
+function isMobileBattlePaused() {
+    const b = typeof document !== 'undefined' && document.body;
+    return !!(b && b.classList.contains('ui-mobile') && b.classList.contains('mob-battle-paused'));
+}
+function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.ff) || (typeof document !== 'undefined' && document.hidden) || isAfkDimmed() || isMobileBattlePaused(); }
 window.isAfkDimmed = isAfkDimmed;
+window.isMobileBattlePaused = isMobileBattlePaused;
 window.isRenderSuppressed = isRenderSuppressed;
-function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed())) || (typeof state !== 'undefined' && state.ff)); }
+function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed() || isMobileBattlePaused())) || (typeof state !== 'undefined' && state.ff)); }
 // ⚡ v4.59d / v4.61.09 滿團特效節流與 DOM 併發上限（PC 80、一般手機 60、iOS 30 防 WebKit Jetsam OOM）
 const _spellFxCooldownAt = Object.create(null);
 let _spellFxCooldownSize = 0;
@@ -4153,7 +4158,7 @@ function _allySpritesApply() {   // 8fps ticker 驅動
         }
     });
 }
-setInterval(() => { if (!document.hidden && !isAfkDimmed() && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
+setInterval(() => { if (!document.hidden && !isAfkDimmed() && !isMobileBattlePaused() && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
 
 // 🌙 v3.6.03 掛網記憶體釋放：切到背景的瞬間清空 #vfx-layer 全部特效元素＋冰凍/怪技能追蹤 dict。
 //    背景分頁的移除管線全數停擺（animationend 不觸發·WAAPI onfinish 暫停·setTimeout 節流至 1/分鐘），

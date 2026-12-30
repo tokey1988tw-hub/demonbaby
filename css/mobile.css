@@ -34,6 +34,7 @@ body:not(.ui-mobile) #mobile-tip-sheet,
 body:not(.ui-mobile) #mobile-stage-toggle,
 body:not(.ui-mobile) #mob-stage-overlay,
 body:not(.ui-mobile) #mob-battle-skillbar,
+body:not(.ui-mobile) #mob-bg-battle-bar,
 body:not(.ui-mobile) #mob-squad-empty {
   display: none !important;
 }
@@ -623,8 +624,8 @@ body.ui-mobile #mob-battle-skillbar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
+  gap: 8px;
+  padding: 6px 8px;
   background: linear-gradient(180deg, #0b1222 0%, #080d19 100%);
   border-bottom: 1px solid rgba(100, 116, 139, 0.35);
 }
@@ -653,10 +654,10 @@ body.ui-mobile #mob-qslot-skills {
 body.ui-mobile #mob-qslot-skills::-webkit-scrollbar { display: none; }
 body.ui-mobile .mob-qslot {
   position: relative;
-  width: 50px;
-  height: 52px;
-  flex: 0 0 50px;
-  border-radius: 9px;
+  width: 66px;
+  height: 68px;
+  flex: 0 0 66px;
+  border-radius: 11px;
   border: 1.5px solid #475569;
   background: radial-gradient(circle at 50% 35%, rgba(30, 41, 59, 0.95), rgba(9, 14, 26, 0.98));
   padding: 0;
@@ -736,17 +737,17 @@ body.ui-mobile .mob-qslot.is-queued .mob-qslot-cd {
   color: #fef08a;
 }
 body.ui-mobile .mob-qslot-ico {
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   image-rendering: pixelated;
-  margin-bottom: 11px;
+  margin-bottom: 14px;
   pointer-events: none;
 }
 body.ui-mobile .mob-qslot-emoji {
-  font-size: 20px;
+  font-size: 26px;
   line-height: 1;
-  margin-bottom: 12px;
+  margin-bottom: 15px;
   pointer-events: none;
 }
 body.ui-mobile .mob-qslot-lbl {
@@ -754,10 +755,10 @@ body.ui-mobile .mob-qslot-lbl {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 1px 2px;
+  padding: 2px 2px;
   background: rgba(2, 6, 23, 0.88);
   color: #e2e8f0;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.25;
   text-align: center;
@@ -770,11 +771,11 @@ body.ui-mobile .mob-qslot-badge {
   position: absolute;
   top: 2px;
   right: 2px;
-  padding: 0 3px;
+  padding: 1px 4px;
   border-radius: 4px;
   background: rgba(2, 6, 23, 0.85);
   color: #93c5fd;
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 900;
   line-height: 1.25;
   pointer-events: none;
@@ -826,8 +827,8 @@ body.ui-mobile:not([data-mob-nav="battle"]) #log-row {
 body.ui-mobile #mobile-battle-subbar {
   flex: 0 0 auto;
   display: flex;
-  gap: 4px;
-  padding: 5px 6px;
+  gap: 5px;
+  padding: 6px 6px;
   background: #0d1322;
   border-bottom: 1px solid rgba(71, 85, 105, 0.55);
   overflow-x: auto;
@@ -847,6 +848,111 @@ body.ui-mobile .mob-subpill {
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
+}
+body.ui-mobile #mobile-battle-subbar .mob-subpill {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 2px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+body.ui-mobile #mobile-battle-subbar .mob-subpill.hidden {
+  display: none !important;
+}
+/* 頂部 HUD 隱藏瞬移鈕（改移至戰場右上角取代收合鈕） */
+body.ui-mobile #mhud-btn-tp { display: none !important; }
+body.ui-mobile #mob-stage-fold-btn.mob-stage-tp-btn {
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.92), rgba(76, 29, 149, 0.95));
+  border: 1px solid #c4b5fd;
+  color: #f5f3ff;
+  padding: 5px 12px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 800;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+/* 野外點開「戰報 / 系統 / 世界 / 隊伍」：戰場整頁蓋滿並背景運作暫停動畫 */
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="combat"] #map-view-panel,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="combat"] #mob-battle-skillbar,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="sys"] #map-view-panel,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="sys"] #mob-battle-skillbar,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="world"] #map-view-panel,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="world"] #mob-battle-skillbar,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #map-view-panel,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #mob-battle-skillbar {
+  display: none !important;
+}
+body.ui-mobile.mob-battle-paused #battle-view *,
+body.ui-mobile.mob-battle-paused #battle-view *::before,
+body.ui-mobile.mob-battle-paused #battle-view *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+body.ui-mobile:not([data-mob-nav="battle"]) #mob-bg-battle-bar,
+body.ui-mobile #mob-bg-battle-bar.hidden {
+  display: none !important;
+}
+body.ui-mobile #mob-bg-battle-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, rgba(6, 78, 59, 0.38), rgba(15, 23, 42, 0.92));
+  border-bottom: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+  font-size: 12px;
+  font-weight: 700;
+}
+body.ui-mobile .mob-bg-battle-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+body.ui-mobile .mob-bg-act-btn {
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #fde68a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+body.ui-mobile .mob-bg-act-btn.hidden {
+  display: none !important;
+}
+body.ui-mobile .mob-bg-act-btn.active {
+  background: #b45309;
+  border-color: #fbbf24;
+  color: #fff;
+}
+body.ui-mobile .mob-bg-act-btn.is-stage {
+  border-color: #60a5fa;
+  color: #bfdbfe;
+}
+/* 野外「戰場」分頁時，讓戰場畫面吃滿上方剩餘空間（不再被空日誌列擠壓） */
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="stage"] #map-view-panel {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="stage"] #battle-view.area-fit:not(.hidden),
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="stage"] #battle-view:not(.area-fit):not(.hidden) {
+  flex: 1 1 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
 }
 body.ui-mobile .mob-subpill.active {
   background: linear-gradient(135deg, #1d4ed8, #4338ca);
@@ -947,7 +1053,7 @@ body.ui-mobile #mobile-npc-cats {
   flex: 0 0 auto;
   display: flex;
   gap: 5px;
-  padding: 6px 8px;
+  padding: 8px 6px;
   background: #0c1324;
   border-bottom: 1px solid rgba(71, 85, 105, 0.45);
   overflow-x: auto;
@@ -956,14 +1062,20 @@ body.ui-mobile #mobile-npc-cats {
 body.ui-mobile #mobile-npc-cats::-webkit-scrollbar { display: none; }
 body.ui-mobile #mobile-npc-cats.hidden { display: none !important; }
 body.ui-mobile .mob-npccat-pill {
-  flex: 0 0 auto;
-  padding: 4px 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 4px;
   border-radius: 99px;
   border: 1px solid #334155;
   background: #172033;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
@@ -1161,6 +1273,54 @@ body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #col-center {
 }
 body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #squad-panel {
   width: 100% !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* 移除手機隊伍頁重複的「隊伍與夥伴」大標題框與雙欄大鈕列（改由上方狀態條 ⚙ 技能設定 切換） */
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #squad-panel > .panel-header,
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #squad-body > .flex.gap-2:first-child {
+  display: none !important;
+}
+body.ui-mobile[data-mob-nav="battle"][data-mob-bsub="squad"] #squad-body {
+  padding: 0 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+/* 解除桌機版 style.css 的 max-height:46vh 限制，讓手機隊伍／技能頁完整拉滿到底部導覽列 */
+body.ui-mobile #squad-tab-team,
+body.ui-mobile #squad-tab-skill {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+/* 橫屏小高度手機保護戰場可視空間 */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.ui-mobile .mob-nav-btn { min-height: 44px; padding: 3px 4px; font-size: 11px; }
+  body.ui-mobile .mob-nav-btn .mnav-ico { font-size: 18px; }
+  body.ui-mobile .mob-qslot { width: 50px; height: 52px; flex-basis: 50px; }
+  body.ui-mobile .mob-qslot-ico { width: 30px; height: 30px; margin-bottom: 11px; }
+  body.ui-mobile .mob-qslot-lbl { font-size: 9.5px; }
+}
+/* 手機版「技能設定」角色詳細預設折疊，點角色名稱展開/收合 */
+body.ui-mobile #squad-tab-skill .squad-skill-head {
+  cursor: pointer;
+  min-height: 36px;
+  user-select: none;
+}
+body.ui-mobile #squad-tab-skill .squad-skill-chev {
+  display: inline-block;
+  width: 14px;
+  color: #fbbf24;
+  font-weight: 900;
+}
+body.ui-mobile #squad-tab-skill .squad-skill-card:not(.is-open) .squad-skill-body {
+  display: none !important;
+}
+body:not(.ui-mobile) #squad-tab-skill .squad-skill-chev {
+  display: none;
 }
 body.ui-mobile #mob-squad-empty {
   display: flex;
@@ -1698,24 +1858,28 @@ body.ui-mobile #mobile-more-panel { display: none; }
 body.ui-mobile[data-mob-nav="more"] #mobile-more-panel {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 7px;
+  padding: 8px 8px;
   background: #0b1120;
   border-bottom: 1px solid rgba(71, 85, 105, 0.55);
   flex: 0 0 auto;
 }
 body.ui-mobile .mob-more-btn {
-  padding: 7px 4px;
-  border-radius: 7px;
+  min-height: 44px;
+  padding: 9px 4px;
+  border-radius: 8px;
   border: 1px solid #475569;
   background: #172033;
   color: #e2e8f0;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
+  letter-spacing: -0.2px;
   text-align: center;
   cursor: pointer;
   touch-action: manipulation;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- ⑦ 底部固定 5 大導覽列 (#mobile-bottom-nav) ---------- */
@@ -1724,8 +1888,8 @@ body.ui-mobile #mobile-bottom-nav {
   z-index: 65;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  padding: 4px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+  gap: 3px;
+  padding: 5px 4px calc(6px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(180deg, #131b2e 0%, #090d18 100%);
   border-top: 1px solid rgba(180, 138, 66, 0.65);
   box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.72);
@@ -1736,18 +1900,19 @@ body.ui-mobile .mob-nav-btn {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  min-height: 46px;
+  gap: 2px;
+  min-height: 62px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
 }
-body.ui-mobile .mob-nav-btn .mnav-ico { font-size: 18px; line-height: 1.1; }
+body.ui-mobile .mob-nav-btn .mnav-ico { font-size: 24px; line-height: 1.1; }
 body.ui-mobile .mob-nav-btn.active {
   background: linear-gradient(180deg, rgba(180, 130, 45, 0.28), rgba(120, 75, 18, 0.35));
   color: #fde68a;

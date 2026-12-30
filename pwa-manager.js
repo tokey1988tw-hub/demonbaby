@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.65.13';
+  const PWA_VERSION = 'v4.65.14';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
@@ -592,7 +592,7 @@
     // 手機「更多」面板：檢查更新按鈕
     const updBtn = document.getElementById('btn-mob-pwa-update');
     if (updBtn) {
-      updBtn.textContent = _updateReady ? '✨ 有新版・點此更新' : '🔄 檢查更新/清快取';
+      updBtn.textContent = _updateReady ? '✨ 有新版・更新' : '🔄 更新/清快取';
       updBtn.style.borderColor = _updateReady ? '#f59e0b' : '';
       updBtn.style.color = _updateReady ? '#fde68a' : '';
     }
