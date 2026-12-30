@@ -1,14 +1,15 @@
 /* =========================================================================
-   放置天堂：神話開端 — PWA Service Worker (v4.44b-fast-cache)
+   放置天堂：神話開端 — PWA Service Worker (v4.65.7)
    策略：
-   1. HTML 與未帶 ?v= 的檔案：網路優先（逾時 4 秒退回快取），確保推版即拿到新清單、斷網不白屏
+   1. HTML 與未帶 ?v= 的程式檔：網路優先（逾時 4 秒退回快取），確保推版即拿到新清單、斷網不白屏
    2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
       ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
-   3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 10,000 筆節流自動淘汰
+   3. assets/** 與 public/assets/**：Cache-First 持久快取（圖示獨立 ICON_CACHE、其餘 ASSET_CACHE 上限 10,000 筆節流淘汰）；
+      圖片帶 ?v= 時採精準命中＋先 put 後 1.5s 批次清同路徑舊圖＋離線暫退舊圖不污染新 key
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.65.6';
+const SW_VERSION = 'v4.65.7';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ICON_CACHE = 'myth-lineage-icons-v1';
@@ -30,7 +31,6 @@ const CORE_SHELL_URLS = [
   './pwa-manager.js',
   './safe-repair.html',
   './js/boot-loader.js',
-  './assets/ui/boot-cover.jpg',
   './wiki/index.html',
   './wiki/wiki.css',
   './wiki/wiki-boot.js',
@@ -275,9 +275,56 @@ async function handleNetworkFirst(request, pathname) {
   }
 }
 
-// 🎒 圖示專屬持久快取（不參與 trimCache FIFO 淘汰；升級後自動從舊 ASSET_CACHE 無縫遷移；嚴格驗證 image/* 防壞回應污染）
+// 🖼️ v4.65.7 圖片／素材精準版號快取工具：精準命中 → 抓新圖 → 先 put 再批次清舊圖 → 離線退回舊圖但不污染新 key
+const assetKey = (url) => url.origin + url.pathname + url.search;
+const usableAssetResponse = (r, img) => !!r && (!img || isValidImageResponse(r));
+
+async function findAnyVersion(cache, key, img) {
+  try {
+    const all = await cache.matchAll(key, { ignoreSearch: true });
+    return all.filter((r) => usableAssetResponse(r, img)).pop() || null;
+  } catch (e) { return null; }
+}
+
+const _pendingVersionClean = new Map(); // cacheName -> Map(pathname -> latestSearch)
+let _versionCleanTask = null;
+
+function scheduleVersionCleanup(cacheName, url) {
+  if (!_pendingVersionClean.has(cacheName)) _pendingVersionClean.set(cacheName, new Map());
+  _pendingVersionClean.get(cacheName).set(url.pathname, url.search);
+  if (!_versionCleanTask) {
+    _versionCleanTask = new Promise((r) => setTimeout(r, 1500)).then(async () => {
+      const jobs = [..._pendingVersionClean];
+      _pendingVersionClean.clear();
+      _versionCleanTask = null;
+      for (const [name, paths] of jobs) {
+        try {
+          const cache = await caches.open(name);
+          const keys = await cache.keys();
+          for (const k of keys) {
+            let u;
+            try { u = new URL(k.url); } catch (e) { continue; }
+            if (paths.has(u.pathname)) {
+              const pendingMap = _pendingVersionClean.get(name);
+              const latest = (pendingMap && pendingMap.has(u.pathname))
+                ? pendingMap.get(u.pathname)
+                : paths.get(u.pathname);
+              if (latest !== undefined && latest !== u.search) {
+                try { await cache.delete(k); } catch (e) {}
+              }
+            }
+          }
+        } catch (e) {}
+      }
+    }).catch(() => {});
+  }
+  return _versionCleanTask;
+}
+
+// 🎒 圖示專屬持久快取（不參與 trimCache FIFO 淘汰；升級後自動從舊 ASSET_CACHE 無縫遷移；嚴格驗證 image/* 防壞回應污染；v4.65.7 支援 ?v= 精準換新＋批次清舊＋離線退回舊圖）
 async function handleIconCacheFirst(request, url, event) {
-  const key = url.origin + url.pathname + url.search;
+  const key = assetKey(url);
+  const hasV = url.searchParams.has('v');
   let iconCache = null;
   try {
     iconCache = await caches.open(ICON_CACHE);
@@ -288,10 +335,11 @@ async function handleIconCacheFirst(request, url, event) {
     }
   } catch (e) {}
 
-  // 升級無縫遷移：新快取未命中時先查舊 ASSET_CACHE，合法圖示直接搬移避免離線缺圖
+  // 升級無縫遷移：有 ?v= 時只接受精準命中（防止把舊桶舊圖寫進新 ?v= key 造成永久污染）
   try {
     const legacyCache = await caches.open(ASSET_CACHE);
-    const legacyHit = await legacyCache.match(key) || await legacyCache.match(request, { ignoreSearch: true });
+    const legacyHit = await legacyCache.match(key) ||
+      (!hasV ? await findAnyVersion(legacyCache, key, true) : null);
     if (legacyHit) {
       if (isValidImageResponse(legacyHit)) {
         if (iconCache) {
@@ -300,7 +348,7 @@ async function handleIconCacheFirst(request, url, event) {
         }
         return legacyHit;
       }
-      try { await legacyCache.delete(request, { ignoreSearch: true }); } catch (e) {}
+      try { await legacyCache.delete(key); } catch (e) {}
     }
   } catch (e) {}
 
@@ -315,41 +363,68 @@ async function handleIconCacheFirst(request, url, event) {
     } catch (e) {}
   }
   if (res && isValidImageResponse(res) && iconCache) {
-    const saveTask = iconCache.put(key, res.clone()).catch(() => {});
+    const saveTask = iconCache.put(key, res.clone())
+      .then(() => hasV ? Promise.all([
+        scheduleVersionCleanup(ICON_CACHE, url),
+        scheduleVersionCleanup(ASSET_CACHE, url)
+      ]) : null)
+      .catch(() => {});
     if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
+    return res;
+  }
+  // 離線／5xx／回應非圖片：暫用舊版圖示但不寫入新 key，下次連線再自動更新
+  if (!isPermanentMissing && (!res || !isValidImageResponse(res))) {
+    for (const name of [ICON_CACHE, ASSET_CACHE]) {
+      try {
+        const old = await findAnyVersion(await caches.open(name), key, true);
+        if (old) return old;
+      } catch (e) {}
+    }
   }
   return res || new Response('', { status: 504, statusText: 'Offline Icon Miss' });
 }
 
-// 🖼️ 靜態怪物／特效圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
-//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 10,000 張＋節流淘汰，
-//    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
+// 🖼️ 靜態怪物／特效／介面圖檔採 Cache-First（v4.65.7：帶 ?v= 時精準比對、先 put 成功後再批次清同路徑舊圖、離線退回舊圖不污染新 key；無 ?v= 維持 0ms 寬鬆命中；上限 10,000 張＋節流淘汰）
 async function handleAssetCacheFirst(request, url, event) {
   const expectImg = url ? isImagePath(url.pathname) : false;
+  const key = assetKey(url);
+  const hasV = url.searchParams.has('v');
   let cache = null;
   try {
     cache = await caches.open(ASSET_CACHE);
-    const cached = await cache.match(request, { ignoreSearch: true });
-    if (cached) {
-      if (!expectImg || isValidImageResponse(cached)) return cached;
-      try { await cache.delete(request, { ignoreSearch: true }); } catch (e) {}
+    const hit = await cache.match(key);
+    if (usableAssetResponse(hit, expectImg)) return hit;
+    if (hit) {
+      try { await cache.delete(key); } catch (e) {}
+    }
+    if (!hasV) {
+      const any = await findAnyVersion(cache, key, expectImg);
+      if (any) return any;
     }
   } catch (e) {}
 
-  try {
-    const res = await fetch(request);
-    const cacheable = res && res.ok && res.type === 'basic' && (!expectImg || isValidImageResponse(res));
-    if (cacheable && cache) {
-      const copy = res.clone();
-      const saveTask = cache.put(request, copy)
-        .then(() => scheduleAssetTrim(event))
+  let res = null;
+  try { res = await fetch(request); } catch (e) {}
+
+  if (res && res.status === 200 && res.type === 'basic' && usableAssetResponse(res, expectImg)) {
+    if (cache) {
+      const task = cache.put(key, res.clone())
+        .then(() => Promise.all([
+          hasV ? scheduleVersionCleanup(ASSET_CACHE, url) : null,
+          scheduleAssetTrim(event)
+        ]))
         .catch(() => {});
-      if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
+      if (event && typeof event.waitUntil === 'function') event.waitUntil(task);
     }
     return res;
-  } catch (e) {
-    return new Response('', { status: 504, statusText: 'Offline Asset Miss' });
   }
+
+  const gone = !!(res && (res.status === 404 || res.status === 410));
+  if (res && (gone || (!expectImg && res.ok))) return res; // 保留 404/410 與非圖片成功回應（如音訊 206）
+
+  // 離線／5xx／回應非圖片：暫時退回舊圖但不寫入新 key，恢復連線後下次自動換新
+  const old = cache ? await findAnyVersion(cache, key, expectImg) : null;
+  return old || res || new Response('', { status: 504, statusText: 'Offline Asset Miss' });
 }
 
 self.addEventListener('fetch', (event) => {

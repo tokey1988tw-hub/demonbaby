@@ -2888,7 +2888,7 @@ function _townCastleCrownHtml(npc) {
     let royalNpc = npc.id === 'npc_esti' || npc.id === 'npc_tros';
     let royalPlayer = !!npc._wanderer && (npc.avatar === '王子' || npc.avatar === '公主');
     return (royalNpc || royalPlayer)
-        ? '<img class="tn-castle-crown" src="assets/ui/castle-crown.gif?v=v3.6.22" alt="" aria-hidden="true" draggable="false">'
+        ? '<img class="tn-castle-crown" src="assets/ui/castle-crown.gif?v=v3.6.36" alt="" aria-hidden="true" draggable="false">'
         : '';
 }
 // 👑 v3.6.76 城鎮 NPC 王冠錨點（tools/crown-anchor-gen.js 離線掃 idle 幀產出·勿手改）。
