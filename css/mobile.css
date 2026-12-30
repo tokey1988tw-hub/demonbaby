@@ -2381,11 +2381,10 @@ body.ui-mobile .mob-wh-row {
   gap: 4px;
 }
 body.ui-mobile .mob-wh-catbtn {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
   white-space: nowrap;
-  padding: 5px 2px;
-  font-size: 11px;
+  padding: 5px 4px;
   border-radius: 6px;
   border: 1px solid #334155;
   background: #172033;
@@ -2394,7 +2393,6 @@ body.ui-mobile .mob-wh-catbtn {
   font-weight: 700;
   text-align: center;
   cursor: pointer;
-  white-space: nowrap;
 }
 body.ui-mobile .mob-wh-catbtn.active {
   background: #1d4ed8;
@@ -2402,8 +2400,8 @@ body.ui-mobile .mob-wh-catbtn.active {
   color: #fff;
 }
 body.ui-mobile .mob-wh-subsel {
-  flex: 0 0 auto;
-  max-width: 108px;
+  flex: 1 1 100%;
+  max-width: none;
   height: 30px;
   padding: 0 6px;
   border-radius: 6px;
@@ -2411,6 +2409,9 @@ body.ui-mobile .mob-wh-subsel {
   background: #0f172a;
   color: #f1f5f9;
   font-size: 12px;
+}
+body.ui-mobile .classic-qual-btn.rs-subslot-btn {
+  min-height: 28px;
 }
 body.ui-mobile .mob-wh-search {
   flex: 1 1 0;
