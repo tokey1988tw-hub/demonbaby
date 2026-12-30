@@ -2930,6 +2930,7 @@ const RELIC_EQUIPMENT_VARIANTS = [
             if (base[key] !== undefined) throw new Error('Relic effect conflicts with base: ' + id + '/' + key);
         }
         Object.assign(item, effects);
+        if (id === 'relic_echo_flame_avatar' || id === 'relic_echo_iv_imp') item.hit = 6;   // 💎 v4.65.9 移除 T3 惡魔斧頭石負命中（50% → 命+3）
         DB.items[id] = item;
         ITEM_WEIGHTS[item.n] = ITEM_WEIGHTS[base.n] || 0;
         const drops = MOB_DROPS[mob.n] || (MOB_DROPS[mob.n] = []);

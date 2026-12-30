@@ -273,7 +273,7 @@ function recomputeStats() {
     d.str = b.str + a.str + (pn.str||0); d.dex = b.dex + a.dex + (pn.dex||0); d.con = b.con + a.con + (pn.con||0); d.int = b.int + a.int + (pn.int||0); d.wis = b.wis + a.wis + (pn.wis||0);
     d.cha = (b.cha || 0) + (a.cha || 0) + (pn.cha||0);   // 魅力：第六屬性（配點＋萬能藥本就≤60；裝備／buff 可突破 60）
 
-    d.ac = 10; d.er = 0; d.dr = 0;
+    d.ac = 10; d.er = 0; d.dr = 0; d.block = 0;
     d.meleeDmg = 0; d.meleeHit = 0; d.meleeCrit = 0; d.meleeDmgPct = 0;
     d.crushDr = 0; d.meleeHaste = 0; d.atkSpdPct = 0; d.ancAllDmgPct = 0; d.ancIgnoreMrPct = 0;   // 🏺 遺物 第二批：受重擊減傷% / 裝近戰武器攻速% / 通用攻速% ； ✨ v4.19 遠古系最終傷% / 無視MR%
     d.hpRegenFaster = 0; d.noEvade = false;   // 🏺 遺物 第十六批：巨魔的再生戒指（HP恢復間隔縮短秒數）／笨重的鋼鐵石盾（無法迴避）

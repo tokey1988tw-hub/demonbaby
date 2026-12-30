@@ -53,7 +53,8 @@ const RS_STONE_RACE_OVERRIDE = Object.freeze({
   relic_dantes_crown: 'undead',
   relic_aurakia_radiant_wing: 'dragon',
   relic_bonedragon_marrow: 'dragon',
-  relic_darkflame_emberbow: 'demihuman'
+  relic_darkflame_emberbow: 'demihuman',
+  relic_echo_fallen_boss: 'demon'
 });
 
 const RELIC_ELE_LABELS = { fire: '火屬性', water: '水屬性', wind: '風屬性', earth: '地屬性' };
@@ -313,11 +314,11 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       return 3;
     }
 
-    //   2. 純一般怪掉落：僅 3 顆一般怪專屬神話共鳴石維持 T4（走 0.001% 特殊掉率）；
-    //      其餘嚴格依來源一般怪最高等級分階（具王魂傳奇或 lv >= 55 → T3；lv 35～54 → T2；lv < 35 → T1）
+    //   2. 純一般怪掉落：帶王魂傳奇（如毒鵺黑尾）或 3 顆一般怪專屬神話共鳴石歸為 T4；
+    //      其餘嚴格依來源一般怪最高等級分階（lv >= 55 → T3；lv 35～54 → T2；lv < 35 → T1）
     if (isPureNormalDrop) {
-      if (isExclusive && isMythicText) return 4;
-      if (hasBossLegend || (srcInfo.maxNormalLv || 0) >= 55) return 3;
+      if (hasBossLegend || (isExclusive && isMythicText)) return 4;
+      if ((srcInfo.maxNormalLv || 0) >= 55) return 3;
       if ((srcInfo.maxNormalLv || 0) >= 35) return 2;
       return 1;
     }
@@ -411,7 +412,11 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     }
     if (origSlot === 'helm' || origSlot === 'amulet') return { key: 'int', val };
     if (origSlot === 'cloak' || origSlot === 'ear')   return { key: 'wis', val };
-    if (origSlot === 'gloves' || origSlot === 'ring') return { key: 'str', val };
+    if (origSlot === 'gloves') return { key: 'str', val };
+    if (origSlot === 'ring') {
+      if (it.mdmg || it.extraMp || /魔|法|歐林|滅魔/.test(it.n || '')) return { key: 'int', val };
+      return { key: 'str', val };
+    }
     if (origSlot === 'boots')  return { key: 'dex', val };
     if (origSlot === 'armor' || origSlot === 'shield' || origSlot === 'shin' || origSlot === 'tshirt' || origSlot === 'belt') return { key: 'con', val };
     return { key: 'con', val };
@@ -449,7 +454,7 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     const validTargets = exSpec ? exSpec.targets.filter(tid => DB.items[tid] && !DB.items[tid].relic) : null;
     const isExclusive = !!(validTargets && validTargets.length > 0);
     const tier = _inferTier(id, it, srcInfo, isExclusive);
-    const normalExclusiveDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss && isExclusive && tier === 4);
+    const normalExclusiveDrop = !!(srcInfo && srcInfo.hasNormal && !srcInfo.hasBoss && (isExclusive || !!(it && it.bossLegendPower)) && tier === 4);
     const stoneName = isExclusive ? exSpec.name : _stripEquipNoun(origName);
     const raceBonus = _inferRaceBonus(id, it, tier, srcInfo);
     const eleBonus = _inferEleBonus(id, it, tier);
@@ -626,6 +631,7 @@ function _rsCloneStoneForSocket(st) {
     lock: !!st.lock
   };
   if (st.relicSubKey) obj.relicSubKey = st.relicSubKey;
+  if (Array.isArray(st.gw) && st.gw.length) obj.gw = st.gw.slice();
   return obj;
 }
 
@@ -1205,10 +1211,44 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
       else stats[k] = Math.min(-1, Math.round(raw * p));
     }
   }
+  // 🛡️ v4.65.9 全階盾核格擋依階壓縮（50% 效能上限：T1 4% / T2 5% / T3 5% / T4 15%，避免接線後克特/墳墓守護者失控）
+  if (stats.block > 0) {
+    const _blkCap50 = [0, 4, 5, 5, 15][Number(meta.tier) || 1] || 4;
+    const _blkCap = Math.max(1, Math.round(_blkCap50 * (effPct / 50) * extraScaleMult));
+    stats.block = Math.min(_blkCap, stats.block);
+  }
   // 基礎六圍補強
   if (meta.baseStatBonus) {
     let bk = meta.baseStatBonus.key;
     stats[bk] = (stats[bk] || 0) + Math.max(1, Math.round(meta.baseStatBonus.val * p));
+  }
+  // 🏺 v4.65.9 巨靈的三個願望（wishRing）：讀取實體 gw 願望並依效能縮放；無 gw 之歷史舊石補上 T3 平衡保底
+  if (op.wishRing) {
+    const _addW = (k, rawVal) => { stats[k] = (stats[k] || 0) + _sInt(rawVal, 1); };
+    if (Array.isArray(stoneInst.gw) && stoneInst.gw.length) {
+      for (const w of stoneInst.gw) {
+        if (w === 'hp60') _addW('mhp', 60);
+        else if (w === 'mp30') _addW('mmp', 30);
+        else if (w === 'md3') _addW('meleeDmg', 3);
+        else if (w === 'rd3') _addW('rangedDmg', 3);
+        else if (w === 'mdmg2') _addW('mdmg', 2);
+        else if (w === 'sp6') _addW('extraMp', 6);
+        else if (w === 'hpr10') _addW('hpR', 10);
+        else if (w === 'mpr5') _addW('mpR', 5);
+        else if (w === 'dr3') _addW('dr', 3);
+        else if (w === 'ac3') _addW('ac', 3);
+        else if (w === 'mr6') _addW('mr', 6);
+        else if (w === 'str1') _addW('str', 1);
+        else if (w === 'dex1') _addW('dex', 1);
+        else if (w === 'int1') _addW('int', 1);
+        else if (w === 'wis1') _addW('wis', 1);
+        else if (w === 'con1') _addW('con', 1);
+        else if (w === 'cha1') _addW('cha', 1);
+      }
+    } else {
+      for (const sk of ['str', 'dex', 'con', 'int', 'wis', 'cha']) _addW(sk, 2);
+      _addW('mhp', 80); _addW('mmp', 40); _addW('extraHit', 2); _addW('extraDmg', 2);
+    }
   }
   // 吸血 %（小數）
   let vampPct = (typeof op.vampPct === 'number' && op.vampPct > 0) ? +(op.vampPct * p).toFixed(4) : 0;
@@ -1498,7 +1538,8 @@ function rsComputeExclusiveAscension(hostItem, stoneInst, extraScaleMult = 1) {
   if (!meta || !meta.exclusiveTargets || !meta.exclusiveTargets.includes(hostItem.id)) return null;
   let d = DB.items[hostItem.id];
   if (!d) return null;
-  let r = Math.min(1.4, (rsEffectivePowerPct(stoneInst) / 50) * extraScaleMult); // 50% -> 1.0 滿額神話昇華
+  let _tierMult = (Number(meta.tier) || 1) <= 3 ? 0.7 : 1.0;   // 💎 v4.65.9 T3 專屬昇華倍率為 T4 之 ×0.7
+  let r = Math.min(1.4, (rsEffectivePowerPct(stoneInst) / 50) * extraScaleMult) * _tierMult; // T4 50% -> 1.0 / T3 50% -> 0.7
 
   if (d.type === 'wpn') {
     let isMag = !!(meta.exclusiveMagic || d.isWand || d.qigu || (d.mdmg || 0) > 0);
@@ -1703,7 +1744,7 @@ function rsApplyAllSocketedStats(ent, d) {
     if (obj.resEarth) d.resEarth = (d.resEarth || 0) + obj.resEarth;
     if (obj.resNone)  d.resNone  = (d.resNone || 0)  + obj.resNone;
     if (obj.weightCap) d._rsWeightCap = (d._rsWeightCap || 0) + obj.weightCap;
-    if (obj.block && 'block' in d) d.block += obj.block;
+    if (obj.block && 'block' in d) d.block = Math.min(35, (d.block || 0) + obj.block);
     if (obj.thorns) { rc.nums.thorns += obj.thorns; if ('thornsDmg' in d) d.thornsDmg += obj.thorns; }
     if (obj.dmgReflect) { rc.nums.dmgReflect += obj.dmgReflect; if ('dmgReflect' in d) d.dmgReflect += obj.dmgReflect; }
     if (obj.dotMpRefund) { rc.nums.dotMpRefund += obj.dotMpRefund; if ('dotMpRefund' in d) d.dotMpRefund += obj.dotMpRefund; }
@@ -2608,7 +2649,7 @@ function rsRecordDexBest(id, pct) {
 // 💎 v4.51 同品階同名遺物石自動堆疊輔助（同名＋同%＋同星＋同鎖＋未洗練才合併，確保單顆洗練互不污染）
 function rsStoneStackKey(st) {
   if (!st || !isRelicStoneItem(st)) return null;
-  if ((st.relicRefines || 0) > 0 || st._pendingRefinePct != null || st._pendingSubChoices || st.relicMod || st.relicCorrupted) return null;
+  if ((st.relicRefines || 0) > 0 || st._pendingRefinePct != null || st._pendingSubChoices || st.relicMod || st.relicCorrupted || (Array.isArray(st.gw) && st.gw.length)) return null;
   let pct = Math.max(10, Math.min(50, Math.round(Number(st.relicPowerPct) || 10)));
   let star = Math.max(0, Math.floor(Number(st.relicStar) || 0));
   return `${st.id}|${pct}|${star}|${st.lock ? 1 : 0}|${st.relicSubKey || ''}`;
@@ -2704,6 +2745,16 @@ function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
       cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: false, junk: false,
       relicPowerPct: pct, relicRefines: 0, relicStar: 0
     };
+    // 🏺 v4.65.9 巨靈的三個願望掉落為遺物石時同步抽選 3 項不重複願望存於 gw
+    if (meta.origProps && meta.origProps.wishRing) {
+      let _pool = ['hp60','mp30','md3','rd3','mdmg2','sp6','hpr10','mpr5','dr3','ac3','mr6','str1','dex1','int1','wis1','con1','cha1'];
+      stObj.gw = [];
+      for (let _k = 0; _k < 3; _k++) {
+        let _r = typeof lootRng === 'function' ? lootRng('geniewish') : Math.random();
+        let _ri = Math.floor(_r * _pool.length);
+        stObj.gw.push(_pool.splice(_ri, 1)[0]);
+      }
+    }
     lastPush = rsPushOrStackStone(stObj);
     if (!silent && pct >= 48 && typeof logSys === 'function') {
       logSys(`<span class="text-yellow-300 font-bold">💎✨ 完美掉落！【${meta.stoneName}】效能高達 <b>${pct}%</b>！</span>`);
@@ -3399,11 +3450,13 @@ function rsMigrateLegacyRelics(optWarehouse) {
     let star = Math.max(0, Math.min(3, Math.floor(Number(it.relicStar) || 0)));
     let pct = star > 0 ? 50 : (it.relicPowerPct != null ? it.relicPowerPct : 40);
     rsRecordDexBest(it.id, pct);
-    return {
+    let obj = {
       id: it.id, uid: it.uid || (typeof uid === 'function' ? uid() : ('rs_mig_' + Math.random().toString(36).slice(2, 8))),
       cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: !!it.lock, junk: false,
       relicPowerPct: pct, relicRefines: it.relicRefines || 0, relicStar: star
     };
+    if (Array.isArray(it.gw) && it.gw.length) obj.gw = it.gw.slice();
+    return obj;
   }
 
   // 1. 玩家身上裝備欄若仍穿著舊遺物裝備 → 卸下並轉為 40%/50% 遺物石入袋
@@ -6403,7 +6456,7 @@ function rsSyncRecomputeLate(p, d) {
     d.extraHit = (d.extraHit || 0) + Math.floor(((p.lv || 1) / n.lvHitDiv) * n.lvHitScale);
   }
   if (n.extraMpPerEn > 0 && p.eq && p.eq.armor && (p.eq.armor.en || 0) > 0) {
-    d.extraMp = (d.extraMp || 0) + Math.floor(p.eq.armor.en * n.extraMpPerEn);
+    d.extraMp = (d.extraMp || 0) + Math.min(2, Math.floor(p.eq.armor.en / 5));   // 💎 v4.65.9 黑長者魔杖：每 +5 盔甲強化 SP+1，上限 +2（不隨星級膨脹）
   }
   if (n.polyAllStats > 0 && (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly))) {
     let add = n.polyAllStats;
@@ -6433,7 +6486,10 @@ function rsSyncRecomputeLate(p, d) {
   }
   if (rc.flags.liningChain && p.eq && p.eq.armor && !(p.eq.tshirt && (DB.items[p.eq.tshirt.id] || {}).liningChain)) {
     let _lca = DB.items[p.eq.armor.id];
-    if (_lca && (_lca.ac || 0) >= 0 && (_lca.ac || 0) <= 6) { d.ac -= 10; d.mr += 10; }
+    if (_lca && (_lca.ac || 0) >= 0) {
+      if ((_lca.ac || 0) <= 6) { d.ac -= 10; d.mr += 10; }
+      else { d.ac -= 5; d.mr += 5; }   // 💎 v4.65.9 重甲（基礎 AC>6）享半額生效
+    }
   }
   let polySpd = (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly)) ? (n.polyAtkSpdPct || 0) : 0;
   return { polyAtkSpdPct: polySpd, meleeHaste: n.meleeHaste || 0, equipHaste: !!rc.flags.equipHaste };
