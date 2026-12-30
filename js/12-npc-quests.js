@@ -107,7 +107,14 @@ function whCategory(id){
     if(whIsMaterial(id)) return 'material';                     // 材料（製作原料／寶石／etc）
     return 'item';                                              // 其餘皆道具
 }
-function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
+let _whResetScroll = false;
+function _whOnFilterChanged(leaveSearch){
+    if (leaveSearch) { _whComposing = false; _whSearchDirty = false; _whSearchInput = ''; }
+    if (typeof _whSelInv !== 'undefined' && _whSelInv && typeof _whSelInv.clear === 'function') _whSelInv.clear();
+    if (typeof _whSelWh !== 'undefined' && _whSelWh && typeof _whSelWh.clear === 'function') _whSelWh.clear();
+    _whResetScroll = true;
+}
+function whSetFilter(v){ _whOnFilterChanged(true); _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類、遺物石篩選、搜尋與批次勾選
 // 🗄️ 倉庫「子分類」：武器/防具沿用裝備收集冊的圖鑑類型(equipCatKey/EQUIP_CATEGORIES)細分；道具分 遺物石/卡片/技能/製作/任務/卷軸/其他。空字串 ''＝全部。
 let _whSubFilter = '';
 let _whRelicTier = 'all';
@@ -115,22 +122,24 @@ let _whRelicSlot = 'all';
 let _whRelicPart = 'all';
 let _whRelicExcl = false;
 function whSetSubFilter(v){
+    _whOnFilterChanged(true);
     _whSubFilter = v || '';
     if (_whSubFilter !== 'relicstone') { _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false; }
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
-function whSetRelicTier(t){ _whRelicTier = t || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
-function whSetRelicSlot(s){ _whRelicSlot = s || 'all'; _whRelicPart = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
-function whSetRelicPart(p){ _whRelicPart = p || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
-function whToggleRelicExcl(){ _whRelicExcl = !_whRelicExcl; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whSetRelicTier(t){ _whOnFilterChanged(true); _whRelicTier = t || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whSetRelicSlot(s){ _whOnFilterChanged(true); _whRelicSlot = s || 'all'; _whRelicPart = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whSetRelicPart(p){ _whOnFilterChanged(true); _whRelicPart = p || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whToggleRelicExcl(){ _whOnFilterChanged(true); _whRelicExcl = !_whRelicExcl; renderWarehouseNPC(document.getElementById('interaction-content')); }
 function whJumpRelicStone(){
-    let already = (_whFilter === 'item' && _whSubFilter === 'relicstone');
+    let searching = _whSearchActive();
+    let already = !searching && (_whFilter === 'item' && _whSubFilter === 'relicstone');
+    _whOnFilterChanged(true);
     _whFilter = 'item';
     _whSubFilter = 'relicstone';
     if (already) {
         _whRelicTier = 'all'; _whRelicSlot = 'all'; _whRelicPart = 'all'; _whRelicExcl = false;
     }
-    if (typeof _whSearchInput !== 'undefined' && _whSearchInput) { _whSearchInput = ''; }
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
 function _whRelicFilterBarHtml(invPool, whPool, mobTabMode){
@@ -149,31 +158,33 @@ function _whRelicFilterBarHtml(invPool, whPool, mobTabMode){
         { key: 'acc', short: '飾', title: '飾品遺物石', color: '#fde047' }
     ];
     let subMap = (typeof INV_RELIC_SUB_SLOTS !== 'undefined') ? INV_RELIC_SUB_SLOTS : { arm: [], acc: [] };
-    let hasCounter = (typeof _rsCountRelicStones === 'function');
+    let hasCounter = (typeof _rsCountRelicStones === 'function' && typeof RELIC_STONE_META !== 'undefined');
     let cInv = hasCounter ? _rsCountRelicStones(invPool || [], _whRelicTier, _whRelicSlot, _whRelicPart, _whRelicExcl) : null;
     let cWh  = hasCounter ? _rsCountRelicStones(whPool  || [], _whRelicTier, _whRelicSlot, _whRelicPart, _whRelicExcl) : null;
     const _getCnt = (getter) => {
-        if (!cInv || !cWh) return { cnt: 0, tip: '' };
+        if (!cInv || !cWh) return { cnt: null, tip: '' };
         let vi = getter(cInv) || 0, vw = getter(cWh) || 0;
         if (mobTabMode === 'inv') return { cnt: vi, tip: ` (${vi} 顆)` };
         if (mobTabMode === 'wh')  return { cnt: vw, tip: ` (${vw} 顆)` };
         return { cnt: vi + vw, tip: `（背包 ${vi}／倉庫 ${vw}）` };
     };
+    const _mkBadge = (cnt) => (typeof cnt === 'number' && cnt > 0) ? `<span>${cnt > 99 ? '99+' : cnt}</span>` : '';
     let tPills = tiers.map(t => {
         let isAct = _whRelicTier === t.key;
         let info = _getCnt(c => t.key === 'all' ? c.all : (c.tiers[t.key] || 0));
         let isEmpty = t.key !== 'all' && info.cnt === 0 && !isAct;
-        return `<button type="button" onclick="whSetRelicTier('${t.key}')" title="${t.title}${info.tip}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
+        return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="whSetRelicTier('${t.key}')" title="${t.title}${info.tip}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
     }).join('');
     let sPills = slots.map(s => {
         let isAct = _whRelicSlot === s.key;
         let info = _getCnt(c => s.key === 'all' ? c.slots.all : (c.slots[s.key] || 0));
         let isEmpty = s.key !== 'all' && info.cnt === 0 && !isAct;
-        return `<button type="button" onclick="whSetRelicSlot('${s.key}')" title="${s.title}${info.tip}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}</button>`;
+        let badge = s.key !== 'all' ? _mkBadge(info.cnt) : '';
+        return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="whSetRelicSlot('${s.key}')" title="${s.title}${info.tip}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}${badge}</button>`;
     }).join('');
     let exInfo = _getCnt(c => c.excl || 0);
     let exEmpty = exInfo.cnt === 0 && !_whRelicExcl;
-    let exBtn = `<button type="button" onclick="whToggleRelicExcl()" title="只看專屬古物昇華石${exInfo.tip}" style="color:${_whRelicExcl ? '#fef9c3' : '#fde047'};${_whRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_whRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專屬</button>`;
+    let exBtn = `<button type="button" aria-pressed="${_whRelicExcl ? 'true' : 'false'}" onclick="whToggleRelicExcl()" title="只看專屬古物昇華石${exInfo.tip}" style="color:${_whRelicExcl ? '#fef9c3' : '#fde047'};${_whRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_whRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專屬${_mkBadge(exInfo.cnt)}</button>`;
     let subRow = '';
     let subDefs = subMap[_whRelicSlot];
     if (Array.isArray(subDefs) && subDefs.length) {
@@ -181,12 +192,14 @@ function _whRelicFilterBarHtml(invPool, whPool, mobTabMode){
             let isAct = _whRelicPart === p.key;
             let info = _getCnt(c => p.key === 'all' ? (c.slots[_whRelicSlot] || 0) : (c.parts[p.key] || 0));
             let isEmpty = p.key !== 'all' && info.cnt === 0 && !isAct;
-            let cntBadge = (p.key !== 'all' && info.cnt > 0) ? `<span>${info.cnt > 99 ? '99+' : info.cnt}</span>` : '';
-            return `<button type="button" onclick="whSetRelicPart('${p.key}')" title="${p.title}${info.tip}" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
+            let cntBadge = p.key !== 'all' ? _mkBadge(info.cnt) : '';
+            return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="whSetRelicPart('${p.key}')" title="${p.title}${info.tip}" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
         }).join('');
         subRow = `<div class="classic-qual-bar rs-subslot-bar" style="width:100%;margin-top:3px;">${pPills}</div>`;
     }
-    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:4px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;"><span class="text-xs text-slate-400 mr-1" style="align-self:center;white-space:nowrap;">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${sPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${exBtn}${subRow}</div>`;
+    let searching = _whSearchActive();
+    let searchHint = searching ? `<div class="text-xs text-amber-300" style="width:100%;margin-bottom:2px;">🔍 搜尋中（篩選暫停，點選下方按鈕將結束搜尋）</div>` : '';
+    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:4px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;${searching ? 'opacity:0.62;' : ''}">${searchHint}<span class="text-xs text-slate-400 mr-1" style="align-self:center;white-space:nowrap;">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${sPills}<span style="opacity:0.35;padding:0 2px;align-self:center;">|</span>${exBtn}${subRow}</div>`;
 }
 // 製作材料 id 集合（掃所有配方的 req/mats·排除金幣）：用來把倉庫道具歸入「製作」子分類。延後到首次呼叫才建（確保 js/14 配方已載入）。
 let _whCraftMatIds = null;
@@ -843,8 +856,9 @@ function renderWarehouseNPC(div){
                 let u = (typeof getIconUrl === 'function') ? getIconUrl(d) : '';
                 if (u && rf) base = `<img src="${u}" onerror="this.style.display='none'" class="w-4 h-4 object-contain inline-block align-middle mr-1 ${rf} rs-stone-frame-inline">` + base;
             }
-            let ex = (meta && meta.exclusiveTargets) ? ' 專屬' : '';
-            let slotTag = (meta && meta.slotLabel) ? ` <span style="color:${meta.exclusiveTargets ? '#fde047' : '#93c5fd'};font-size:11px;font-weight:bold;">[${meta.slotLabel}]</span>` : '';
+            let isEx = (typeof _rsIsExclusiveMeta === 'function') ? _rsIsExclusiveMeta(meta) : !!(meta && Array.isArray(meta.exclusiveTargets) && meta.exclusiveTargets.length > 0);
+            let ex = isEx ? ' 專屬' : '';
+            let slotTag = (meta && meta.slotLabel) ? ` <span style="color:${isEx ? '#fde047' : '#93c5fd'};font-size:11px;font-weight:bold;">[${meta.slotLabel}]</span>` : '';
             let cntBadge = (it.cnt || 1) > 1 ? ` <span style="color:#fde047;font-size:12px;font-weight:800;">×${it.cnt}</span>` : '';
             base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span>${slotTag} <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>${cntBadge}`;
         } else if (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0 && Array.isArray(it.relicStones) && it.relicStones.length > 0) {
@@ -852,10 +866,12 @@ function renderWarehouseNPC(div){
         }
         return base;
     };
+    let _invPool = (player.inv || []).filter(it => it && !it.lock);
+    let _whPool  = (w.items || []).filter(Boolean);
     // 清理已不存在於背包／倉庫的舊勾選
     if (_whBatchMode) {
-        let validInv = new Set((player.inv || []).map(x => x && x.uid).filter(Boolean));
-        let validWh = new Set((w.items || []).map(x => x && x.uid).filter(Boolean));
+        let validInv = new Set(_invPool.map(x => x.uid).filter(Boolean));
+        let validWh = new Set(_whPool.map(x => x.uid).filter(Boolean));
         _whSelInv.forEach(u => { if (!validInv.has(u)) _whSelInv.delete(u); });
         _whSelWh.forEach(u => { if (!validWh.has(u)) _whSelWh.delete(u); });
     }
@@ -868,14 +884,17 @@ function renderWarehouseNPC(div){
         return `<button onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host btn w-full text-left py-1.5 px-2 text-sm bg-slate-800 hover:bg-slate-700 border-slate-600">${_whLabel(it)}</button>`;
     };
     let _searching = _whSearchActive();
-    let _invItems = player.inv.filter(it => !it.lock && (_searching ? whMatchSearch(it) : whMatchFilter(it.id)));   // 🔒 鎖定物品不顯示於倉庫存放清單（用戶要求：鎖定物品存放時不顯示）
-    let _whItems  = w.items.filter(it => _searching ? whMatchSearch(it) : whMatchFilter(it.id));
+    let _invItems = _invPool.filter(it => _searching ? whMatchSearch(it) : whMatchFilter(it.id));   // 🔒 鎖定物品不顯示於倉庫存放清單（用戶要求：鎖定物品存放時不顯示）
+    let _whItems  = _whPool.filter(it => _searching ? whMatchSearch(it) : whMatchFilter(it.id));
     let invHtml = _invItems.length ? _invItems.map(it => WH_NO_STORE.includes(it.id)
         ? `<div data-tip-uid="${it.uid}" data-tip-src="inv" class="tip-host w-full text-left py-1.5 px-2 text-sm bg-slate-900/60 border border-slate-700 rounded opacity-50 cursor-not-allowed">${getItemFullName(it)} <span class="text-xs text-red-400">（不可存）</span></div>`
         : mkBtn(it, 'whDeposit')).join('') : `<div class="text-slate-500 text-sm text-center py-4">${_searching ? '背包沒有符合搜尋的物品' : '此分類背包沒有物品'}</div>`;
     let whHtml  = _whItems.length ? _whItems.map(it => mkBtn(it, 'whWithdraw')).join('') : `<div class="text-slate-500 text-sm text-center py-4">${_searching ? '倉庫沒有符合搜尋的物品' : '此分類倉庫是空的'}</div>`;
     let _oi = document.getElementById('wh-inv-list'), _os = document.getElementById('wh-store-list');
-    let _whInvScroll = _oi ? _oi.scrollTop : 0, _whStoreScroll = _os ? _os.scrollTop : 0, _divScroll = div.scrollTop;
+    let _whInvScroll = _whResetScroll ? 0 : (_oi ? _oi.scrollTop : 0);
+    let _whStoreScroll = _whResetScroll ? 0 : (_os ? _os.scrollTop : 0);
+    let _divScroll = div.scrollTop;
+    _whResetScroll = false;
 
     // 📱 手機版專屬「雙分頁全寬倉庫」（不擠 2 欄、圖示＋名稱清晰可讀、可收合金幣抽屜；電腦版完全走下方原樣）
     if (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) {
@@ -941,7 +960,7 @@ function renderWarehouseNPC(div){
                         ${subOptsHtml}
                     </select>
                 </div>
-                ${_whRelicFilterBarHtml((player.inv || []).filter(it => it && !it.lock), w.items, activeIsInv ? 'inv' : 'wh')}
+                ${_whRelicFilterBarHtml(_invPool, _whPool, activeIsInv ? 'inv' : 'wh')}
                 <div class="mob-wh-row">
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
@@ -997,7 +1016,7 @@ function renderWarehouseNPC(div){
             <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
         </div>
-        ${_whRelicFilterBarHtml((player.inv || []).filter(it => it && !it.lock), w.items)}
+        ${_whRelicFilterBarHtml(_invPool, _whPool)}
         ${_whBatchMode ? `<div id="wh-batch-bar" class="grid grid-cols-2 gap-3 text-xs">
             <div class="flex items-center gap-1.5 bg-cyan-950/40 border border-cyan-700/60 rounded px-2 py-1.5">
                 <button type="button" onclick="whSelectAllVisible('inv')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">全選背包</button>

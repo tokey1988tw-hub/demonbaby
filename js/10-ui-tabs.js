@@ -561,6 +561,9 @@ function _rsMatchRelicStoneMeta(id, tier, slot, part, exclOnly) {
     return true;
 }
 function _rsCountRelicStones(items, tier, slot, part, exclOnly) {
+    tier = tier || 'all';
+    slot = slot || 'all';
+    part = part || 'all';
     let counts = { all: 0, tiers: {}, slots: { all: 0, wpn: 0, arm: 0, acc: 0 }, parts: {}, excl: 0 };
     if (!Array.isArray(items) || typeof RELIC_STONE_META === 'undefined') return counts;
     for (let i = 0; i < items.length; i++) {
@@ -3387,20 +3390,24 @@ function _buildEquipQualBarHTML(type) {
     if (type === 'item') {
         if (_invItemCat !== 'relic') return '';
         let counts = _rsCountRelicStones(player && player.inv, _invRelicTier, _invRelicSlot, _invRelicPart, _invRelicExcl);
+        const _mkBadge = (cnt) => (cnt > 0) ? `<span>${cnt > 99 ? '99+' : cnt}</span>` : '';
         let tPills = INV_RELIC_TIERS.map(t => {
             let isAct = _invRelicTier === t.key;
             let cnt = t.key === 'all' ? counts.all : (counts.tiers[t.key] || 0);
             let isEmpty = t.key !== 'all' && cnt === 0 && !isAct;
-            return `<button type="button" onclick="setInvRelicTier('${t.key}')" title="${t.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
+            let tip = t.key === 'all' ? `${t.title}（遺物石 ${cnt} 顆，不含碎片）` : `${t.title} (${cnt} 顆)`;
+            return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicTier('${t.key}')" title="${tip}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
         }).join('');
         let sPills = INV_RELIC_SLOTS.map(s => {
             let isAct = _invRelicSlot === s.key;
             let cnt = s.key === 'all' ? counts.slots.all : (counts.slots[s.key] || 0);
             let isEmpty = s.key !== 'all' && cnt === 0 && !isAct;
-            return `<button type="button" onclick="setInvRelicSlot('${s.key}')" title="${s.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}</button>`;
+            let tip = s.key === 'all' ? `${s.title}（遺物石 ${cnt} 顆，不含碎片）` : `${s.title} (${cnt} 顆)`;
+            let badge = s.key !== 'all' ? _mkBadge(cnt) : '';
+            return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicSlot('${s.key}')" title="${tip}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}${badge}</button>`;
         }).join('');
         let exEmpty = counts.excl === 0 && !_invRelicExcl;
-        let exBtn = `<button type="button" onclick="toggleInvRelicExcl()" title="只看專屬古物昇華石 (${counts.excl} 顆)" style="color:${_invRelicExcl ? '#fef9c3' : '#fde047'};${_invRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_invRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專</button>`;
+        let exBtn = `<button type="button" aria-pressed="${_invRelicExcl ? 'true' : 'false'}" onclick="toggleInvRelicExcl()" title="只看專屬古物昇華石 (${counts.excl} 顆)" style="color:${_invRelicExcl ? '#fef9c3' : '#fde047'};${_invRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_invRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專${_mkBadge(counts.excl)}</button>`;
         let subRow = '';
         let subDefs = INV_RELIC_SUB_SLOTS[_invRelicSlot];
         if (subDefs) {
@@ -3409,8 +3416,8 @@ function _buildEquipQualBarHTML(type) {
                 let isAct = _invRelicPart === p.key;
                 let cnt = p.key === 'all' ? subTotal : (counts.parts[p.key] || 0);
                 let isEmpty = p.key !== 'all' && cnt === 0 && !isAct;
-                let cntBadge = (p.key !== 'all' && cnt > 0) ? `<span>${cnt > 99 ? '99+' : cnt}</span>` : '';
-                return `<button type="button" onclick="setInvRelicPart('${p.key}')" title="${p.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
+                let cntBadge = p.key !== 'all' ? _mkBadge(cnt) : '';
+                return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicPart('${p.key}')" title="${p.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
             }).join('');
             subRow = `<div class="classic-qual-bar rs-subslot-bar">${pPills}</div>`;
         }
