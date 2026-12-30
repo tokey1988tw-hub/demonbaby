@@ -392,7 +392,7 @@
     craftGroups: [],   // [{ town, npcId, npcName, npcTitle, npcDesc, recipes: [...] }]
     skillBookDrop: {}, // skillId -> [{ bookId, bookName, bookDesc, price }]
     itemShops: {},     // itemId -> [{ townName, npcName, price }]
-    relicStones: [],   // 478 顆遺物石專屬索引
+    relicStones: [],   // 遺物石專屬索引（動態讀取 RELIC_STONE_IDS / RELIC_STONE_META）
     sets: []           // [{ name, items: [{id,it}], bonusHint }]
   };
 
@@ -574,6 +574,48 @@
 
     // 5b. 遺物石專屬索引（讀取 44-relic-stones.js RELIC_STONE_IDS / RELIC_STONE_META）
     IDX.relicStones = [];
+    const _rsMobDropFallback = {};
+    if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
+      Object.keys(MOB_DROPS).forEach(mobName => {
+        (MOB_DROPS[mobName] || []).forEach(ent => {
+          if (!Array.isArray(ent) || !ent[0]) return;
+          const id = ent[0];
+          const rate = Number(ent[1]) || 0;
+          if (!_rsMobDropFallback[id]) _rsMobDropFallback[id] = [];
+          if (!_rsMobDropFallback[id].some(x => x.mobName === mobName)) {
+            const info = IDX.mobByName[mobName];
+            const g = gradeOfRate(rate);
+            _rsMobDropFallback[id].push({
+              mobName,
+              mobLv: (info && info.mob && info.mob.lv) || 0,
+              grade: g,
+              rank: g.rank,
+              isSpecial: true
+            });
+          }
+        });
+      });
+    }
+    const _rsSpecialFallback = {
+      relic_fireegg_orb:           [{ mobName: '恐怖的火炎蛋', mobLv: 0 }],
+      relic_cerberus_pin:          [{ mobName: '恐怖的地獄犬', mobLv: 0 }],
+      relic_genie_wishes:          [{ mobName: '恐怖的伊弗利特', mobLv: 0 }],
+      relic_ken_darksoul_signet:   [{ mobName: '【闇魂】反王肯恩（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_senis_darksoul_orb:    [{ mobName: '【闇魂】魔女賽尼斯（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_kurt_darksoul_shield:  [{ mobName: '【闇魂】黑騎士隊長・克特（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_antharas_mad_fang:     [{ mobName: '被侵蝕的瘋狂安塔瑞斯（地龍副本）', mobLv: 0 }],
+      relic_antharas_mad_heart:    [{ mobName: '被侵蝕的瘋狂安塔瑞斯（地龍副本）', mobLv: 0 }],
+      relic_fafurion_mad_heart:    [{ mobName: '被侵蝕的瘋狂法利昂（水龍副本）', mobLv: 0 }],
+      relic_lindvior_mad_crest:    [{ mobName: '被侵蝕的瘋狂林德拜爾（風龍副本）', mobLv: 0 }],
+      relic_valakas_mad_jaw:       [{ mobName: '被侵蝕的瘋狂巴拉卡斯（火龍副本）', mobLv: 0 }],
+      relic_halpas_void_fang:      [{ mobName: '毀滅的闇龍・哈爾巴斯（闇龍副本）', mobLv: 0 }],
+      relic_aurakia_radiant_wing:  [{ mobName: '狂亂的光龍・奧拉奇里亞（光龍副本）', mobLv: 0 }],
+      relic_antqueen_gold_shell:   [{ mobName: '【覺醒】黃金巨蟻女皇（覺醒蟻洞）', mobLv: 0 }],
+      relic_giantwyvern_blaze_claw:[{ mobName: '巨大飛龍王（飛龍王討伐）', mobLv: 0 }],
+      relic_balrog_inferno_heart:  [{ mobName: '炎魔・煉獄真身(最終)（炎魔要塞）', mobLv: 0 }],
+      relic_giltas_abyss_eye:      [{ mobName: '吉爾塔斯・滅世真身(最終)（滅世討伐）', mobLv: 0 }],
+      relic_sr_kyuubi_wand:        [{ mobName: '白面金毛九尾狐・殺生石', mobLv: 0 }]
+    };
     if (typeof RELIC_STONE_IDS !== 'undefined' && Array.isArray(RELIC_STONE_IDS) && typeof RELIC_STONE_META !== 'undefined') {
       RELIC_STONE_IDS.forEach(id => {
         const meta = RELIC_STONE_META[id];
@@ -598,7 +640,12 @@
           if (sc50.specials.spellIgnoreMrPct) statKeys.add('spellIgnoreMrPct');
           if (sc50.specials.comboForceCritChance) statKeys.add('mcrit');
         }
-        const drops = IDX.itemDrops[id] || [];
+        let drops = IDX.itemDrops[id] || [];
+        if (!drops.length && _rsMobDropFallback[id] && _rsMobDropFallback[id].length) {
+          drops = _rsMobDropFallback[id].slice().sort((a, b) => b.rank - a.rank || a.mobLv - b.mobLv);
+        } else if (!drops.length && _rsSpecialFallback[id]) {
+          drops = _rsSpecialFallback[id].map(x => ({ mobName: x.mobName, mobLv: x.mobLv, grade: { label: '副本/討伐', cls: 'w-b-mythic', rank: 9 }, rank: 9, isFallback: true }));
+        }
         const isExclusive = !!(meta.exclusiveTargets && meta.exclusiveTargets.length > 0);
         const tm = typeof rsTierMeta === 'function' ? rsTierMeta(meta.tier) : { tag: 'T' + (meta.tier || 1), label: 'T' + (meta.tier || 1) };
         const searchText = [
@@ -616,6 +663,7 @@
           id,
           name: meta.stoneName || it.n || id,
           origName: meta.origName || '',
+          origDesc: typeof meta.origDesc === 'string' ? meta.origDesc.trim() : '',
           tier: Number(meta.tier) || 1,
           origType: meta.origType || 'arm',
           origSlot: meta.origSlot || 'armor',
@@ -1700,7 +1748,8 @@
         <div class="w-grid-4">${mobs.map(n => `<div class="w-card" style="padding:9px 11px;font-size:13px;font-weight:700;">🎴 ${esc(n)}</div>`).join('')}</div>`;
     } else {
       const ids = Object.keys(db.items || {}).filter(id => db.items[id] && db.items[id].relic && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
-      body = `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div></div></div></div>`; }).join('')}</div>`;
+      const tipCard = `<div class="w-card w-card-gold" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>💎 本頁共收錄 <b>${ids.length} 件</b>遺物（含 <b>${IDX.relicStones.length} 顆遺物石</b>與 <b>${Math.max(0, ids.length - IDX.relicStones.length)} 件</b>特殊道具遺物）。</span><button type="button" class="w-btn w-btn-primary" onclick="WikiApp.go('relics')">前往遺物石資料庫 →</button></div>`;
+      body = tipCard + `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div></div></div></div>`; }).join('')}</div>`;
     }
 
     return `
@@ -2501,7 +2550,7 @@
                   <div class="rs-eff-row"><span class="rs-eff-tag is-50">50% 滿值</span><span>${esc(r.eff50.slice(0, 3).join('・') || '依原裝屬性縮放')}</span></div>
                   <div class="rs-eff-row"><span class="rs-eff-tag is-70">★★★ 70%</span><span style="color:#fecdd3;">${esc(r.eff70.slice(0, 3).join('・') || '—')}</span></div>
                 </div>
-                ${r.eff50.length > 3 ? `<details style="margin-top:4px;font-size:11.5px;color:#93c5fd;"><summary style="cursor:pointer;">展開全部 ${r.eff50.length} 項效果</summary><div style="margin-top:4px;color:#cbd5e1;"><b>50%：</b>${esc(r.eff50.join('・'))}<br><b style="color:#fda4af;">70%：</b>${esc(r.eff70.join('・'))}</div></details>` : ''}
+                ${(r.eff50.length > 3 || r.origDesc) ? `<details style="margin-top:4px;font-size:11.5px;color:#93c5fd;"><summary style="cursor:pointer;">${r.eff50.length > 3 ? `展開全部 ${r.eff50.length} 項效果與說明` : '查看原遺物說明'}</summary><div style="margin-top:4px;color:#cbd5e1;">${r.eff50.length > 3 ? `<b>50%：</b>${esc(r.eff50.join('・'))}<br><b style="color:#fda4af;">70%：</b>${esc(r.eff70.join('・'))}` : ''}${r.origDesc ? `<div style="margin-top:4px;color:#94a3b8;line-height:1.45;"><b>原遺物：</b>${esc(r.origName ? r.origName + ' — ' : '')}${esc(r.origDesc)}</div>` : ''}</div></details>` : ''}
                 <div class="w-meta-line">
                   ${r.drops.length
                     ? `🎁 掉落：${r.drops.slice(0, 3).map(d => `${esc(d.mobName)}<span class="w-badge ${d.grade.cls}" style="margin-left:2px;">${d.grade.label}</span>`).join(' ')} <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(r.name).replace(/'/g, "\\'")}')">查掉落→</a>`
