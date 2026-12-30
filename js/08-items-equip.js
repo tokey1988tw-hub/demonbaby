@@ -1057,7 +1057,7 @@ function isTwoHandedWpn(d) {
 }
 // 隱身狀態：施放隱身術(buff)期間，或穿著隱身斗篷(arm_88)時皆成立；卸下斗篷即失效
 function isInvisible() {
-    return player.buffs.sk_invisible > 0 || (player.eq.cloak && DB.items[player.eq.cloak.id] && (DB.items[player.eq.cloak.id].stealth || player.eq.cloak.id === 'arm_88'));   // 🔧 stealth flag：泛用隱身斗篷（炎魔的血光斗篷等）
+    return player.buffs.sk_invisible > 0 || (player.eq.cloak && DB.items[player.eq.cloak.id] && (DB.items[player.eq.cloak.id].stealth || player.eq.cloak.id === 'arm_88')) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'stealth'));   // 🔧 stealth flag：泛用隱身斗篷／隱蔽的死亡草葉遺物石
 }
 // 將某裝備欄位的裝備退回背包（不關閉視窗，供 equipItem 內部互斥處理用）
 function returnEquipToInv(slot) {

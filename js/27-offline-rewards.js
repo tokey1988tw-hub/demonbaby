@@ -1387,6 +1387,7 @@
             let eq = player.eq[slot], ed = eq && DB.items[eq.id];
             if (ed && ed.relicDropX2) return 2;
         }
+        if (typeof rsHasFlag === 'function' && rsHasFlag(player, 'relicDropX2')) return 2;
         return 1;
     }
 

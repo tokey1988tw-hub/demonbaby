@@ -420,9 +420,13 @@ function lrMorphAccessLevel(p) {
     if (_lrHasOwnedItem('ring_giltas_morph', p, true, false)) return 3;
     if (_lrHasOwnedItem('ring_dom_morph', p, true, false)) return 2;
     if (_lrHasOwnedItem('acc_117', p, true, false)) return 1;
+    if (typeof rsHasFlag === 'function' && rsHasFlag(p, 'polyControlRing')) return 1;
     if (p.eq) {
         for (let k in p.eq) {
-            if (p.eq[k] && p.eq[k].id === 'relic_raccoon_leaf') return 1;
+            let e = p.eq[k];
+            if (!e) continue;
+            if (e.id === 'relic_raccoon_leaf') return 1;
+            if (Array.isArray(e.relicStones) && e.relicStones.some(s => s && s.id === 'relic_raccoon_leaf')) return 1;
         }
     }
     return 0;

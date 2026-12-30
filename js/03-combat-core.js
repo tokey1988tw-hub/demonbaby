@@ -2524,7 +2524,10 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
         if (player.statuses.blind > 0) hitBonus -= 6;
     }
     if ((player._sandstormBlindUntil || 0) > state.ticks) hitBonus -= 6;
-    if (player.buffs && player.buffs.haste > 0 && wpn && wpn.hasteStrike) { hitBonus += 30; dmgBonus += 30; }   // 🏺 遺物 殺人蜂的尾刺：加速狀態時額外傷害/命中 +30（命中後於 playerAttack 清除加速）
+    if (player.buffs && player.buffs.haste > 0) {
+        let _hsB = (wpn && wpn.hasteStrike) ? 30 : ((typeof rsGetNum === 'function') ? rsGetNum(player, 'hasteStrikeBonus', 0) : 0);
+        if (_hsB > 0) { hitBonus += _hsB; dmgBonus += _hsB; }
+    }   // 🏺 遺物 殺人蜂的尾刺／遺物石：加速狀態時額外傷害/命中（命中後清除加速）
     let critRate = (isRanged ? player.d.rangedCrit : player.d.meleeCrit) + ((typeof lrP10MobCritBonus === 'function') ? lrP10MobCritBonus(target) : 0);
     let critDmg  = isRanged ? player.d.rangedCritDmg : player.d.meleeCritDmg;
     if (!isRanged && player.d.critDmgLowHp && player.hp < player.d.critDmgLowHp.hp) critDmg += (player.d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝：剩餘 HP 低於門檻時近距離爆擊傷害 +add%
@@ -2676,7 +2679,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     _outDmg = Math.max(1, Math.floor(_outDmg * rlFuryMult()));   // 🔮 紅獅5/5(×1.1)＋😡狂怒5/5：最終傷害（普攻及所有走本函式的物理攻擊：反擊/居合/看破/連擊/連射/穿透/魔擊/物理技能）
     { let _ecm = elementCounterMult(_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId]), target.e);
       if (((wpn && wpn.counterAllEle) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'counterAllEle'))) && target.e && target.e !== 'none') _ecm = Math.max(_ecm, 1.4);   // 🏺 不定形的變幻劍：一般攻擊剋制地/水/火/風一切屬性之敵（強制 ≥×1.4）
-      if (wpn && wpn.counterEles && target.e && wpn.counterEles.includes(target.e)) _ecm = Math.max(_ecm, 1.4);   // 🌑 v3.4.67 冥皇執行劍：一般攻擊對指定屬性(地/風)敵人 ×1.4（與屬性剋制取大）
+      if (((wpn && wpn.counterEles && wpn.counterEles.includes(target.e)) || (player._rsCombat && Array.isArray(player._rsCombat.counterEles) && player._rsCombat.counterEles.includes(target.e))) && target.e) _ecm = Math.max(_ecm, 1.4);   // 🌑 v3.4.67 冥皇執行劍＋💎遺物石：一般攻擊對指定屬性敵人 ×1.4（與屬性剋制取大）
       _outDmg = Math.max(1, Math.floor(_outDmg * _ecm)); }   // ⚔️ 屬性剋制：屬性詞綴優先，否則取揮擊武器基底 ele（「一般攻擊轉為X屬性」遺物·與傭兵路徑 js/06 getWpnEle 對齊·v3.1.33 稽核修）剋怪 ×1.4、被剋 ×0.6（無屬性→×1）
     _outDmg = Math.max(1, Math.floor(_outDmg * (probe ? 1 : consumeWetMult(target, _wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])))));   // 🏺 海洋水晶球：潮濕目標受風屬性物理傷害 ×2 並解除（🔎 探測不白耗潮濕狀態）
     if (target && target._fireVulnUntil > state.ticks && (_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])) === 'fire') _outDmg = Math.max(1, Math.floor(_outDmg * 1.3));   // 🏺 遺物 灼熱蜥蜴長舌：目標帶火屬性弱點時受火屬性攻擊 +30%
@@ -3065,7 +3068,7 @@ function rapidfireProc(arrowData, forceProc, classicOk) {
         let _rfDmg = Math.max(1, Math.floor(_res.dmg * _rfMult));
         _t.curHp -= _rfDmg;
         if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(_t, _rfDmg, 'ranged');   // 🌅 巨大骷髏：連射視為遠距離
-        if (wpn.bonespike && _t.curHp > 0) _t._bonespike = Math.min(10, (_t._bonespike || 0) + 1);   // 🏺 骸骨意志之弓：連射額外箭矢命中→累積 1 層骨刺（上限 10·普攻引爆）
+        if ((wpn.bonespike || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'bonespike'))) && _t.curHp > 0) _t._bonespike = Math.min(10, (_t._bonespike || 0) + 1);   // 🏺 骸骨意志之弓＋💎遺物石：連射額外箭矢命中→累積 1 層骨刺（上限 10·普攻引爆）
         _t.justHit = getWpnEle(player.eq.wpn, wpn);
         mobWake(_t);
         // 🗑️ v3.5.87 移除死呼叫 wearHardSkin(_t, null, true, false)：連射箭不削減硬皮（同魔擊·wpnId=null 時 dec 恆 0）
@@ -3247,7 +3250,7 @@ function procCombo(t, fullDmg) {
     t.justHit = getWpnEle(player.eq.wpn, wpn);
     mobWake(t);
     if (t.curHp > 0) wearHardSkin(t, player.eq.wpn ? player.eq.wpn.id : null, res.heavy, false, true, player.classicMode);   // 連擊亦為一般攻擊：依武器消磨硬皮
-    if (fullDmg && wpn && wpn.mpOnComboHit && player.d) player.mp = Math.min(player.d.mmp || player.mmp || player.mp, player.mp + wpn.mpOnComboHit);   // 🏺 v3.6.44 嗜血騎士的雙刀：雙擊追擊命中恢復 MP
+    if (fullDmg && player.d) { let _mpCombo = ((wpn && wpn.mpOnComboHit) || 0) + (typeof rsGetNum === 'function' ? rsGetNum(player, 'mpOnComboHit', 0) : 0); if (_mpCombo > 0) player.mp = Math.min(player.d.mmp || player.mmp || player.mp, player.mp + _mpCombo); }   // 🏺 v3.6.44 嗜血騎士的雙刀＋💎遺物石：雙擊追擊命中恢復 MP
     let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
     logCombat(`<span class="font-bold" style="color:#c4b5fd;text-shadow:0 0 6px #8b5cf6;">【雙擊】</span>追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
     let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);

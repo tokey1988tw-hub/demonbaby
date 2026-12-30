@@ -810,7 +810,7 @@ function playerAttack() {
         if (typeof egProcessMobIncomingDmg === 'function') result.dmg = egProcessMobIncomingDmg(target, result.dmg, player, !result.ranged, _mEle);
         else if (typeof bossApplyResilienceCap === 'function') result.dmg = bossApplyResilienceCap(target, result.dmg);
         target.curHp -= result.dmg;
-        if (wpn && wpn.bonespike && (target._bonespike || 0) > 0 && target.curHp > 0) { let _bs = target._bonespike * 20; target._bonespike = 0; target.curHp -= _bs; target._spellHurt = true; mobWake(target); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓：一般攻擊引爆所有骨刺（每層 20 固定傷害）
+        if (((wpn && wpn.bonespike) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'bonespike'))) && (target._bonespike || 0) > 0 && target.curHp > 0) { let _bs = target._bonespike * 20; target._bonespike = 0; target.curHp -= _bs; target._spellHurt = true; mobWake(target); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓／遺物石：一般攻擊引爆所有骨刺（每層 20 固定傷害）
         reflectWallOnDamage(target, result.dmg, result.ranged ? 'ranged' : 'melee', null);   // 🌑 血壁空間（吉爾塔斯）：反彈同等傷害給攻擊方
         if (player.dead) { player._flameSlashFire = false; return; }   // ⚡ v3.5.89 早退前先消耗一次性旗標：燃燒擊砍在扣血前就設起，若直接 return 會殘留到復活後的下一擊（憑空再噴一次火屬性）
         if (target.curHp > 0 && player._setIron5 && typeof ironGuardTaunt === 'function' && ironGuardTaunt(target, player)) logCombat(`<span class="font-bold" style="color:#93c5fd;text-shadow:0 0 6px #3b82f6;">【鐵衛 5/5】</span>嘲諷 <span class="${getMobColor(target.lv)}">${target.n}</span>！（3 秒）`, 'player-special');
@@ -2601,7 +2601,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
         if(totalDmg > 0) _relicOnDamageHeal();   // 🏺 遺物 白螞蟻蛋殼：受擊自癒（5 秒節流·可救回 <=0 血）
         if(totalDmg > 0 && typeof lrOnPlayerDamaged === 'function') lrOnPlayerDamaged(mob, totalDmg);   // ⚔️👑 v5.4 騎士榮耀不屈護盾／王族帝國盔甲反震
         if(totalDmg > 0) _relicOnHurtCast(mob);   // 🏺 遺物 法師的護身短刀：受物理傷害時 20% 免費施放自動攻擊法術
-        if(totalDmg > 0 && typeof rsOnHurt === 'function') rsOnHurt(player, mob, totalDmg, true);   // 💎 v7.0 遺物石受擊觸發
+        if(totalDmg > 0 && typeof rsOnHurt === 'function') rsOnHurt(player, mob, totalDmg, true, heavy);   // 💎 v7.0 遺物石受擊觸發（含重擊旗標）
         if(totalDmg > 0 && player.hp > 0) hurtRapidfireProc();   // 🏺 地精靈王的抗拒：受物理傷害時強制連射（經典亦可）
 
         let atkMsg = `${mobInsightPrefix}<span class="${getMobColor(mob.lv)}">${mob.n}</span> 擊中你，造成 ${totalDmg} 點傷害。`;
@@ -2955,7 +2955,7 @@ function _enemyAttackAllyInner(mob, ally, isBasicAttack = false) {
     }
     if ((d.hurtExplode || 0) > 0 && totalDmg > 0) _dpsAllyReactWrap(ally, () => bombFlowerExplode(ally));   // 💥 v3.1.76 爆彈花蕊（傭兵）：受物理傷害爆裂（自傷扣 curHp·倒地由下方檢查結算）；🎯 DPS 歸該傭兵
     if (totalDmg > 0) _allyRelicOnDamageHeal(ally);   // 🏺 v3.1.76 白螞蟻蛋殼（傭兵）：受擊自癒（每傭兵獨立冷卻·可救回 <=0 血）
-    if (totalDmg > 0 && typeof rsOnHurt === 'function') rsOnHurt(ally, mob, totalDmg, true);   // 💎 v7.0 遺物石傭兵受擊觸發
+    if (totalDmg > 0 && typeof rsOnHurt === 'function') rsOnHurt(ally, mob, totalDmg, true, heavy);   // 💎 v7.0 遺物石傭兵受擊觸發（含重擊旗標）
     // 🌅 牛鬼之子／牛鬼：一般攻擊命中傭兵時，以該傭兵自己的 MR、毒免疫與異常抵抗判定中毒。
     if (ally.curHp > 0 && mob.onHitPoison && !d.immPoison) {
         let _ohp = mob.onHitPoison;

@@ -653,7 +653,7 @@ function castSkillInner(skId) {
         let _t = getTarget(); if (!_t || _t.curHp <= 0) return false;
         if (player.cds.atkSk > 0) return false;   // ⚔️ v3.1.77 稽核中#11：比照其他攻擊技吃攻擊技冷卻（原分支位於冷卻閘之前＝唯一不受冷卻的 atk 技）
         let _darkCritWpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
-        if (_darkCritWpn && _darkCritWpn.darkCritMorph === 'flywing_double') return relicFlywingDouble(_t);
+        if ((_darkCritWpn && _darkCritWpn.darkCritMorph === 'flywing_double') || (player._rsCombat && player._rsCombat.darkCritMorph === 'flywing_double')) return relicFlywingDouble(_t);
         if ((player.mp || 0) <= 0) return false;   // 🩸 v3.1.77 稽核中#11：MP=0 時倍率為 0 → 燒半血只打 1 點且不觸發 castLock 可反覆自殘·必須有 MP 才施放
         if (player.hp <= player.mhp * 0.5) return false;   // HP 不足以負擔代價
         let mult = (player.mmp > 0 ? player.mp / player.mmp : 0) * 10;   // 100%MP→×10、50%→×5

@@ -1466,7 +1466,9 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
   if (op.killHealHp)       specials.killHealHp             = _sInt(op.killHealHp, 1);
   if (op.killTeamHealPct)  specials.killTeamHealPct        = +Math.max(0.2, op.killTeamHealPct * p).toFixed(2);
   if (op.ele && op.ele !== 'none') specials.eleConvert = { ele: op.ele, unlocked: effPct >= 30 };
-  if (op.flameDkMorph || op.darkCritMorph || /變身/.test(meta.origDesc)) specials.morphUnlocked = effPct >= 30;
+  if (op.flameDkMorph || op.darkCritMorph || stoneInst.id === 'wpn_uncursed_emperor_blade') specials.morphUnlocked = effPct >= 30;
+  if (stoneInst.id === 'relic_raccoon_leaf') specials.polyControlRing = true;
+  if (stoneInst.id === 'wpn_uncursed_emperor_blade') specials.dantesMorph = effPct >= 30;
   if (op.bossLegendPower && op.bossLegendPower.key) specials.bossLegendPower = op.bossLegendPower;
   if (op.eff) specials.eff = op.eff;
   if (op.alsoPierce) specials.alsoPierce = true;
@@ -1483,8 +1485,19 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
   if (op.noEvade) specials.noEvade = true;
   if (op.equipHaste) specials.equipHaste = true;
   if (op.meleeHaste) specials.meleeHaste = _sInt(op.meleeHaste, 1);
-  if (op.polyAtkSpdPct) specials.polyAtkSpdPct = _sInt(op.polyAtkSpdPct, 1);
-  if (op.polyAllStats) specials.polyAllStats = _sInt(op.polyAllStats, 1);
+  if (op.polyAtkSpdPct) {
+    // 💎 v4.65.10 變身攻速曲線：浣熊變身葉 50%=+10% / 70%(3★)=+20%；百變化身 50%=+30% / 70%(3★)=+40%
+    if (stoneInst.id === 'relic_raccoon_leaf') {
+      specials.polyAtkSpdPct = effPct <= 50 ? Math.max(1, Math.round(20 * p)) : Math.round(10 + ((effPct - 50) / 20) * 10);
+    } else if (stoneInst.id === 'relic_myriad_avatar') {
+      specials.polyAtkSpdPct = effPct <= 50 ? Math.max(1, Math.round(60 * p)) : Math.round(30 + ((effPct - 50) / 20) * 10);
+    } else {
+      specials.polyAtkSpdPct = _sInt(op.polyAtkSpdPct, 1);
+    }
+  }
+  if (op.polyAllStats) {
+    specials.polyAllStats = (stoneInst.id === 'relic_myriad_avatar' && effPct >= 70) ? 2 : _sInt(op.polyAllStats, 1);
+  }
   if (op.highestAttrPlus) specials.highestAttrPlus = effPct >= 30;
   if (op.mrPerWis) specials.mrPerWisScale = p;
   if (op.drPerEr) specials.drPerEr = op.drPerEr, specials.drPerErScale = p;
@@ -1507,6 +1520,7 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
   if (Array.isArray(op.grantSkills) && op.grantSkills.length) specials.grantSkills = op.grantSkills.slice();
   if (op.flameDkMorph) specials.flameDkMorph = effPct >= 30;
   if (op.darkCritMorph) specials.darkCritMorph = effPct >= 30 ? op.darkCritMorph : null;
+  if (op.hasteStrike) specials.hasteStrikeBonus = _sInt(30, 1);
 
   // 被動旗標群（與原遺物圖鑑 100% 互通）
   const PASSIVE_FLAGS = [
@@ -1637,7 +1651,7 @@ function rsApplyAllSocketedStats(ent, d) {
       dotMpRefund: 0, statusHealHp: 0, physDrGated: 0, mrPerWisScale: 0,
       drPerEr: 0, drPerErScale: 0, lvDmgDiv: 0, lvDmgScale: 0,
       lvHitDiv: 0, lvHitScale: 0, slowScaleDmgScale: 0, slaughterHits: 0,
-      hardWear: 0, hpOnHit: 0, mpOnComboHit: 0, mpOnHitAmt: 0, grazeDmgPct: 0
+      hardWear: 0, hpOnHit: 0, mpOnComboHit: 0, mpOnHitAmt: 0, grazeDmgPct: 0, hasteStrikeBonus: 0
     },
     multNums: {
       petSkillDmgMult: 1, groupHealMult: 1, poisonMult: 1, poisonHealMult: 1,
@@ -1647,6 +1661,7 @@ function rsApplyAllSocketedStats(ent, d) {
     bossStoneIds: [],
     skillDmgMultMap: {},
     grantSkills: [],
+    counterEles: [],
     effSet: {},
     wandResonanceScale: 0,
     comboRate: 0,
@@ -1917,7 +1932,11 @@ function rsApplyAllSocketedStats(ent, d) {
       if (sp.lvDmgDiv) { rc.nums.lvDmgDiv = sp.lvDmgDiv; rc.nums.lvDmgScale = sp.lvDmgScale; }
       if (sp.lvHitDiv) { rc.nums.lvHitDiv = sp.lvHitDiv; rc.nums.lvHitScale = sp.lvHitScale; }
       if (sp.slowScaleDmgScale) rc.nums.slowScaleDmgScale = Math.max(rc.nums.slowScaleDmgScale, sp.slowScaleDmgScale);
+      if (sp.hasteStrikeBonus) rc.nums.hasteStrikeBonus += sp.hasteStrikeBonus;
       if (sp.darkCritMorph) rc.darkCritMorph = sp.darkCritMorph;
+      if (Array.isArray(sp.counterEles)) {
+        for (const ce of sp.counterEles) { if (ce && !rc.counterEles.includes(ce)) rc.counterEles.push(ce); }
+      }
       if (Array.isArray(sp.grantSkills)) {
         for (const gs of sp.grantSkills) { if (!rc.grantSkills.includes(gs)) rc.grantSkills.push(gs); }
       }
@@ -2360,7 +2379,15 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
             if (isPlayer) ent.hp = Math.min(ent.mhp || 1, (ent.hp || 0) + hAdd);
             else ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + hAdd);
           }
-          if (pk.hasteSec) ent._crushFuryTicks = pk.hasteSec * 10;
+          if (pk.hasteSec) {
+            if (isPlayer) {
+              let _wasCf = (ent._crushFuryUntil || 0) > nowTick;
+              ent._crushFuryUntil = Math.max(ent._crushFuryUntil || 0, nowTick + pk.hasteSec * 10);
+              if (!_wasCf && typeof calcStats === 'function') calcStats();
+            } else {
+              ent._crushFuryTicks = Math.max(ent._crushFuryTicks || 0, pk.hasteSec * 10);
+            }
+          }
           return;
         }
       }
@@ -2460,7 +2487,17 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
     }
 
     if (pr.critFuryHaste && ctx && ctx.crit) {
-      ent._fangFuryTicks = (pr.critFuryHaste.sec || 5) * 10;
+      let _cfTicks = (pr.critFuryHaste.sec || 5) * 10;
+      if (isPlayer) {
+        let _wasFf = (ent._fangFuryUntil || 0) > nowTick;
+        let _nextPct = _wasFf ? Math.max(ent._fangFuryPct || 0, pr.critFuryHaste.pct || 30) : (pr.critFuryHaste.pct || 30);
+        let _prevPct = ent._fangFuryPct || 0;
+        ent._fangFuryUntil = Math.max(ent._fangFuryUntil || 0, nowTick + _cfTicks);
+        ent._fangFuryPct = _nextPct;
+        if ((!_wasFf || _nextPct !== _prevPct) && typeof calcStats === 'function') calcStats();
+      } else {
+        ent._fangFuryTicks = Math.max(ent._fangFuryTicks || 0, _cfTicks);
+      }
     }
 
     if (pr.crushInstakill && ctx && ctx.heavy && (target.lv || 0) < (ent.lv || 1) && !target.boss && !target.trollPlayer && (ent._rsScytheIkAt || 0) <= nowTick) {
@@ -2474,11 +2511,6 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
           return;
         }
       }
-    }
-
-    if (pr.crushTornado && ctx && ctx.heavy && Math.random() * 100 < pr.crushTornado.rate) {
-      _rsCastFreeSkillOnTarget(ent, target, 'sk_tornado', rateEn, origDef);
-      if (target.curHp <= 0) { _checkKill(target); return; }
     }
   }
 
@@ -2501,13 +2533,22 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
     }
   }
   if (ctx && ctx.heavy && rc.effSet.cleave && !isClassic) {
-    ent._cleaveTicks = Math.max(ent._cleaveTicks || 0, 20);
+    if (isPlayer) {
+      if (!ent.statuses) ent.statuses = {};
+      let _wasClv = (ent.statuses.cleave || 0) > 0;
+      ent.statuses.cleave = Math.max(ent.statuses.cleave || 0, 20);
+      if (!_wasClv && typeof calcStats === 'function') calcStats();
+    } else {
+      ent._cleaveTicks = Math.max(ent._cleaveTicks || 0, 20);
+    }
   }
   if (rc.flags.weakExpose && !isRanged && target.curHp > 0 && Math.random() < 0.12) {
     target.weakExpose = Math.min(3, (target.weakExpose || 0) + 1);
   }
-  if (rc.flags.hasteStrike && ent.buffs && ent.buffs.haste > 0 && isPlayer) {
-    ent.buffs.haste = 0; if (typeof calcStats === 'function') calcStats();
+  if (rc.flags.hasteStrike && ent.buffs && ent.buffs.haste > 0) {
+    ent.buffs.haste = 0;
+    if (isPlayer) { if (typeof calcStats === 'function') calcStats(); }
+    else if (typeof _allyLevelRecompute === 'function') { try { _allyLevelRecompute(ent); } catch (e) {} }
   }
   if (rc.nums.frozenBonusDmg > 0 && target.st && target.st.freeze > 0) {
     target.curHp -= rc.nums.frozenBonusDmg; target.justHit = 'water';
@@ -3679,14 +3720,106 @@ function rsFormatStoneBriefEffects(sc, opts) {
   if (sc.specials.silenceResist) lines.push(`🔇 沉默抗性 +${sc.specials.silenceResist}%`);
   if (sc.specials.stoneResist) lines.push(`🗿 石化抗性 +${sc.specials.stoneResist}%`);
   if (sc.specials.comboForceCritChance) lines.push(`💥 雙擊必爆機率 ${Math.round(sc.specials.comboForceCritChance * 100)}%`);
+  if (sc.specials.iaiCritChance) lines.push(`⚔️ 居合必爆機率 ${Math.round(sc.specials.iaiCritChance * 100)}%`);
   if (sc.specials.counterBarrierX2Chance) lines.push(`🛡️ 反擊屏障×2 機率 ${Math.round(sc.specials.counterBarrierX2Chance * 100)}%`);
+  if (sc.specials.polyAtkSpdPct) lines.push(`🐾 變身狀態攻速 +${sc.specials.polyAtkSpdPct}%（武器相符時加算生效）`);
+  if (sc.specials.polyAllStats) lines.push(`🌟 變身狀態全六圍 +${sc.specials.polyAllStats}`);
+  if (sc.specials.polyControlRing) lines.push(`💍 鑲嵌後可自由選擇變身（等同變形控制戒指）`);
+  if (sc.specials.meleeHaste) lines.push(`⚔️ 裝備近戰武器攻速 +${sc.specials.meleeHaste}%`);
+  if (sc.specials.equipHaste) lines.push(`⚡ 常駐加速效果（攻速／移速 +33%，與加速藥水／加速術不重疊）`);
+  if (sc.specials.highestAttrPlus !== undefined) {
+    lines.push(sc.specials.highestAttrPlus ? `📈 最高六圍屬性 +1（並列皆加，已解鎖）` : `🔒 最高六圍屬性 +1（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.hasteStrikeBonus) lines.push(`🐝 加速狀態普攻命中／傷害 +${sc.specials.hasteStrikeBonus}（命中後解除加速）`);
   if (sc.specials.eleConvert) {
     let el = RELIC_ELE_LABELS[sc.specials.eleConvert.ele] || sc.specials.eleConvert.ele;
     lines.push(sc.specials.eleConvert.unlocked ? `🔥 普攻轉為${el}（已解鎖）` : `🔒 普攻轉為${el}（需洗練至 30% 解鎖）`);
   }
-  if (sc.specials.morphUnlocked !== undefined) {
+  if (sc.specials.flameDkMorph !== undefined) {
+    lines.push(sc.specials.flameDkMorph ? `🔥 專屬變身【烈焰的死亡騎士】（已解鎖）` : `🔒 專屬變身【烈焰的死亡騎士】（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.dantesMorph !== undefined) {
+    lines.push(sc.specials.dantesMorph ? `👑 專屬變身【真死亡騎士 冥皇丹特斯】（已解鎖）` : `🔒 專屬變身【真死亡騎士 冥皇丹特斯】（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.darkCritMorph !== undefined) {
+    lines.push(sc.specials.darkCritMorph ? `🦇 會心一擊轉化為【飛翼雙連】（已解鎖）` : `🔒 會心一擊轉化為【飛翼雙連】（需洗練至 30% 解鎖）`);
+  } else if (sc.specials.morphUnlocked !== undefined && sc.specials.flameDkMorph === undefined && sc.specials.dantesMorph === undefined) {
     lines.push(sc.specials.morphUnlocked ? `👑 專屬變身姿態（已解鎖）` : `🔒 專屬變身姿態（需洗練至 30% 解鎖）`);
   }
+  if (sc.specials.counterAllEle !== undefined) {
+    lines.push(sc.specials.counterAllEle ? `🌀 普攻強制剋制地／水／火／風全屬性（×1.4，已解鎖）` : `🔒 普攻強制剋制全屬性（需洗練至 30% 解鎖）`);
+  }
+  if (Array.isArray(sc.specials.counterEles) && sc.specials.counterEles.length) {
+    lines.push(`⚔️ 對 ${sc.specials.counterEles.map(e => _tagB(e)).join('、')} 普攻強制剋制（×1.4）`);
+  }
+  if (sc.specials.bonespike !== undefined) {
+    lines.push(sc.specials.bonespike ? `🦴 連射累積骨刺、普攻引爆每層 20 固傷（已解鎖）` : `🔒 連射骨刺爆裂（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.rapidMax !== undefined) {
+    lines.push(sc.specials.rapidMax ? `🏹 連射箭矢數量最大化（已解鎖）` : `🔒 連射箭矢最大化（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.dotCrit !== undefined) {
+    lines.push(sc.specials.dotCrit ? `☠️ 持續傷害（毒／流血／灼燒）可觸發爆擊（已解鎖）` : `🔒 持續傷害可爆擊（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.wearerEle) lines.push(`✨ 自身化為 ${_tagB(sc.specials.wearerEle)} 屬性體質`);
+  if (sc.specials.noBleed) lines.push(`🩸 免疫流血狀態`);
+  if (sc.specials.fireNullify) lines.push(`🔥 免疫火屬性一般攻擊（10s冷卻）`);
+  if (sc.specials.noEvade) lines.push(`🎯 普攻無視敵人迴避`);
+  if (sc.specials.unBonus) lines.push(`✝️ 對不死族／惡魔追加神聖傷害`);
+  if (sc.specials.giantBonus) lines.push(`🗿 對巨人族額外傷害 +1~20`);
+  if (sc.specials.hardWear) lines.push(`🔨 命中硬皮機率施加破甲（磨耗強度 ${sc.specials.hardWear}）`);
+  if (sc.specials.swordStr) lines.push(`⚔️ 裝備單／雙手劍時力量 +${sc.specials.swordStr}`);
+  if (sc.specials.mrPerWisScale) lines.push(`🛡️ 依精神轉化額外 MR（效能 ${Math.round(sc.specials.mrPerWisScale * 100)}%）`);
+  if (sc.specials.drPerEr) lines.push(`🛡️ 每 ${sc.specials.drPerEr} ER 轉化 DR（效能 ${Math.round((sc.specials.drPerErScale || 1) * 100)}%）`);
+  if (sc.specials.lvDmgDiv) lines.push(`📈 每 ${sc.specials.lvDmgDiv} 級提升額外傷害（效能 ${Math.round((sc.specials.lvDmgScale || 1) * 100)}%）`);
+  if (sc.specials.lvHitDiv) lines.push(`🎯 每 ${sc.specials.lvHitDiv} 級提升額外命中（效能 ${Math.round((sc.specials.lvHitScale || 1) * 100)}%）`);
+  if (sc.specials.slowScaleDmgScale) lines.push(`🔨 依攻擊間隔緩慢度追加近傷（效能 ${Math.round(sc.specials.slowScaleDmgScale * 100)}%）`);
+  if (sc.specials.slaughterHits) lines.push(`⚔️ 【屠宰者】連擊段數提升至 ${sc.specials.slaughterHits} 次`);
+  if (sc.specials.slaughterRandom) lines.push(`⚔️ 【屠宰者】隨機追擊強化`);
+  if (sc.specials.grazeDmgPct) lines.push(`🥊 擦傷傷害係數 ${sc.specials.grazeDmgPct}%`);
+  if (sc.specials.undeadImmune) lines.push(`✝️ 受不死族攻擊 ${sc.specials.undeadImmune.rate}% 免疫（${sc.specials.undeadImmune.cdSec}s冷卻）`);
+  if (sc.specials.critDmgLowHp) lines.push(`🩸 HP 低於 ${sc.specials.critDmgLowHp.hp} 時近戰爆傷 +${sc.specials.critDmgLowHp.add}%`);
+  if (sc.specials.partnerHit) {
+    let phTxt = Object.entries(sc.specials.partnerHit).map(([k, v]) => `${k}+${v}`).join('／');
+    if (phTxt) lines.push(`🐾 夥伴／召喚獸命中加成（${phTxt}）`);
+  }
+  if (Array.isArray(sc.specials.grantSkills) && sc.specials.grantSkills.length) {
+    let gsNames = sc.specials.grantSkills.map(sid => (DB.skills && DB.skills[sid] && DB.skills[sid].n) || sid).join('、');
+    lines.push(`📖 賦予技能：【${gsNames}】`);
+  }
+  if (sc.specials.killHealHp) lines.push(`💚 擊殺敵人回復 ${sc.specials.killHealHp} HP`);
+  if (sc.specials.killTeamHealPct) lines.push(`💚 擊殺敵人全隊回復 ${sc.specials.killTeamHealPct}% HP`);
+  if (sc.specials.hpOnHit) lines.push(`🩸 普攻命中回復 ${sc.specials.hpOnHit} HP`);
+  if (sc.specials.mpOnHitChance) lines.push(`💙 普攻命中 ${Math.round(sc.specials.mpOnHitChance * 100)}% 回復 ${sc.specials.mpOnHitAmt || 4} MP`);
+  if (sc.specials.mpOnComboHit) lines.push(`💙 雙擊追擊命中回復 ${sc.specials.mpOnComboHit} MP`);
+  if (sc.specials.bossEncounterPct) lines.push(`👑 首領遭遇率 +${sc.specials.bossEncounterPct}%`);
+  if (sc.specials.eff === 'cleave') lines.push(`⚔️ 切割：重擊觸發攻速 +20%（2s）`);
+  else if (sc.specials.eff === 'magicstrike') lines.push(`🔮 魔擊：依力量機率追加重擊魔擊`);
+  else if (sc.specials.eff === 'bleed') lines.push(`🩸 普攻機率附加流血`);
+  else if (sc.specials.eff === 'stun_strike') lines.push(`🔨 鈍擊：機率擊暈並削弱硬皮`);
+  if (sc.specials.statArray) lines.push(`🔮 魔力法陣：依體質／敏捷／力量轉化攻速、近傷、遠傷`);
+  if (sc.specials.liningChain) lines.push(`🛡️ 盔甲內襯：輕甲 AC-10／MR+10（重甲半額）`);
+  if (sc.specials.autoReviveScroll) lines.push(`💫 隊友／寵物陣亡立即自動使用復活卷軸`);
+  if (sc.specials.summonCtrl) lines.push(`💍 等同召喚控制戒指（自選召喚物與擴充上限）`);
+  if (sc.specials.petReviveBuff) lines.push(`🐾 寵物復活後獲得強化增益`);
+  if (sc.specials.necroBook) lines.push(`💀 死靈魔典：擊殺敵人全隊回血並召喚骷髏`);
+  if (sc.specials.stealth) lines.push(`👤 隱蔽潛行（等同隱身狀態）`);
+  if (sc.specials.freeChill) lines.push(`❄️ 免費施放【寒冷戰慄】`);
+  if (sc.specials.fireballBurst) lines.push(`🔥 【火球術】強化爆裂`);
+  if (sc.specials.fullHpMpHalf) lines.push(`💧 滿血時技能消耗 MP 減半`);
+  if (sc.specials.spellbladeBuff) lines.push(`⚔️ 魔劍強化：施法觸發物理增幅`);
+  if (sc.specials.lowHpPotionX2) lines.push(`🧪 低血量時藥水回復量 ×2`);
+  if (sc.specials.relicDropX2) lines.push(`💎 遺物掉落率倍增（含離線掛機）`);
+  if (sc.specials.trackBoost) lines.push(`🧭 追蹤尋怪強化`);
+  if (sc.specials.showMobEle) lines.push(`👁️ 顯示敵人屬性弱點`);
+  if (sc.specials.allLures) lines.push(`🎯 同時啟用全種族誘餌效果`);
+  if (sc.specials.stoneEssence) lines.push(`🪨 石魔精華強化`);
+  if (sc.specials.playerHardSkin) lines.push(`🛡️ 獲得 30 點硬皮護盾池`);
+  if (sc.specials.aggroHide) lines.push(`🌫️ 降低自身仇恨吸引`);
+  if (sc.specials.corrosiveJellySkin) lines.push(`🧪 腐蝕黏液護體：削弱近戰攻擊者`);
+  if (sc.specials.charmOnHit) lines.push(`💘 命中機率魅惑敵人`);
+  if (sc.specials.golemMarkDebuff) lines.push(`🗿 承受重擊觸發高崙印記`);
+  if (sc.specials.autocastBacklash) lines.push(`⚡ 自動施法反噬強化`);
   if (sc.procs.procSkill) {
     let sn = (DB.skills && DB.skills[sc.procs.procSkill.skId] && DB.skills[sc.procs.procSkill.skId].n) || '法術';
     lines.push(`⚡ 攻擊 ${sc.procs.procSkill.rate}% 觸發【${sn}】`);
@@ -3697,6 +3830,8 @@ function rsFormatStoneBriefEffects(sc, opts) {
   }
   if (sc.procs.spellProc) lines.push(`🌪️ 攻擊 ${sc.procs.spellProc.rate}% 觸發【${sc.procs.spellProc.sp.skn || '武器魔法'}】`);
   if (sc.procs.procDualSkill) lines.push(`☄️ 攻擊 ${sc.procs.procDualSkill.rate}% 觸發【${sc.procs.procDualSkill.skn}】`);
+  if (sc.procs.procFireSkillRate) lines.push(`🔥 攻擊 ${sc.procs.procFireSkillRate}% 隨機觸發火系法術`);
+  if (sc.procs.windSpellProcRate) lines.push(`🌪️ 攻擊 ${sc.procs.windSpellProcRate}% 觸發風系法術`);
   if (sc.procs.selfBuffProc) {
     let sb = (DB.skills && DB.skills[sc.procs.selfBuffProc.skId] && DB.skills[sc.procs.selfBuffProc.skId].n) || '庇護';
     lines.push(`🛡️ 攻擊 ${sc.procs.selfBuffProc.rate}% 觸發自身【${sb}】`);
@@ -3705,18 +3840,35 @@ function rsFormatStoneBriefEffects(sc, opts) {
     let hb = (DB.skills && DB.skills[sc.procs.procHealSkill.skId] && DB.skills[sc.procs.procHealSkill.skId].n) || '治癒';
     lines.push(`💚 攻擊 ${sc.procs.procHealSkill.rate}% 觸發【${hb}】`);
   }
+  if (sc.procs.procHealFlat) lines.push(`💚 命中 ${sc.procs.procHealFlat.rate}% 回復 ${sc.procs.procHealFlat.hp} HP`);
   if (sc.procs.procStatusSkill) {
     let ss = (DB.skills && DB.skills[sc.procs.procStatusSkill.skId] && DB.skills[sc.procs.procStatusSkill.skId].n) || '異常';
     lines.push(`🌀 攻擊 ${sc.procs.procStatusSkill.rate}% 觸發【${ss}】`);
   }
   if (sc.procs.procPoison) lines.push(`☠️ 攻擊 ${sc.procs.procPoison.rate}% 施毒（${Array.isArray(sc.procs.procPoison.dmg) ? sc.procs.procPoison.dmg[0] : sc.procs.procPoison.dmg}點）`);
+  if (sc.procs.procPoisonPct) lines.push(`☠️ 命中附加目標傷害 ${sc.procs.procPoisonPct.pct}% 劇毒（${sc.procs.procPoisonPct.dur}s）`);
   if (sc.procs.procBurn) lines.push(`🔥 攻擊附帶灼燒（每跳 ${sc.procs.procBurn.dmg} 點）`);
   if (sc.procs.dragonStrike) lines.push(`🐉 攻擊 ${sc.procs.dragonStrike.rate}% 觸發【龍的一擊】`);
   if (sc.procs.dragonSlayStrike) lines.push(`🐲 攻擊 ${sc.procs.dragonSlayStrike.rate}% 觸發【滅龍的一擊】`);
+  if (sc.procs.critFuryHaste) lines.push(`🔥 爆擊觸發攻速 +${sc.procs.critFuryHaste.pct}%（${sc.procs.critFuryHaste.sec}s）`);
+  if (sc.procs.dblStrikeRate) lines.push(`⚔️ 普攻 ${sc.procs.dblStrikeRate}% 機率造成 2 倍傷害`);
   if (sc.procs.comboRate) lines.push(`⚔️ 雙擊機率 +${sc.procs.comboRate}%`);
   if (sc.procs.rapidfire) lines.push(`🏹 連射機率 +${sc.procs.rapidfire}%`);
   if (sc.procs.pierceChance) lines.push(`🔱 穿透機率 +${sc.procs.pierceChance}%`);
+  if (sc.procs.heavyRatePct) lines.push(`🔨 重擊機率 +${sc.procs.heavyRatePct}%`);
+  if (sc.procs.missGrazeRate) lines.push(`🥊 未命中 ${sc.procs.missGrazeRate}% 轉為擦傷`);
   if (sc.procs.onHitEleDmg) lines.push(`💥 命中 ${sc.procs.onHitEleDmg.rate}% 追加 ${sc.procs.onHitEleDmg.dmg} 元素傷`);
+  if (sc.procs.hitEchoMagic) lines.push(`🔥 命中 ${sc.procs.hitEchoMagic.rate}% 追加火屬性魔傷回響`);
+  if (sc.procs.traumaProc) lines.push(`🩸 命中 ${sc.procs.traumaProc.pct}% 施加創傷（+${sc.procs.traumaProc.dmg}/層，上限 ${sc.procs.traumaProc.maxStacks} 層）`);
+  if (sc.procs.strawCurse) lines.push(`🎎 命中 ${sc.procs.strawCurse.rate}% 種下詛咒稻草人（${sc.procs.strawCurse.stacks}層）`);
+  if (sc.procs.onHitEleVuln) lines.push(sc.procs.onHitEleVuln.unlocked ? `🔥 命中附加火屬性弱點（已解鎖）` : `🔒 命中附加火屬性弱點（需洗練至 30% 解鎖）`);
+  if (sc.procs.onHitWet) lines.push(sc.procs.onHitWet.unlocked ? `💧 命中使目標潮濕（已解鎖）` : `🔒 命中使目標潮濕（需洗練至 30% 解鎖）`);
+  if (sc.procs.waterFreezeProc) lines.push(`❄️ 攻擊 ${sc.procs.waterFreezeProc.pct}% 冰凍敵人（${sc.procs.waterFreezeProc.dur}s）`);
+  if (sc.procs.windbladeProc) lines.push(`🌪️ 命中 ${sc.procs.windbladeProc.rate}% 附加風刃流血（每秒 ${sc.procs.windbladeProc.dmg}）`);
+  if (sc.procs.hardskinFireProc) lines.push(`🔥 命中硬皮目標 ${sc.procs.hardskinFireProc.rate}% 追加火魔傷`);
+  if (sc.procs.selfBreakProc) lines.push(`💥 命中 ${sc.procs.selfBreakProc.rate}% 傷害 ×1.5（附帶自身壞物 ${sc.procs.selfBreakProc.dur}s）`);
+  if (sc.procs.qiguProc) lines.push(`🔮 奇古獸專屬法術觸發強化`);
+  if (sc.procs.judgmentThunder) lines.push(`⚡ 搭配克特之劍觸發強化【審判落雷】`);
   if (sc.procs.onHitCastSkill) {
     let oh = (DB.skills && DB.skills[sc.procs.onHitCastSkill.skId] && DB.skills[sc.procs.onHitCastSkill.skId].n) || '法術';
     lines.push(`💠 命中觸發【${oh}】(${sc.procs.onHitCastSkill.cdSec}s冷卻)`);
@@ -3727,8 +3879,17 @@ function rsFormatStoneBriefEffects(sc, opts) {
     lines.push(`⛈️ 每 ${(sc.procs.auraSkill.interval/10).toFixed(1)}s 自動施放【${ak}】`);
   }
   if (sc.procs.castOnHurt) lines.push(`⚡ 受擊 ${sc.procs.castOnHurt.rate}% 反擊施法`);
+  if (sc.procs.hurtRapidfire) lines.push(`🏹 受物理傷害 ${sc.procs.hurtRapidfire.rate}% 反射連射`);
+  if (sc.procs.crushTornado) lines.push(`🌪️ 受重擊 ${sc.procs.crushTornado.rate}% 免費施放【龍捲風】`);
+  if (sc.procs.hurtExplode) lines.push(`💥 受物理傷害時爆裂反擊（基礎傷 ${sc.procs.hurtExplode}）`);
   if (sc.procs.onDmgHeal) lines.push(`🩹 受擊自動施放治癒 (${sc.procs.onDmgHeal.cd}s冷卻)`);
-  if (sc.procs.procInstakill) lines.push(`☠️ 非首領即死機率 ${+(sc.procs.procInstakill.p * 100).toFixed(2)}%`);
+  if (sc.procs.procInstakill) {
+    let _ikNote = sc.procs.procInstakill.hasteSec ? `（觸發攻速 +20% ${sc.procs.procInstakill.hasteSec}s）` : '';
+    lines.push(`☠️ 非首領即死機率 ${+(sc.procs.procInstakill.p * 100).toFixed(2)}%${_ikNote}`);
+  }
+  if (sc.procs.crushInstakill) lines.push(`☠️ 重擊即死低等非首領（${sc.procs.crushInstakill.cdSec}s冷卻，回血 +${sc.procs.crushInstakill.healHp}）`);
+  if (sc.procs.stoneInstakill) lines.push(`🗿 對石化目標 ${sc.procs.stoneInstakill.rate}% 機率即死`);
+  if (sc.procs.instakillFull) lines.push(`☠️ 命中滿血非首領 ${+(sc.procs.instakillFull * 100).toFixed(2)}% 機率即死`);
   if (sc.mults.fullHpMult) lines.push(`🏹 對滿血敵人傷害 ×${sc.mults.fullHpMult}`);
   if (sc.mults.fullHpMultTriple) lines.push(`🏹 滿血三重矢傷害 ×${sc.mults.fullHpMultTriple}`);
   if (sc.mults.hardSkinMult) lines.push(`🔨 對硬皮敵人傷害 ×${sc.mults.hardSkinMult}`);
@@ -4126,6 +4287,22 @@ function rsPreviewSocketStatDiff(hostItem, newStone, replaceIdx = -1) {
   let entBefore = { eq: eqBefore, mhp: 0, mmp: 0 }, entAfter = { eq: eqAfter, mhp: 0, mmp: 0 };
   rsApplyAllSocketedStats(entBefore, dBefore);
   rsApplyAllSocketedStats(entAfter, dAfter);
+
+  // 🐾 v4.65.10 變身狀態下預覽變身攻速／變身全六圍（如浣熊變身葉、百變化身）的實際加成差額
+  let _previewPolyBase = !!(player._setPoly || (player.buffs && player.buffs.poly > 0 && player.poly && !player._polyWeaponBlocked));
+  const _applyPolyPreview = (entObj, dObj) => {
+    let rc = entObj && entObj._rsCombat;
+    if (!rc || !rc.nums) return;
+    let polyOk = _previewPolyBase || !!(rc.flags && (rc.flags.flameDkMorph || rc.flags.dantesMorph));
+    if (!polyOk) return;
+    if (rc.nums.polyAtkSpdPct) dObj.atkSpdPct = (dObj.atkSpdPct || 0) + rc.nums.polyAtkSpdPct;
+    if (rc.nums.polyAllStats) {
+      let add = rc.nums.polyAllStats;
+      dObj.str += add; dObj.dex += add; dObj.con += add; dObj.int += add; dObj.wis += add; dObj.cha += add;
+    }
+  };
+  _applyPolyPreview(entBefore, dBefore);
+  _applyPolyPreview(entAfter, dAfter);
 
   let realSnap = rsCapturePlayerStatSnapshot();
   let rows = [];
@@ -6249,6 +6426,9 @@ function rsSyncRecomputeEarly(p, d) {
   if (d) {
     entries.sort((a, b) => rsEffectivePowerPct(b.stone) - rsEffectivePowerPct(a.stone));
     let usedIds = new Set();
+    let polyAllStatsSum = 0;
+    let hasHighestAttrPlus = false;
+    let hasMorphStone = false;
     let _addSix = (obj) => {
       if (!obj) return;
       if (obj.str) d.str += obj.str;
@@ -6264,6 +6444,11 @@ function rsSyncRecomputeEarly(p, d) {
       usedIds.add(item.stone.id);
       let sc = rsComputeScaledStone(item.stone, item.mult);
       if (sc && sc.stats) _addSix(sc.stats);
+      if (sc && sc.specials) {
+        if (sc.specials.polyAllStats) polyAllStatsSum += sc.specials.polyAllStats;
+        if (sc.specials.highestAttrPlus) hasHighestAttrPlus = true;
+        if (sc.specials.flameDkMorph || sc.specials.dantesMorph) hasMorphStone = true;
+      }
       let sub = rsComputeSubAffixBonus(item.stone, item.mult);
       if (sub && sub.key === 'all_stats' && sub.val > 0) {
         let sv = sub.val;
@@ -6277,6 +6462,23 @@ function rsSyncRecomputeEarly(p, d) {
     if (_sdEarly && _sdEarly.count >= 2 && !p.classicMode) {
       let _sdSix = _sdEarly.count >= 6 ? 5 : 2;
       d.str += _sdSix; d.dex += _sdSix; d.con += _sdSix; d.int += _sdSix; d.wis += _sdSix; d.cha += _sdSix;
+    }
+    // 🐾 v4.65.10 變身全六圍（百變化身遺物石等）：Phase 1 注入，確保連動 HP/MP/近傷/遠傷/SP/AC/MR 等衍生值
+    if (polyAllStatsSum > 0) {
+      let _earlyPolyActive = !!(p._setPoly || hasMorphStone || (p.buffs && p.buffs.poly > 0 && p.poly && (typeof lrMorphWeaponCompatible !== 'function' || lrMorphWeaponCompatible(p.poly, p))));
+      if (_earlyPolyActive) {
+        d.str += polyAllStatsSum; d.dex += polyAllStatsSum; d.con += polyAllStatsSum;
+        d.int += polyAllStatsSum; d.wis += polyAllStatsSum; d.cha += polyAllStatsSum;
+      }
+    }
+    // 👕 v4.65.10 百變的透明內衣遺物石（highestAttrPlus）：最高六圍屬性 +1（並列皆加，未穿實體內衣時於 Phase 1 注入）
+    if (hasHighestAttrPlus) {
+      let _eqHasHap = !!(p.eq && Object.values(p.eq).some(e => e && DB.items[e.id] && DB.items[e.id].highestAttrPlus));
+      if (!_eqHasHap) {
+        let _mx = Math.max(d.str, d.dex, d.con, d.int, d.wis, d.cha);
+        if (d.str === _mx) d.str += 1; if (d.dex === _mx) d.dex += 1; if (d.con === _mx) d.con += 1;
+        if (d.int === _mx) d.int += 1; if (d.wis === _mx) d.wis += 1; if (d.cha === _mx) d.cha += 1;
+      }
     }
     d._rsEarlySixStatsApplied = true;
   }
@@ -6458,13 +6660,9 @@ function rsSyncRecomputeLate(p, d) {
   if (n.extraMpPerEn > 0 && p.eq && p.eq.armor && (p.eq.armor.en || 0) > 0) {
     d.extraMp = (d.extraMp || 0) + Math.min(2, Math.floor(p.eq.armor.en / 5));   // 💎 v4.65.9 黑長者魔杖：每 +5 盔甲強化 SP+1，上限 +2（不隨星級膨脹）
   }
-  if (n.polyAllStats > 0 && (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly))) {
+  if (!d._rsEarlySixStatsApplied && n.polyAllStats > 0 && (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly))) {
     let add = n.polyAllStats;
     d.str += add; d.dex += add; d.con += add; d.int += add; d.wis += add; d.cha += add;
-  }
-  if (rc.flags.equipHaste && !p.buffs.haste && !d._rsHasteApplied) {
-    d.atkSpdPct = (d.atkSpdPct || 0) + 33;
-    d._rsHasteApplied = true;
   }
   if (Array.isArray(rc.grantSkills) && rc.grantSkills.length) {
     p.grantedSkills = Array.isArray(p.grantedSkills) ? p.grantedSkills : [];
@@ -6475,6 +6673,9 @@ function rsSyncRecomputeLate(p, d) {
   if (rc.flags.flameDkMorph && !p._setPoly && typeof findPolyForm === 'function' && typeof makePolyState === 'function') {
     let fdk = findPolyForm('烈焰的死亡騎士');
     if (fdk && fdk.form) p._setPoly = makePolyState(fdk.form, fdk.color);
+  }
+  if (rc.flags.dantesMorph && !p._setPoly && typeof DANTES_POLY_FORM !== 'undefined') {
+    p._setPoly = Object.assign({}, DANTES_POLY_FORM);
   }
   if (rc.flags.petReviveBuff && typeof player !== 'undefined' && p === player && p.pets) {
     d._rsPetReviveBuff = true;
@@ -6601,8 +6802,8 @@ function rsAuraTick() {
   }
 }
 
-// 受擊觸發（castOnHurt / hurtRapidfire / 傭兵 onDmgHeal）
-function rsOnHurt(ent, mob, dmgTaken, isPhysical) {
+// 受擊觸發（castOnHurt / hurtRapidfire / crushTornado / 傭兵 onDmgHeal）
+function rsOnHurt(ent, mob, dmgTaken, isPhysical, isHeavy) {
   if (!ent || !ent._rsCombat || !(dmgTaken > 0)) return;
   let rc = ent._rsCombat;
   let isPlayer = (typeof player !== 'undefined' && ent === player);
@@ -6639,6 +6840,19 @@ function rsOnHurt(ent, mob, dmgTaken, isPhysical) {
       }
     }
   }
+  // 🌪️ v4.65.10 長老的黑曜水晶球（crushTornado）：正確改於承受物理重擊時觸發免費龍捲風（不再誤掛於攻擊端）
+  if (isPhysical && isHeavy && Array.isArray(rc.procs)) {
+    for (const pRec of rc.procs) {
+      if (pRec.procs && pRec.procs.crushTornado && Math.random() * 100 < pRec.procs.crushTornado.rate) {
+        let _ctTarget = (mob && mob.curHp > 0 && !mob._dead) ? mob : (typeof mapState !== 'undefined' && Array.isArray(mapState.mobs) ? mapState.mobs.find(m => m && m.curHp > 0 && !m._dead) : null);
+        if (_ctTarget) {
+          let who = isPlayer ? '' : `協力·${ent._allyName || '傭兵'}·`;
+          if (typeof logCombat === 'function') logCombat(`<span class="font-bold" style="color:#86efac;text-shadow:0 0 6px #16a34a;">【${who}${pRec.name}】</span>承受重擊激發黑曜風暴，龍捲風席捲敵陣！`, 'player-special');
+          _rsCastFreeSkillOnTarget(ent, _ctTarget, 'sk_tornado', pRec.hostEn || 0, DB.items[pRec.id] || { n: pRec.name });
+        }
+      }
+    }
+  }
   // 符文之語【鐵壁反震】：將負 AC 絕對值×0.8 + DR×1.5 轉為受擊固定反擊傷
   if (rc.runewords && rc.runewords.rw_iron_thorns && mob && mob.curHp > 0 && !mob._dead) {
     let d = ent.d || {};
@@ -6660,13 +6874,12 @@ function rsOnHurt(ent, mob, dmgTaken, isPhysical) {
   }
 }
 
-// 擊殺觸發（killHealHp / killTeamHealPct / necroBook / rw_plague_spread / mod_rampage）
+// 擊殺觸發（killHealHp / killHealMp / rw_plague_spread；necroBook 團隊回血與骷髏復生已由 js/23-summons.js necroBookOnKill 統一接管防重複補血）
 function rsOnKill(mob) {
   if (!mob) return;
   if (typeof player !== 'undefined' && player && !player.dead && player.hp > 0 && player._rsCombat) {
     let rc = player._rsCombat;
     let n = rc.nums;
-    let fl = rc.flags;
     if (n.killHealHp > 0) {
       let _ov = Math.max(0, player.hp + n.killHealHp - (player.mhp || 1));
       player.hp = Math.min(player.mhp || 1, player.hp + n.killHealHp);
@@ -6674,18 +6887,6 @@ function rsOnKill(mob) {
     }
     if (n.killHealMp > 0) {
       player.mp = Math.min(player.mmp || 0, (player.mp || 0) + n.killHealMp);
-    }
-    if (fl.necroBook && mob.race !== '建築') {
-      let pct = Math.max(0.005, (n.killTeamHealPct || 1) / 100);
-      let ph = Math.max(1, Math.floor((player.mhp || 1) * pct));
-      let _ov = Math.max(0, player.hp + ph - (player.mhp || 1));
-      player.hp = Math.min(player.mhp || 1, player.hp + ph);
-      if (_ov > 0) rsAddOverhealShield(player, _ov);
-      if (Array.isArray(player.allies)) {
-        player.allies.forEach(a => {
-          if (a && !a._downed && (a.curHp || 0) > 0) a.curHp = Math.min(a.mhp || 1, a.curHp + Math.max(1, Math.floor((a.mhp || 1) * pct)));
-        });
-      }
     }
     // 符文之語【瘟疫擴散】：將死亡目標剩餘流血/中毒/灼燒 100% 傳染給另 1 名敵人
     if (rc.runewords && rc.runewords.rw_plague_spread && mob.st && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)) {
