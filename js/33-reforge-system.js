@@ -1,10 +1,10 @@
 // ============================================================
-// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 3.0（神話開端 v4.65.18）
+// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 3.0（神話開端 v4.65.19）
 //   • 七階品階：一般(白)→罕見(綠)→稀有(藍)→英雄(紫)→傳說(金)→神話(紅)→創世(炫金)
 //   • 品階×祝福槽位與檔位限制：普通1槽T1｜罕見～稀有1/2槽T2｜英雄～傳說2/3槽T3｜神話3/4槽T4（內衣暫豁免）
 //   • 雙軌鎖定倍率：金幣 ×1/2/4/8、材料與創世能量 ×1/2/3/4；10抽保底綁定裝備UID＋檔位
 //   • 創世能量計量池：專責 T4 太初重鑄（傳說精粹1 / 龍心·死神氣息·吉爾塔斯思念5）
-//   • 神聖祝福儀式（限英雄以上＋光龍材料）與天然祝福轉移（30%金幣免材，防鍛造繼承繞道）
+//   • 神聖祝福儀式（罕見以上可用；英雄以上含光龍材料）與天然祝福轉移（30%金幣免材，防鍛造繼承繞道）
 //   • 舊存檔超槽封印＋品階壓制＋一次性免費改選＆素材補償拆解
 // ============================================================
 'use strict';
@@ -40,8 +40,40 @@ const GENESIS_ENERGY_SOURCES = [
   { id: 'mat_giltas_thought',    name: '吉爾塔斯的思念', points: 5, color: '#c084fc' }
 ];
 
-// ✨ 神聖祝福儀式（限英雄以上＋光龍材料；100% 成功、不爆裝、不洗強化／詞綴；防繞道標記 blessSrc）
+// ✨ 神聖祝福儀式（罕見以上可用；英雄以上含光龍材料；100% 成功、不爆裝、不洗強化／詞綴；防繞道標記 blessSrc）
 const REFORGE_BLESS_RITE_CONFIG = {
+  uncommon: {
+    grade: 'uncommon',
+    label: '罕見（綠）',
+    gold: 3000000,
+    transferGold: 900000,
+    materials: [
+      { id: 'mat_black_blood',        name: '黑色血痕',     count: 100 },
+      { id: 'sherine_crystal',        name: '席琳結晶',     count: 30 },
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 3 }
+    ],
+    classicMaterials: [
+      { id: 'mat_black_blood',        name: '黑色血痕',     count: 100 },
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 6 },
+      { id: 'new_item_150',           name: '魔法寶石',     count: 30 }
+    ]
+  },
+  rare: {
+    grade: 'rare',
+    label: '稀有（藍）',
+    gold: 10000000,
+    transferGold: 3000000,
+    materials: [
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 10 },
+      { id: 'sherine_crystal',        name: '席琳結晶',     count: 80 },
+      { id: 'mat_black_blood',        name: '黑色血痕',     count: 200 }
+    ],
+    classicMaterials: [
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 15 },
+      { id: 'mat_grade_hero_soul',    name: '英雄武器之魂', count: 3 },
+      { id: 'mat_black_blood',        name: '黑色血痕',     count: 200 }
+    ]
+  },
   hero: {
     grade: 'hero',
     label: '英雄（紫）',
@@ -920,7 +952,7 @@ function dismantleLegacySealedAffix(slotIdx) {
   return (typeof runItemTransaction === 'function') ? runItemTransaction('舊詞綴補償拆解', _run) : _run();
 }
 
-// ✨ 路線 A：神聖祝福儀式（限英雄以上＋光龍材料；100% 成功、不爆裝、不洗強化／詞綴）
+// ✨ 路線 A：神聖祝福儀式（罕見以上可用；英雄以上含光龍材料；100% 成功、不爆裝、不洗強化／詞綴）
 function _blessRiteMaterials(cfg) {
   if (!cfg) return [];
   if (typeof isClassicDeSherine === 'function' && isClassicDeSherine() && Array.isArray(cfg.classicMaterials)) {
@@ -947,7 +979,7 @@ function executeBlessingRite() {
   let g = getReforgeGrade(item);
   let cfg = REFORGE_BLESS_RITE_CONFIG[g];
   if (!cfg) {
-    if (typeof alertSysMsg === 'function') alertSysMsg('僅【英雄・紫】以上品階裝備可進行神聖祝福儀式（罕見／稀有請透過打怪直落或鍛造取得天然祝福）。');
+    if (typeof alertSysMsg === 'function') alertSysMsg('僅【罕見・綠】以上品階裝備可進行神聖祝福儀式（普通裝備祝福不額外開槽）。');
     return false;
   }
   if ((player.gold || 0) < cfg.gold) {
@@ -1004,7 +1036,7 @@ function executeBlessingRite() {
   return (typeof runItemTransaction === 'function') ? runItemTransaction('神聖祝福儀式', _run) : _run();
 }
 
-// 🔁 路線 B：天然祝福轉移（限英雄以上・免光龍材料・金幣 30%；消耗同品階同大類天然祝福裝，排除已鑲嵌遺物石者並低價值優先排序）
+// 🔁 路線 B：天然祝福轉移（罕見以上可用・免儀式材料・金幣 30%；消耗同品階同大類天然祝福裝，排除已鑲嵌遺物石者並低價值優先排序）
 function _donorValueScore(it) {
   if (!it) return 0;
   return (Number(it.en) || 0) * 100
@@ -2142,7 +2174,7 @@ function renderReforgeMasterUI(targetContainer) {
       </div>
     `;
 
-    // ✨ 神聖祝福儀式（路線 A）＋ 天然祝福轉移（路線 B）：僅限英雄以上未祝福裝備
+    // ✨ 神聖祝福儀式（路線 A）＋ 天然祝福轉移（路線 B）：罕見以上未祝福裝備可用
     if (canItemBlessRite(selectedItem)) {
       let bCfg = REFORGE_BLESS_RITE_CONFIG[selGrade.key];
       let bMats = _blessRiteMaterials(bCfg);
@@ -2164,7 +2196,7 @@ function renderReforgeMasterUI(targetContainer) {
             }).join('')}
           </div>
           <div style="font-size:11px;color:#cbd5e1;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(125,211,252,0.3);display:flex;flex-direction:column;gap:5px;">
-            <div>🔁 路線 B 天然祝福轉移（免光龍材料・金幣 <b style="color:${(player.gold || 0) >= bCfg.transferGold ? '#fde047' : '#f87171'};">${bCfg.transferGold.toLocaleString()}</b>｜依低價值排序・自動排除已鑲嵌遺物石）：</div>
+            <div>🔁 路線 B 天然祝福轉移（免儀式材料・金幣 <b style="color:${(player.gold || 0) >= bCfg.transferGold ? '#fde047' : '#f87171'};">${bCfg.transferGold.toLocaleString()}</b>｜依低價值排序・自動排除已鑲嵌遺物石）：</div>
             ${donors.length ? `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-height:92px;overflow-y:auto;padding:2px 0;">${donors.map(dn => {
               let dDef = (typeof DB !== 'undefined' && DB.items && DB.items[dn.id]) || {};
               let dName = (dn.en ? '+' + dn.en + ' ' : '') + (dDef.n || dn.id);
