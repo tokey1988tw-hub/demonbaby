@@ -663,8 +663,8 @@ function spiritAttackOnce(s, t, owner) {
         if (_rsSpShare.shareCrit > 0 && Math.random() * 100 < _rsSpShare.shareCrit) mult *= (1 + Math.max(25, _rsSpShare.shareCritDmg) / 100);
     }
     if (s._king && owner && owner.d) {
-        let _ownerEndgamePct = Math.max(owner.d.meleeDmgPct || 0, owner.d.rangedDmgPct || 0);
-        if (_ownerEndgamePct > 0) mult *= (1 + _ownerEndgamePct / 150);   // 🧝 精靈精通：精靈王繼承主人重鑄／遺物傷害倍率
+        let _ownerEndgamePct = Math.max(owner.d.meleeDmgPct || 0, owner.d.rangedDmgPct || 0) + Math.min(220, Math.max(0, owner.d.reforgePhysDmgPct || 0));
+        if (_ownerEndgamePct > 0) mult *= (1 + _ownerEndgamePct / 150);   // 🧝 精靈精通：精靈王繼承主人重鑄／遺物傷害倍率（含重鑄 4.0 物理獨立乘區）
     }
     const dmg = summonElementDamage(spec.dice || [1, 40], s.ele, t, flat + _sgb.dmg + ((_ia && _ia.royalEd) || 0) + ((_ia && _ia.mel) || 0), mult, mrPen);   // 👑 灼熱武器：魔法型屬性精靈的一般攻擊亦取得全隊額外傷害；🔥 v3.8.3 舞躍之火近距離傷害+3（屬性精靈一般攻擊視為近距離）
     t.justHit = (s.ele && s.ele !== 'none') ? s.ele : 'magic';

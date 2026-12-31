@@ -74,42 +74,194 @@ function antHelperEarthResistanceBonus(value) {
 function antHelperGuardReductionPercent(magicResistance) {
     return Math.min(20, Math.floor((magicResistance || 0) * 0.10));
 }
-// 💰 奇岩黑市重鑄詞綴 2.0（v4.4）：單一真相函式，武器／副手武器／防具飾品三處呼叫同一份邏輯。
-//   支援全部 33 種神話時代詞綴＋品階共鳴（3 神話+ 額外 +10%、3 創世或 4 神話+ 額外 +20%），並 100% 向下相容舊存檔詞綴。
-function applyReforgeAffixes(d, p, affixes, item) {
-    if (item) { item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
-    if (!affixes || !Array.isArray(affixes)) return;
-    let _effAff = (item && affixes === item.reforgeAffixes && typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(item) : affixes;
-    if (!_effAff || !_effAff.length) return;
-    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(_effAff).bonusPct || 0) : 0;
-    let _rm = 1 + _resBonus / 100;
-    let sv = v => Math.round((Number(v) || 0) * _rm);
-    let sf = v => Math.round((Number(v) || 0) * _rm * 100) / 100;
-    _effAff.forEach(aff => {
-        if (!aff || !aff.key) return;
-        if (aff.key === 'physDmgBonus') { let _v = sv(aff.val); d.meleeDmg += _v; d.rangedDmg += _v; }
-        else if (aff.key === 'physDmgPct') { let _v = sv(aff.val); d.meleeDmgPct += _v; d.rangedDmgPct += _v; }
-        else if (aff.key === 'strScaleDmg') { d.meleeDmg += Math.floor(Math.min(100, d.str || 0) * sf(aff.coef || 1.0)); }
-        else if (aff.key === 'dexScaleDmg') { d.rangedDmg += Math.floor(Math.min(100, d.dex || 0) * sf(aff.coef || 1.0)); }
-        else if (aff.key === 'physCritRate') { let _v = sv(aff.val); d.meleeCrit += _v; d.rangedCrit += _v; }
-        else if (aff.key === 'physCritDmg') { let _v = sv(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
+// 💰 奇岩黑市重鑄詞綴 4.0（Phase 1）：全身統一匯總引擎
+//   • 物魔屬性連動統一分段至 500（1~100 全額、101~300 折半、301~500 四分之一；500 屬性等效 250）
+//   • 同 Key 全身軟衰減 DR-Stack（依高至低排序：第 1~3 條 100%、第 4~5 條 70%、第 6~7 條 50%、第 8 條+ 30%；固定值不衰減）
+//   • 全身重鑄硬頂＋物理／魔法獨立乘區對齊（reforgePhysDmgPct / reforgeMagicDmgPct）＋ 100% 向下相容舊存檔
+const REFORGE_DR_STACK_WEIGHTS = [1.0, 1.0, 1.0, 0.7, 0.7, 0.5, 0.5];
+const REFORGE_DR_STACK_KEYS = new Set([
+    'physDmgPct', 'magicDmgPct', 'physCritRate', 'physCritDmg', 'magicCritRate', 'magicCritDmg',
+    'comboRate', 'vampPct', 'bossSlayer', 'bossSlayerAcc',
+    'drPct', 'magicDr', 'allElemRes', 'er', 'stunResist', 'hasteFlow',
+    'allDmgPct', 'dualCrit', 'mpFlow', 'goldDrop', 'expGain', 'dropRate'
+]);
+const REFORGE_GLOBAL_CAPS = {
+    physDmgPct: 220,
+    magicDmgPct: 180,
+    bossDmgPct: 150,
+    allDmgPct: 130,
+    drPct: 45,
+    vampPct: 0.12,
+    resNone: 60,
+    allElemRes: 160,
+    stunResist: 85,
+    moveSpeedPct: 60,
+    mpReduce: 50,
+    goldDrop: 300,
+    expGain: 150,
+    dropRate: 200
+};
+function _reforgeDrWeight(rankIdx) {
+    return (rankIdx >= 0 && rankIdx < REFORGE_DR_STACK_WEIGHTS.length) ? REFORGE_DR_STACK_WEIGHTS[rankIdx] : 0.3;
+}
+function reforgeEffectiveAttr(rawVal) {
+    let x = Math.max(0, Number(rawVal) || 0);
+    return Math.min(100, x) + Math.min(200, Math.max(0, x - 100)) * 0.5 + Math.min(200, Math.max(0, x - 300)) * 0.25;
+}
+function reforgePhysMult(d) {
+    let v = Math.min(REFORGE_GLOBAL_CAPS.physDmgPct, Math.max(0, Number(d && d.reforgePhysDmgPct) || 0));
+    return 1 + v / 100;
+}
+function _resetReforgeItemRuntime(item) {
+    if (!item) return;
+    item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0;
+    item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0;
+}
+function _resolveSingleReforgeAffix(aff) {
+    if (!aff || !aff.key) return aff;
+    if (typeof resolveCanonicalReforgeAffix === 'function') return resolveCanonicalReforgeAffix(aff);
+    return aff;
+}
+function _collectEquippedReforgeEntries(p) {
+    let entries = [];
+    if (!p || !p.eq) return entries;
+    let seen = new Set();
+    let orderedKeys = ['wpn', 'offwpn'].concat(Object.keys(p.eq).filter(k => k !== 'wpn' && k !== 'offwpn'));
+    for (let k of orderedKeys) {
+        let it = p.eq[k];
+        if (!it || seen.has(it)) continue;
+        seen.add(it);
+        _resetReforgeItemRuntime(it);
+        if (typeof DB !== 'undefined' && DB.items && !DB.items[it.id]) continue;
+        if (!Array.isArray(it.reforgeAffixes) || !it.reforgeAffixes.length) continue;
+        if (typeof getItemReforgeType === 'function' && !getItemReforgeType(it)) continue;
+        let effAffs = (typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(it) : it.reforgeAffixes.map(_resolveSingleReforgeAffix);
+        if (!effAffs || !effAffs.length) continue;
+        let resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(effAffs).bonusPct || 0) : 0;
+        let rm = 1 + resBonus / 100;
+        for (let aff of effAffs) {
+            if (aff && aff.key) entries.push({ item: it, slotKey: k, aff: aff, rm: rm });
+        }
+    }
+    return entries;
+}
+function applyEquippedReforgeAllStatsEarly(d, p) {
+    if (!d || !p || !p.eq) return;
+    let seen = new Set();
+    for (let k in p.eq) {
+        let it = p.eq[k];
+        if (!it || seen.has(it)) continue;
+        seen.add(it);
+        if (typeof DB !== 'undefined' && DB.items && !DB.items[it.id]) continue;
+        if (!Array.isArray(it.reforgeAffixes) || !it.reforgeAffixes.length) continue;
+        if (typeof getItemReforgeType === 'function' && !getItemReforgeType(it)) continue;
+        let effAffs = (typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(it) : it.reforgeAffixes.map(_resolveSingleReforgeAffix);
+        if (!effAffs || !effAffs.length) continue;
+        let resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(effAffs).bonusPct || 0) : 0;
+        let rm = 1 + resBonus / 100;
+        for (let aff of effAffs) {
+            if (!aff || aff.key !== 'allStats') continue;
+            let st = Math.round((Number(aff.val) || 0) * rm);
+            if (st > 0) { d.str += st; d.dex += st; d.con += st; d.int += st; d.wis += st; d.cha += st; }
+        }
+    }
+}
+function _applyReforgeEntriesUnified(d, p, entries, opts) {
+    if (!d || !Array.isArray(entries) || !entries.length) return;
+    let skipAllStats = !!(opts && opts.skipAllStats);
+    // 1. 計算 DR-Stack 權重（同名百分比詞綴依共鳴後數值由高至低排序；bossSlayer 與 bossSlayerAcc 共用同桶；mpFlow 依吃衰減的 val3 耗魔減免為主鍵）
+    let buckets = {};
+    for (let e of entries) {
+        let k = e.aff.key;
+        if (!REFORGE_DR_STACK_KEYS.has(k)) { e.drMult = 1.0; continue; }
+        let bk = (k === 'bossSlayer' || k === 'bossSlayerAcc') ? 'bossSlayer' : k;
+        if (!buckets[bk]) buckets[bk] = [];
+        buckets[bk].push(e);
+    }
+    for (let bk in buckets) {
+        let arr = buckets[bk];
+        arr.sort((a, b) => {
+            if (bk === 'mpFlow') {
+                let av3 = (Number(a.aff.val3) || 0) * a.rm;
+                let bv3 = (Number(b.aff.val3) || 0) * b.rm;
+                if (bv3 !== av3) return bv3 - av3;
+            }
+            let av = (Number(a.aff.val) || 0) * a.rm;
+            let bv = (Number(b.aff.val) || 0) * b.rm;
+            if (bv !== av) return bv - av;
+            let av2 = (Number(a.aff.val2) || 0) * a.rm;
+            let bv2 = (Number(b.aff.val2) || 0) * b.rm;
+            if (bv2 !== av2) return bv2 - av2;
+            return ((Number(b.aff.val3) || 0) * b.rm) - ((Number(a.aff.val3) || 0) * a.rm);
+        });
+        for (let i = 0; i < arr.length; i++) arr[i].drMult = _reforgeDrWeight(i);
+    }
+
+    // 2. 全身重鑄硬頂累加器（確保每條詞綴與裝備實例欄位皆同步受上限保護，並以定點進位杜絕 IEEE-754 浮點誤差）
+    let totals = {
+        physDmgPct: 0, magicDmgPct: 0, bossDmgPct: 0, allDmgPct: 0, drPct: 0,
+        vampPct: 0, resNone: 0, allElemRes: 0, stunResist: 0, moveSpeedPct: 0,
+        mpReduce: 0, goldDrop: 0, expGain: 0, dropRate: 0
+    };
+    let _roundScale = (v, scale) => Math.round((Number(v) || 0) * scale) / scale;
+    let _addDec = (base, delta, scale) => _roundScale((Number(base) || 0) + (Number(delta) || 0), scale);
+    let capAdd = (bucket, delta, scale) => {
+        let sc = scale || 1;
+        let raw = _roundScale(delta, sc);
+        if (raw <= 0) return 0;
+        let cur = totals[bucket] || 0;
+        let cap = REFORGE_GLOBAL_CAPS[bucket];
+        if (cap == null) { totals[bucket] = _roundScale(cur + raw, sc); return raw; }
+        let room = Math.max(0, _roundScale(cap - cur, sc));
+        let applied = Math.min(room, raw);
+        totals[bucket] = _roundScale(cur + applied, sc);
+        return applied;
+    };
+
+    // 按 DR 順序套用（同權重依共鳴後數值由高至低，確保高數值詞綴優先消耗硬頂預算）
+    let ordered = entries.slice().sort((a, b) => {
+        if (b.drMult !== a.drMult) return b.drMult - a.drMult;
+        return ((Number(b.aff.val) || 0) * b.rm) - ((Number(a.aff.val) || 0) * a.rm);
+    });
+    for (let e of ordered) {
+        let aff = e.aff, item = e.item, rm = e.rm, dm = e.drMult;
+        let svFlat = v => Math.round((Number(v) || 0) * rm);
+        let sfFlat = v => Math.round((Number(v) || 0) * rm * 100) / 100;
+        let svDr = v => Math.round((Number(v) || 0) * rm * dm * 10) / 10;
+        let svDrInt = v => Math.round((Number(v) || 0) * rm * dm);
+
+        if (aff.key === 'physDmgBonus') { let _v = svFlat(aff.val); d.meleeDmg += _v; d.rangedDmg += _v; }
+        else if (aff.key === 'physDmgPct') {
+            let _v = capAdd('physDmgPct', svDr(aff.val), 100);
+            d.reforgePhysDmgPct = _addDec(d.reforgePhysDmgPct, _v, 100);
+        }
+        else if (aff.key === 'strScaleDmg') { d.meleeDmg += Math.floor(reforgeEffectiveAttr(d.str) * sfFlat(aff.coef || 1.0)); }
+        else if (aff.key === 'dexScaleDmg') { d.rangedDmg += Math.floor(reforgeEffectiveAttr(d.dex) * sfFlat(aff.coef || 1.0)); }
+        else if (aff.key === 'physCritRate') {
+            let _v = svDr(aff.val);
+            d.meleeCrit = _addDec(d.meleeCrit, _v, 100);
+            d.rangedCrit = _addDec(d.rangedCrit, _v, 100);
+        }
+        else if (aff.key === 'physCritDmg') { let _v = svDrInt(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
         else if (aff.key === 'trueDmgPierce') {
-            // 🛡️ 硬皮 2.0：依詞綴品階對應新表（舊存檔無痛轉換，不爆表）
             let _tpCfg = null;
             if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
                 let _tpDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'trueDmgPierce');
                 if (_tpDef && aff.tier && _tpDef[aff.tier]) _tpCfg = _tpDef[aff.tier];
             }
-            let _hitV = _tpCfg ? _tpCfg.val : Math.min(10, Number(aff.val) || 0);
+            let _hitV = _tpCfg ? _tpCfg.val : Math.min(12, Number(aff.val) || 0);
             let _penV = _tpCfg ? _tpCfg.pierce : Math.min(28, Number(aff.pierce) || 0);
-            let _dmg2 = _tpCfg ? (_tpCfg.val2 || 0) : Math.min(5, Number(aff.val2) || 0);
-            d.extraHit += sv(_hitV);
+            let _dmg2 = _tpCfg ? (_tpCfg.val2 || 0) : Math.min(10, Number(aff.val2) || 0);
+            d.extraHit += svFlat(_hitV);
             if (item) {
-                let _pts = Math.min(28, Math.round(_penV * _rm));
+                let _pts = Math.min(28, Math.round(_penV * rm));
                 item.hardSkinPenPts = Math.max(item.hardSkinPenPts || 0, _pts);
                 item.hardSkinIgnorePct = item.hardSkinPenPts / 100;
             }
-            if (_dmg2) d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(_dmg2);
+            if (_dmg2) {
+                let _ad = capAdd('allDmgPct', svFlat(_dmg2), 100);
+                d.reforgeAllDmgPct = _addDec(d.reforgeAllDmgPct, _ad, 100);
+            }
         }
         else if (aff.key === 'sunderStrike') {
             let _ssCfg = null;
@@ -117,6 +269,7 @@ function applyReforgeAffixes(d, p, affixes, item) {
                 let _ssDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'sunderStrike');
                 if (_ssDef && aff.tier && _ssDef[aff.tier]) _ssCfg = _ssDef[aff.tier];
             }
+            // 🛡️ 僅 dmgPct 吃共鳴乘數；觸發率、層數、上限、ICD 絕不膨脹
             let _ch = _ssCfg ? _ssCfg.chance : (Number(aff.chance) || 20);
             let _st = _ssCfg ? _ssCfg.stacks : (Number(aff.stacks) || 1);
             let _cp = _ssCfg ? _ssCfg.cap : (Number(aff.cap) || 4);
@@ -124,7 +277,7 @@ function applyReforgeAffixes(d, p, affixes, item) {
             let _dp = _ssCfg ? _ssCfg.dmgPct : (Number(aff.dmgPct) || 2);
             if (item) {
                 let _prev = item.sunderAffix;
-                let _scaledDmg = sv(_dp);
+                let _scaledDmg = svFlat(_dp);
                 let _ord = (typeof REFORGE_TIER_ORDER !== 'undefined') ? REFORGE_TIER_ORDER : ['genesis','mythic','gold','purple','blue','green','white'];
                 let _newRank = aff.tier ? _ord.indexOf(aff.tier) : 99;
                 let _oldRank = (_prev && _prev.tier) ? _ord.indexOf(_prev.tier) : 99;
@@ -137,81 +290,138 @@ function applyReforgeAffixes(d, p, affixes, item) {
         }
         else if (aff.key === 'comboRate') {
             if (aff.val2) {
-                let _cv = sv(aff.val); d.meleeCrit += _cv; d.rangedCrit += _cv;
-                d.atkSpdPct = (d.atkSpdPct || 0) + sv(aff.val2);
+                let _cv = svDr(aff.val);
+                d.meleeCrit = _addDec(d.meleeCrit, _cv, 100);
+                d.rangedCrit = _addDec(d.rangedCrit, _cv, 100);
+                d.atkSpdPct = (d.atkSpdPct || 0) + svDrInt(aff.val2);
             } else {
-                let _lv = Math.floor(sv(aff.val) / 2); d.meleeCrit += _lv; d.rangedCrit += _lv;
+                let _lv = Math.floor(svDr(aff.val) / 2);
+                d.meleeCrit = _addDec(d.meleeCrit, _lv, 100);
+                d.rangedCrit = _addDec(d.rangedCrit, _lv, 100);
             }
         }
         else if (aff.key === 'vampPct') {
-            let _vp = sf(aff.val) / 100;
-            d.vampPct = (d.vampPct || 0) + _vp;
-            d.reforgeSpellVamp = (d.reforgeSpellVamp || 0) + _vp;
-            if (item) item.reforgeVampPct = (item.reforgeVampPct || 0) + _vp;
+            let _rawVp = Math.round((Number(aff.val) || 0) * rm * dm * 100) / 10000;
+            let _vp = capAdd('vampPct', _rawVp, 10000);
+            d.vampPct = _addDec(d.vampPct, _vp, 10000);
+            d.reforgeSpellVamp = _addDec(d.reforgeSpellVamp, _vp, 10000);
+            if (item) item.reforgeVampPct = _addDec(item.reforgeVampPct, _vp, 10000);
         }
-        else if (aff.key === 'magicDmg') { d.magicDmg += sv(aff.val); }
-        else if (aff.key === 'magicDmgPct') { d.reforgeMagicDmgPct = (d.reforgeMagicDmgPct || 0) + sv(aff.val); }
+        else if (aff.key === 'magicDmg') { d.magicDmg += svFlat(aff.val); }
+        else if (aff.key === 'magicDmgPct') {
+            let _v = capAdd('magicDmgPct', svDr(aff.val), 100);
+            d.reforgeMagicDmgPct = _addDec(d.reforgeMagicDmgPct, _v, 100);
+        }
         else if (aff.key === 'intScaleMagic') {
-            d.magicDmg += Math.floor((d.int || 0) * sf(aff.coef || 1.0));
-            if (aff.val2) d.extraMp = (d.extraMp || 0) + sv(aff.val2);
+            d.magicDmg += Math.floor(reforgeEffectiveAttr(d.int) * sfFlat(aff.coef || 1.0));
+            if (aff.val2) d.extraMp = (d.extraMp || 0) + svFlat(aff.val2);
         }
-        else if (aff.key === 'magicCritRate') { d.magicCrit = (d.magicCrit || 0) + sv(aff.val); }
-        else if (aff.key === 'magicCritDmg') { d.magicCritDmg = (d.magicCritDmg || 0) + sv(aff.val); }
+        else if (aff.key === 'magicCritRate') { d.magicCrit = _addDec(d.magicCrit, svDr(aff.val), 100); }
+        else if (aff.key === 'magicCritDmg') { d.magicCritDmg = (d.magicCritDmg || 0) + svDrInt(aff.val); }
         else if (aff.key === 'magicPierce') {
-            d.magicHit = (d.magicHit || 0) + sv(aff.val);
-            d.reforgeIgnoreMrPct = (d.reforgeIgnoreMrPct || 0) + sv(aff.pierce || 0);
+            d.magicHit = (d.magicHit || 0) + svFlat(aff.val);
+            d.reforgeIgnoreMrPct = (d.reforgeIgnoreMrPct || 0) + svFlat(aff.pierce || 0);
         }
         else if (aff.key === 'bossSlayer' || aff.key === 'bossSlayerAcc') {
-            d.reforgeBossDmgPct = (d.reforgeBossDmgPct || 0) + sv(aff.val);
+            let _v = capAdd('bossDmgPct', svDr(aff.val), 100);
+            d.reforgeBossDmgPct = _addDec(d.reforgeBossDmgPct, _v, 100);
         }
-        else if (aff.key === 'dr') { d.dr += sv(aff.val); }
-        else if (aff.key === 'ac') { d.ac -= sv(aff.val); }
-        else if (aff.key === 'drPct') { d.reforgeDrPct = (d.reforgeDrPct || 0) + sv(aff.val); }
+        else if (aff.key === 'dr') { d.dr += svFlat(aff.val); }
+        else if (aff.key === 'ac') { d.ac -= svFlat(aff.val); }
+        else if (aff.key === 'drPct') {
+            let _v = capAdd('drPct', svDr(aff.val), 100);
+            d.reforgeDrPct = _addDec(d.reforgeDrPct, _v, 100);
+        }
         else if (aff.key === 'magicDr') {
-            d.resNone = (d.resNone || 0) + sv(aff.val);
-            if (aff.val2) d.mr = (d.mr || 0) + sv(aff.val2);
+            let _rn = capAdd('resNone', svDr(aff.val), 100);
+            d.resNone = _addDec(d.resNone, _rn, 100);
+            if (aff.val2) d.mr = (d.mr || 0) + svFlat(aff.val2);
         }
         else if (aff.key === 'allElemRes') {
-            let _er = sv(aff.val);
+            let _er = capAdd('allElemRes', svDrInt(aff.val), 1);
             d.resFire = (d.resFire || 0) + _er; d.resWater = (d.resWater || 0) + _er;
             d.resEarth = (d.resEarth || 0) + _er; d.resWind = (d.resWind || 0) + _er;
         }
-        else if (aff.key === 'er') { d.er += sv(aff.val); }
-        else if (aff.key === 'mhp') { p.mhp += sv(aff.val); }
+        else if (aff.key === 'er') { d.er = _addDec(d.er, svDr(aff.val), 100); }
+        else if (aff.key === 'mhp') { if (p) p.mhp += svFlat(aff.val); }
         else if (aff.key === 'stunResist') {
-            let _sr = sv(aff.val);
-            d.stunResist = (d.stunResist || 0) + _sr;
-            d.freezeResist = (d.freezeResist || 0) + _sr;
-            d.paralyzeResist = (d.paralyzeResist || 0) + _sr;
-            d.sleepResist = (d.sleepResist || 0) + _sr;
-            d.abnormalResist = (d.abnormalResist || 0) + _sr;
+            let _sr = capAdd('stunResist', svDr(aff.val), 100);
+            d.stunResist = _addDec(d.stunResist, _sr, 100);
+            d.freezeResist = _addDec(d.freezeResist, _sr, 100);
+            d.paralyzeResist = _addDec(d.paralyzeResist, _sr, 100);
+            d.sleepResist = _addDec(d.sleepResist, _sr, 100);
+            d.abnormalResist = _addDec(d.abnormalResist, _sr, 100);
             if (item) {
-                item.stunResist = (item.stunResist || 0) + _sr;
-                item.freezeResist = (item.freezeResist || 0) + _sr;
-                item.paralyzeResist = (item.paralyzeResist || 0) + _sr;
-                item.sleepResist = (item.sleepResist || 0) + _sr;
+                item.stunResist = _addDec(item.stunResist, _sr, 100);
+                item.freezeResist = _addDec(item.freezeResist, _sr, 100);
+                item.paralyzeResist = _addDec(item.paralyzeResist, _sr, 100);
+                item.sleepResist = _addDec(item.sleepResist, _sr, 100);
             }
         }
         else if (aff.key === 'hasteFlow') {
-            d.atkSpdPct = (d.atkSpdPct || 0) + sv(aff.val);
-            if (aff.val2) d.moveSpeedPct = (d.moveSpeedPct || 0) + sv(aff.val2);
+            d.atkSpdPct = (d.atkSpdPct || 0) + svDrInt(aff.val);
+            if (aff.val2) {
+                let _mv = capAdd('moveSpeedPct', svDrInt(aff.val2), 1);
+                d.moveSpeedPct = (d.moveSpeedPct || 0) + _mv;
+            }
         }
-        else if (aff.key === 'allDmgPct') { d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(aff.val); }
+        else if (aff.key === 'allDmgPct') {
+            let _v = capAdd('allDmgPct', svDr(aff.val), 100);
+            d.reforgeAllDmgPct = _addDec(d.reforgeAllDmgPct, _v, 100);
+        }
         else if (aff.key === 'dualCrit') {
-            let _cr = sv(aff.val), _cd = sv(aff.val2 || 0);
-            d.meleeCrit += _cr; d.rangedCrit += _cr; d.magicCrit += _cr;
+            let _cr = svDr(aff.val), _cd = svDrInt(aff.val2 || 0);
+            d.meleeCrit = _addDec(d.meleeCrit, _cr, 100);
+            d.rangedCrit = _addDec(d.rangedCrit, _cr, 100);
+            d.magicCrit = _addDec(d.magicCrit, _cr, 100);
             d.meleeCritDmg += _cd; d.rangedCritDmg += _cd; d.magicCritDmg += _cd;
         }
         else if (aff.key === 'mpFlow') {
-            p.mmp += sv(aff.val);
-            if (aff.val2) d.mpR = (d.mpR || 0) + sv(aff.val2);
-            if (aff.val3) d.mpReduce = (d.mpReduce || 0) + sv(aff.val3);
+            if (p) p.mmp += svFlat(aff.val);
+            if (aff.val2) d.mpR = (d.mpR || 0) + svFlat(aff.val2);
+            if (aff.val3) {
+                let _mr = capAdd('mpReduce', svDr(aff.val3), 100);
+                d.mpReduce = _addDec(d.mpReduce, _mr, 100);
+            }
         }
-        else if (aff.key === 'goldDrop') { d.goldDropBonus = (d.goldDropBonus || 0) + sv(aff.val); }
-        else if (aff.key === 'expGain') { d.expGainBonus = (d.expGainBonus || 0) + sv(aff.val); }
-        else if (aff.key === 'dropRate') { d.dropRateBonus = (d.dropRateBonus || 0) + sv(aff.val); }
-        else if (aff.key === 'allStats') { let _st = sv(aff.val); d.str += _st; d.dex += _st; d.con += _st; d.int += _st; d.wis += _st; d.cha += _st; }
-    });
+        else if (aff.key === 'goldDrop') {
+            let _gd = capAdd('goldDrop', svDrInt(aff.val), 1);
+            d.goldDropBonus = (d.goldDropBonus || 0) + _gd;
+        }
+        else if (aff.key === 'expGain') {
+            let _eg = capAdd('expGain', svDrInt(aff.val), 1);
+            d.expGainBonus = (d.expGainBonus || 0) + _eg;
+        }
+        else if (aff.key === 'dropRate') {
+            let _dr = capAdd('dropRate', svDrInt(aff.val), 1);
+            d.dropRateBonus = (d.dropRateBonus || 0) + _dr;
+        }
+        else if (aff.key === 'allStats' && !skipAllStats) {
+            let _st = svFlat(aff.val); d.str += _st; d.dex += _st; d.con += _st; d.int += _st; d.wis += _st; d.cha += _st;
+        }
+    }
+    d._reforgeSummary = totals;
+}
+function applyAllEquippedReforgeAffixes(d, p, opts) {
+    let entries = _collectEquippedReforgeEntries(p);
+    if (!entries.length) {
+        if (d) d._reforgeSummary = null;
+        return;
+    }
+    _applyReforgeEntriesUnified(d, p, entries, opts);
+}
+function applyReforgeAffixes(d, p, affixes, item) {
+    _resetReforgeItemRuntime(item);
+    if (!affixes || !Array.isArray(affixes)) return;
+    let isCanonicalItem = !!(item && affixes === item.reforgeAffixes);
+    let _effAff = (isCanonicalItem && typeof getEffectiveReforgeAffixes === 'function')
+        ? getEffectiveReforgeAffixes(item)
+        : affixes.map(a => (a && a.key ? _resolveSingleReforgeAffix(a) : null)).filter(Boolean);
+    if (!_effAff || !_effAff.length) return;
+    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(_effAff).bonusPct || 0) : 0;
+    let _rm = 1 + _resBonus / 100;
+    let entries = _effAff.map(aff => ({ item: item || null, slotKey: 'single', aff: aff, rm: _rm }));
+    _applyReforgeEntriesUnified(d, p, entries, { skipAllStats: false });
 }
 // 👑 亞丁城遺物突破（武器）：固定傷害%加成，不走詞綴系統（見 js/36 RELIC_WEAPON_STAR_BONUS）。
 function applyRelicWeaponBonus(d, item) {
@@ -305,8 +515,8 @@ function recomputeStats() {
     d.immSilence = false;    // 🏺 v3.5.27 免疫沉默（被敲爛的半邊頭盔·js/04 怪物沉默魔法攔截）
     d.resNone = 0;           // 🛡️ v3.3.29 無屬性抗性（取代舊「無屬性魔法傷害減少%」magicDrNonEle）：只作用於魔法傷害·減免公式同屬性抗性(effResistPct)
     // 💰 v4.4 奇岩黑市重鑄 2.0 衍生倍率歸零（卸下／洗掉時必清，絕不殘留）
-    d.reforgeMagicDmgPct = 0; d.reforgeAllDmgPct = 0; d.reforgeBossDmgPct = 0;
-    d.reforgeIgnoreMrPct = 0; d.reforgeDrPct = 0; d.reforgeSpellVamp = 0;
+    d.reforgePhysDmgPct = 0; d.reforgeMagicDmgPct = 0; d.reforgeAllDmgPct = 0; d.reforgeBossDmgPct = 0;
+    d.reforgeIgnoreMrPct = 0; d.reforgeDrPct = 0; d.reforgeSpellVamp = 0; d._reforgeSummary = null;
 
     // ===== Phase 1：先把所有「屬性(STR/DEX/INT/CON/WIS)」來源加總完畢 =====
     // 【修正】裝備與增益提供的屬性，必須在換算戰鬥數值「之前」全部計入，
@@ -416,6 +626,8 @@ function recomputeStats() {
         }
     }
 
+    // 💰 重鑄 4.0：飾品「全能神啟 allStats」提前併入六維，正確連動 500 超越紅利與武器屬性詞綴
+    applyEquippedReforgeAllStatsEarly(d, p);
     // 🎯 v4.59 六維屬性上限解除至 500（1~100 原查表與既有倍率鎖在 100，101~500 改為每 10 點 +1% 超越紅利，500 封頂 +40%）
     { let _ATTR_CAP = 500;
       d.str = Math.min(_ATTR_CAP, d.str); d.dex = Math.min(_ATTR_CAP, d.dex); d.int = Math.min(_ATTR_CAP, d.int);
@@ -601,9 +813,7 @@ function recomputeStats() {
         // 🔥 屬性詞綴（v3.0.77 五階制）：額外傷害+N、額外魔法點數+N（N=1/3/5/7/9·ATTR_AFFIX js/08）；一般攻擊轉屬性走 getWpnEle/elementCounterMult
         let _wAtt = getAttrAffix(p.eq.wpn.attr);
         if (_wAtt) { d.extraDmg += _wAtt.dmg; d.extraMp += _wAtt.mp; }
-        // 💰 奇岩重鑄詞綴（主手武器）
-        applyReforgeAffixes(d, p, p.eq.wpn.reforgeAffixes, p.eq.wpn);
-
+        // 💰 奇岩重鑄詞綴改由裝備迴圈後 applyAllEquippedReforgeAffixes 統一套用（支援全身 DR-Stack 排序與硬頂）
     }
 
     // ⚔️ 迅猛雙斧副手武器：祝福/遠古/屬性比照主武器計入 global d（與其他裝備一致疊加；玩家＋傭兵 buildAlly 換身共用本函式）。剋制屬性仍走 getPhysicalDmg 副手揮擊（用 offwpn 自身屬性）
@@ -611,7 +821,6 @@ function recomputeStats() {
         applyBlessStats(d, p.eq.offwpn.bless, 'wpn'); applyAncStats(d, p.eq.offwpn.anc, 'wpn', p);
         let _oAtt = getAttrAffix(p.eq.offwpn.attr);
         if (_oAtt) { d.extraDmg += _oAtt.dmg; d.extraMp += _oAtt.mp; }   // 🔥 副手屬性詞綴：額外傷害/魔法點數
-        applyReforgeAffixes(d, p, p.eq.offwpn.reforgeAffixes, p.eq.offwpn);   // 💰 奇岩重鑄詞綴（副手武器；修正舊版遺漏）
         applyRelicWeaponBonus(d, p.eq.offwpn);   // 👑 亞丁城遺物突破（副手武器，同一份邏輯不重複）
     }
 
@@ -717,7 +926,6 @@ d.mr += (baseMr + bonusMr);
         // 祝福的：防具→AC-1、傷害減免+1；飾品→AC-1、MR+1
         applyBlessStats(d, e.bless, (ed.slot==='ring'||ed.slot==='amulet'||ed.slot==='belt'||ed.slot==='ear') ? 'acc' : 'arm');   // 祝福的/詛咒的
         applyAncStats(d, e.anc, (ed.slot==='ring'||ed.slot==='amulet'||ed.slot==='belt'||ed.slot==='ear') ? 'acc' : 'arm', p);   // 遠古系變體能力
-        applyReforgeAffixes(d, p, e.reforgeAffixes, e);   // 💰 奇岩重鑄詞綴（防具／飾品；wpn 與 offwpn 已於上方各自處理，此迴圈已排除兩者不會重複計）
         applyRelicAffix(d, e);   // 👑 亞丁城遺物突破（防具／飾品；wpn 與 offwpn 已於上方各自處理）
         // 🔥 v3.0.77 屬性詞綴改版：只能存在於武器（額外傷害/魔法點數，於上方武器區塊計入）；舊防具/飾品屬性詞綴（元素抗性+MR）已廢除並由 loadGame 清除
         if(ed.set && !_setSeen[e.id]) { _setSeen[e.id] = true; setCheck[ed.set] = (setCheck[ed.set]||0) + 1; }   // 🔧 以「不重複物品」計件：兩枚同款戒指只算 1 件，杜絕灌水湊套裝
@@ -741,6 +949,9 @@ d.mr += (baseMr + bonusMr);
             }
         }
     }
+
+    // 💰 重鑄 4.0（Phase 1）：全身所有已裝備重鑄詞綴統一匯總（同 Key 軟衰減 DR-Stack ＋ 全身重鑄硬頂；allStats 已於 Phase 1 提前計入）
+    applyAllEquippedReforgeAffixes(d, p, { skipAllStats: true });
 
     // 🆕 物理職業基礎%傷害補強（縮小與幻術士奇古獸「繞過命中/迴避」的輸出差距，法師/幻術士本身走魔法輸出不補）
     const PHYS_BASE_DMG_PCT = 10;   // 🔧 調校鈕：可依平衡需求調整
@@ -1636,8 +1847,9 @@ function bossRelicAllDmgMult(p, target, isMagic) {
         if ((p._utBlessUntil || 0) > _t && typeof isAbyssDomainMap === 'function' && isAbyssDomainMap(_curMapDmg)) _domBossPct += 12;
         if ((p._utEyeRedUntil || 0) > _t) _domAllPct += 15;
         if ((p._utEyePurpleUntil || 0) > _t) _domAllPct += (isMagic ? 20 : 10);
-        // 💰 v4.4 黑市重鑄 2.0：魔法總傷%（奧術終極增幅）、全最終傷害%（神話全能增幅）、對頭目增傷%（弒神威壓／霸主制裁）
-        if (isMagic && p.d && p.d.reforgeMagicDmgPct > 0) mult *= (1 + p.d.reforgeMagicDmgPct / 100);
+        // 💰 重鑄 4.0（Phase 1）：物理／魔法獨立乘區（物理終極增幅 220% 上限／奧術終極增幅 180% 上限）、全最終傷害%、對頭目增傷%
+        if (!isMagic && p.d && p.d.reforgePhysDmgPct > 0) mult *= reforgePhysMult(p.d);
+        if (isMagic && p.d && p.d.reforgeMagicDmgPct > 0) mult *= (1 + Math.min(180, p.d.reforgeMagicDmgPct) / 100);
         if (p.d && p.d.reforgeAllDmgPct > 0) _domAllPct += p.d.reforgeAllDmgPct;
         if (p.d && p.d.reforgeBossDmgPct > 0) _domBossPct += p.d.reforgeBossDmgPct;
         if (_domAllPct > 0) mult *= (1 + _domAllPct / 100);

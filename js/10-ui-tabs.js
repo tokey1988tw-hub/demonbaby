@@ -2582,7 +2582,8 @@ function buildItemDescHTML(item) {
             let a = s.effAff || s.aff;
             let _m = _tierMeta[a.tier] || { color: '#4ade80', badge: '' };
             if (s.sealed) {
-                return `<span style="color:#64748b;text-decoration:line-through;">・${s.aff.name} ${(_tierMeta[s.aff.tier] || {}).badge || ''}：${s.aff.text}</span> <span style="color:#f59e0b;font-size:11px;">[封印]</span>`;
+                let _sa = (typeof resolveCanonicalReforgeAffix === 'function') ? resolveCanonicalReforgeAffix(s.aff) : s.aff;
+                return `<span style="color:#64748b;text-decoration:line-through;">・${_sa.name} ${(_tierMeta[_sa.tier] || {}).badge || ''}：${_sa.text}</span> <span style="color:#f59e0b;font-size:11px;">[封印]</span>`;
             }
             let _clampTag = s.clamped ? ` <span style="color:#fbbf24;font-size:11px;">[壓制自${(_tierMeta[s.aff.tier] || {}).label || s.aff.tier}]</span>` : '';
             return `<span style="color:${_m.color};">・${a.name} ${_m.badge}：${a.text}</span>${_clampTag}`;
