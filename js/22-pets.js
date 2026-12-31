@@ -127,9 +127,10 @@ function petDerive(p) {
     let speedHit = _petClamp(Math.round((60 - def.apm) / 12), -3, 3);
     let elite = t === 2 ? { hit:2, ac:-4, dr:2, mr:10 } : { hit:0, ac:0, dr:0, mr:0 };
     let mr = g.mr0 + Math.floor(lv * g.mrG) + t * g.mrTier + elite.mr;
-    // 🛡️ v3.2.37 寵物個別防具（p.eq.arm）：petAc(+強化每+1再-1)→AC、petMr→MR、petInt→技能傷害+1/點、petWis→MP上限+5·MP恢復+1/點
-    let _ga = (p.eq && p.eq.arm) ? DB.items[p.eq.arm.id] : null;
-    let _gaEn = _ga ? capEn(p.eq.arm.en || 0, _ga) : 0;
+    // 🛡️ v3.2.37 寵物防具（寵物專精下僚寵自動共用領隊護甲，取自身與領隊較優者）
+    let _armInst = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'arm') : (p.eq && p.eq.arm);
+    let _ga = _armInst ? DB.items[_armInst.id] : null;
+    let _gaEn = _ga ? capEn(_armInst.en || 0, _ga) : 0;
     let _gAc = _ga ? (_ga.petAc || 0) + _gaEn : 0;
     let _gInt = _ga ? (_ga.petInt || 0) : 0;
     let _gWis = _ga ? (_ga.petWis || 0) : 0;
@@ -153,6 +154,155 @@ function petDerive(p) {
         castItv: def.capm > 0 ? Math.max(5, Math.round(600 / def.capm)) : 0,
         stunTicks: Math.round((def.stun || 0.58) * 10)
     };
+}
+// 👑 階段 2：寵物流「1 領隊 ＋ 3 僚寵共用 1 套裝 ＋ 5 大基礎血統技」引擎（協戰模式完全零影響）
+const PET_BLOODLINE_DEFS = Object.freeze({
+    iron_guard:       { key: 'iron_guard',       icon: '🐻', name: '鐵壁護衛', short: '鐵壁', desc: '主人受單體傷時由存活鐵壁寵分攤 12%（該寵低於 20% HP 時暫停分攤）' },
+    armor_break:      { key: 'armor_break',      icon: '🦘', name: '連擊破甲', short: '破甲', desc: '寵物普攻附加 4 秒破防（降敵 25% 物理 DR＋硬皮穿透 +10，同名不疊加）' },
+    tactical_disrupt: { key: 'tactical_disrupt', icon: '🦝', name: '戰術干擾', short: '干擾', desc: '目標每種異常令全隊寵物 +8% 傷害（進統御加算總頂）＋硬皮穿透 +3（最多 3 層 +24%／+9 穿透）' },
+    elem_splash:      { key: 'elem_splash',      icon: '🦊', name: '元素濺射', short: '濺射', desc: '寵物物攻命中 25% 機率對周圍最多 3 名非建築敵人造成 45% 獨立濺射傷' },
+    dragon_blood:     { key: 'dragon_blood',     icon: '🐉', name: '黃金龍血統', short: '龍血', desc: '全隊寵物攻速 +10%（受 60% 硬頂）、命中 +6' }
+});
+const _PET_BLOODLINE_BY_FORM = Object.freeze({
+    '熊':'iron_guard', '高等熊':'iron_guard', '哈士奇':'iron_guard', '高等哈士奇':'iron_guard',
+    '牧羊犬':'iron_guard', '高等牧羊犬':'iron_guard', '聖伯納犬':'iron_guard', '高等聖伯納犬':'iron_guard', '災厄蜥蜴':'iron_guard',
+    '袋鼠':'armor_break', '高等袋鼠':'armor_break', '熊貓':'armor_break', '高等熊貓':'armor_break',
+    '虎男':'armor_break', '真‧虎男':'armor_break', '杜賓狗':'armor_break', '高等杜賓狗':'armor_break',
+    '狼':'armor_break', '高等狼':'armor_break', '破滅蜥蜴':'armor_break',
+    '浣熊':'tactical_disrupt', '高等浣熊':'tactical_disrupt', '柯利':'tactical_disrupt', '高等柯利':'tactical_disrupt',
+    '高麗幼犬':'tactical_disrupt', '高麗犬':'tactical_disrupt', '猴子':'tactical_disrupt', '超級猴子':'tactical_disrupt', '詛咒蜥蜴':'tactical_disrupt',
+    '狐狸':'elem_splash', '高等狐狸':'elem_splash', '暴走兔':'elem_splash', '高等暴走兔':'elem_splash',
+    '貓':'elem_splash', '高等貓':'elem_splash', '小獵犬':'elem_splash', '高等小獵犬':'elem_splash', '厄運蜥蜴':'elem_splash',
+    '黃金龍':'dragon_blood', '頑皮龍':'dragon_blood', '高等頑皮龍':'dragon_blood', '淘氣龍':'dragon_blood', '高等淘氣龍':'dragon_blood'
+});
+function getPetBloodlineKey(form) {
+    return _PET_BLOODLINE_BY_FORM[form] || 'iron_guard';
+}
+function getPetLeader(outs) {
+    let list = Array.isArray(outs) ? outs : (typeof petsOutList === 'function' ? petsOutList() : []);
+    if (!list.length) return null;
+    let uidPref = (typeof player !== 'undefined' && player && player.petLeaderUid) ? String(player.petLeaderUid) : '';
+    if (uidPref) {
+        let found = list.find(x => x && String(x.uid) === uidPref);
+        if (found) return found;
+    }
+    return list[0];
+}
+function setPetLeader(uidv) {
+    if (typeof player === 'undefined' || !player || !uidv) return false;
+    let outs = (typeof petsOutList === 'function') ? petsOutList() : [];
+    let tgt = outs.find(x => x && String(x.uid) === String(uidv));
+    if (!tgt) return false;
+    let curLeader = getPetLeader(outs);
+    if (curLeader && String(curLeader.uid) === String(tgt.uid)) return false;   // P1-2：已是領隊直接略過，不無謂寫檔
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    let inWild = (typeof _petInWild === 'function') ? _petInWild() : false;
+    if (inWild) {
+        let cd = player._petLeaderSwitchCd || 0;
+        if (cd > nowT && (cd - nowT) <= 100) {
+            let rem = Math.max(1, Math.ceil((cd - nowT) / 10));
+            if (typeof logSys === 'function') logSys(`<span class="text-amber-300">野外切換寵物領隊冷卻中（剩餘 ${rem} 秒）。</span>`);
+            return false;
+        }
+        player._petLeaderSwitchCd = nowT + 100;   // P1-2：野外切換領隊 10 秒冷卻＋重置全隊下次出手間隔，杜絕輪流切領隊套利 55%
+        outs.forEach(pt => {
+            if (!pt || pt._downed) return;
+            let dd = (typeof petDerive === 'function') ? petDerive(pt) : null;
+            pt._atkCd = Math.max(pt._atkCd || 0, Math.min(12, (dd && dd.atkItv) || 10));
+        });
+    }
+    player.petLeaderUid = String(tgt.uid);
+    if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">👑【寵物領隊】</span>已指定 <b>${tgt.form}</b>（Lv.${tgt.lv}）為領隊（寵物專精下全隊僚寵將自動共享牠的寵物武器與護甲）。`);
+    try { renderSquadPanel(); } catch (e) {}
+    try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
+    return true;
+}
+function getPetSpecWeight(p, outs) {
+    let list = Array.isArray(outs) ? outs : (typeof petsOutList === 'function' ? petsOutList() : []);
+    let n = Math.max(1, list.length);
+    if (n === 1) return 1.00;
+    let leader = getPetLeader(list);
+    let isLeader = !!(p && leader && String(p.uid) === String(leader.uid));
+    if (n === 2) return isLeader ? 0.65 : 0.35;
+    if (n === 3) return isLeader ? 0.60 : 0.20;
+    return isLeader ? 0.55 : (0.45 / Math.max(1, n - 1));   // 4 隻：領隊 55%、3 僚寵各 15%（合計恆為 100%）
+}
+function _petEquipScore(inst, slot) {
+    if (!inst || !inst.id || typeof DB === 'undefined' || !DB.items) return -1;
+    let d = DB.items[inst.id];
+    if (!d) return -1;
+    let en = (typeof capEn === 'function') ? capEn(inst.en || 0, d) : (inst.en || 0);
+    if (slot === 'wpn') return (d.petDmg || 0) * 3 + (d.petHit || 0) * 2 + en * 5 + (d.petBleed ? 12 : 0);
+    return (d.petAc || 0) * 3 + en * 3 + (d.petMr || 0) + (d.petInt || 0) * 2 + (d.petWis || 0) * 2 + ((d.petDmgReduce || 0) * 100);
+}
+function getEffectivePetEquip(p, slot) {
+    let own = (p && p.eq && p.eq[slot]) || null;
+    if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return own;
+    let leader = getPetLeader();
+    if (!leader || !p || String(leader.uid) === String(p.uid)) return own;
+    let leadEq = (leader.eq && leader.eq[slot]) || null;
+    if (!leadEq) return own;
+    if (!own) return leadEq;
+    return _petEquipScore(leadEq, slot) >= _petEquipScore(own, slot) ? leadEq : own;
+}
+function getActivePetBloodlines(outs) {
+    if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return [];
+    let list = Array.isArray(outs) ? outs : (typeof petsOutList === 'function' ? petsOutList() : []);
+    let seen = new Set(), out = [];
+    for (let pt of list) {
+        if (!pt || pt._downed || (pt.hp || 0) <= 0) continue;
+        let k = getPetBloodlineKey(pt.form);
+        if (!seen.has(k) && PET_BLOODLINE_DEFS[k]) { seen.add(k); out.push(PET_BLOODLINE_DEFS[k]); }
+    }
+    return out;
+}
+function petHasActiveBloodline(key, outs) {
+    if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return false;
+    let list = Array.isArray(outs) ? outs : (typeof petsOutList === 'function' ? petsOutList() : []);
+    return list.some(pt => pt && !pt._downed && (pt.hp || 0) > 0 && getPetBloodlineKey(pt.form) === key);
+}
+function _countMobDebuffsForPet(m) {
+    if (!m) return 0;
+    let cnt = 0;
+    let st = m.st || {};
+    if ((st.slow || 0) > 0) cnt++;
+    if ((st.weaken || 0) > 0) cnt++;
+    if ((st.disease || 0) > 0) cnt++;
+    if ((st.poison || 0) > 0) cnt++;
+    if ((st.freeze || 0) > 0) cnt++;
+    if ((st.stun || 0) > 0) cnt++;
+    if ((st.stone || 0) > 0) cnt++;
+    if ((st.sleep || 0) > 0) cnt++;
+    if ((st.magicseal || 0) > 0) cnt++;
+    if ((st.blind || 0) > 0) cnt++;
+    if (m._burnDot && m._burnDot.left > 0) cnt++;
+    if (Array.isArray(m.bleeds) && m.bleeds.length > 0) cnt++;
+    return Math.min(3, cnt);
+}
+// 🐻 鐵壁護衛血統：寵物專精下，主人受到單體傷害時由血量>=20%的存活鐵壁寵分攤最高 12%（P1-7：依坦寵實際可承受量反推分攤量，不蒸發傷害、不令坦寵暴斃）
+function petIronGuardShareDamage(rawDmg, isAoe) {
+    if (isAoe || !(rawDmg > 1)) return rawDmg;
+    if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return rawDmg;
+    if (typeof isCommandRebinding === 'function' && isCommandRebinding(player)) return rawDmg;
+    let outs = (typeof petsOutList === 'function') ? petsOutList() : [];
+    let guard = null, bestHp = 0;
+    for (let pt of outs) {
+        if (!pt || pt._downed || getPetBloodlineKey(pt.form) !== 'iron_guard') continue;
+        let maxHp = petMhpEff(pt);
+        if ((pt.hp || 0) >= Math.max(2, Math.floor(maxHp * 0.20)) && (pt.hp || 0) > bestHp) {
+            bestHp = pt.hp; guard = pt;
+        }
+    }
+    if (!guard) return rawDmg;
+    let _extraRed = (petMasteryOn() ? 0.50 : 0) + Math.max(0, 1 - petArmorDmgReduceMult(guard));
+    let _baseTakenM = (typeof calcCompanionTakenMult === 'function') ? calcCompanionTakenMult(player, 'pet', _extraRed, false) : 0.75;
+    let _takenM = Math.max(0.50, _baseTakenM);   // P1-7：分攤傷害最多享 50% 減傷（避免 12% 換 3% 過廉價）
+    let maxShare = Math.floor(Math.max(0, (guard.hp || 1) - 1) / _takenM);
+    let share = Math.min(Math.floor(rawDmg * 0.12), maxShare);
+    if (!(share > 0)) return rawDmg;
+    let petTake = Math.min(Math.max(0, (guard.hp || 1) - 1), Math.max(1, Math.floor(share * _takenM)));
+    guard.hp = Math.max(1, (guard.hp || 1) - petTake);
+    return Math.max(1, rawDmg - share);
 }
 function petExpReq(lv) { return Math.max(1, Math.floor(getExpReq(lv) / 10)); }   // 升級需求＝玩家的 1/10（v3.2.71 用戶調整·原 1/4）
 const PET_EXP_REQ_VERSION = 3;
@@ -181,8 +331,8 @@ function petMasteryOn()        { return (typeof hasMastery === 'function') && ha
 function petMasteryDmgMult()   { return petMasteryOn() ? 1.5 : 1; }   // 折進 petDerive 的 damageMult＝普攻／傷害技能／extra 技三路徑一次覆蓋
 function petMasteryHitMult()   { return petMasteryOn() ? 1.5 : 1; }   // 折進 petDerive 的 hit＝命中判定（petAttackOnce）與保管清單顯示一次覆蓋
 function petMasteryTakenMult() { return petMasteryOn() ? 0.5 : 1; }   // 受到傷害 −50%：掛怪物普攻／怪物魔法兩處（與 teamDmgReduceMult 同列；DoT 依既有設計為固定真傷·不受任何減免）
-// 🏺 遺物 馴獸師手做寵物專用盔甲：該寵物裝備的護甲（p.eq.arm）帶 petDmgReduce → 受到傷害 ×(1−petDmgReduce)。與 petMasteryTakenMult 同列乘算。
-function petArmorDmgReduceMult(p) { let a = p && p.eq && p.eq.arm; let d = a ? DB.items[a.id] : null; return (d && d.petDmgReduce) ? Math.max(0, 1 - d.petDmgReduce) : 1; }
+// 🏺 遺物 馴獸師手做寵物專用盔甲：該寵物（專精下含共享領隊護甲）帶 petDmgReduce → 受到傷害 ×(1−petDmgReduce)。
+function petArmorDmgReduceMult(p) { let a = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'arm') : (p && p.eq && p.eq.arm); let d = a ? DB.items[a.id] : null; return (d && d.petDmgReduce) ? Math.max(0, 1 - d.petDmgReduce) : 1; }
 // 🏺 v3.7.20 蜥蜴領主的王冠等「全寵物光環」欄位加總：掃玩家＋未倒地傭兵全部裝備欄（範圍與 petGearBonus 的 petDmgAll 一致）
 function petAuraSum(field) {
     let s = 0;
@@ -995,29 +1145,49 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
         let cb = petCharmCombatBonus();
         let _ia = (typeof teamIlluAura === 'function') ? teamIlluAura(p, true) : null;   // 🩹 v3.2.67 幻覺攻擊光環（化身+10傷／歐吉+4傷+4命）全隊生效→注入出戰寵物普攻
         let _pst = p._statuses || {};
-        let rawHit = p.lv + d.hit + cb.hit + pg.hit + (_ia ? _ia.eh : 0) - target.lv + mobEffAC(target) + (typeof _relicPartnerHit === 'function' ? _relicPartnerHit(p.form) : 0) - (_pst.weaken > 0 ? 2 : 0) - (_pst.disease > 0 ? 4 : 0) - (_pst.blind > 0 ? 6 : 0);
+        let _isPetSpecHit = (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet');
+        let _dragonHit = (_isPetSpecHit && petHasActiveBloodline('dragon_blood')) ? 6 : 0;   // 🐉 黃金龍血統：全隊命中 +6
+        let rawHit = p.lv + d.hit + cb.hit + pg.hit + _dragonHit + (_ia ? _ia.eh : 0) - target.lv + mobEffAC(target) + (typeof _relicPartnerHit === 'function' ? _relicPartnerHit(p.form) : 0) - (_pst.weaken > 0 ? 2 : 0) - (_pst.disease > 0 ? 4 : 0) - (_pst.blind > 0 ? 6 : 0);
         let hv = stretchHitValue(rawHit);
         let r = roll(1, 20);
         let heavy = (r === 20) || !!forceCrit;
         if (heavy || (r !== 1 && hv >= r)) {
-            let _isPetSpec = (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet');
+            let _isPetSpec = _isPetSpecHit;
             let _rsPetShare = (!_isPetSpec && typeof rsGetSummonPetShare === 'function') ? rsGetSummonPetShare(player) : null;
-            let _petDrPierce = Math.min(1, d.drPierce || 0);
+            let _nowTickP = (typeof state !== 'undefined' && state && state.ticks) || 0;
+            let _hasArmorBreak = _isPetSpec && petHasActiveBloodline('armor_break');
+            if (_hasArmorBreak) target._petBreakUntil = Math.max(target._petBreakUntil || 0, _nowTickP + 40);   // 🦘 連擊破甲：附加 4 秒破防
+            let _breakActive = _isPetSpec && ((typeof cmdMarkActive === 'function') ? cmdMarkActive(target._petBreakUntil, _nowTickP, 45) : ((target._petBreakUntil || 0) > _nowTickP));
+            let _petDrPierce = Math.min(1, (d.drPierce || 0) + (_breakActive ? 0.25 : 0));
             let targetDr = Math.floor((target.dr || 0) * (1 - _petDrPierce));
             let dmg = (heavy ? d.dice : roll(1, d.dice)) + d.flat + cb.dmg + (addDmg || 0) + pg.dmg + (_ia ? _ia.ed : 0) + (_ia ? (_ia.mel || 0) : 0) + (petDevotionGuardOn(p) ? 8 : 0) - targetDr - (_pst.weaken > 0 ? 5 : 0);   // 🏺 v3.6.44 珍愛夥伴的執念：復活後 8 秒額外傷害 +8；🔥 v3.8.3 _ia.mel＝舞躍之火團隊光環近距離傷害+3（寵物普攻＝近距離）
             dmg = Math.max(1, Math.floor(dmg));
             let _specCrit = false;
+            let _preSpecBase = dmg;
+            let _petW = 1;
+            let _hasDisrupt = _isPetSpec && petHasActiveBloodline('tactical_disrupt');
             if (_isPetSpec && typeof calcCommandCompanionDmg === 'function') {
                 let _baseMult = (d.attackMult || 1) * ((d.damageMult || 1) / (petMasteryDmgMult() || 1));   // 夥伴精通 +50% 已收斂進統御加算池，避免重複乘
-                // P1-1：分母改用出戰總數（倒地有真實輸出代價）＋依未加速攻速正規化；P1-10：舊重擊不再強制觸發專精爆傷
-                let _depPetCnt = Math.max(1, petsOutList().length);
-                let _cmdRes = calcCommandCompanionDmg(Math.max(1, Math.floor(dmg * _baseMult)), player, target, 'pet', 1 / _depPetCnt, { baseItv: d.atkItv, isMagic: false });
+                // 👑 階段 2：改走 1 領隊(55%)＋3 僚寵(各 15%) 權重分攤＋🦝戰術干擾（進統御加算總頂＋每層 +3 主動硬皮穿透）
+                _petW = getPetSpecWeight(p);
+                _preSpecBase = Math.max(1, Math.floor(dmg * _baseMult));
+                let _debuffCnt = _hasDisrupt ? _countMobDebuffsForPet(target) : 0;
+                let _disruptPct = _debuffCnt * 8;
+                let _disruptPen = _debuffCnt * 3;
+                let _cmdRes = calcCommandCompanionDmg(_preSpecBase, player, target, 'pet', _petW, {
+                    baseItv: d.atkItv,
+                    isMagic: false,
+                    extraDomAddPct: _disruptPct
+                });
                 dmg = _cmdRes.dmg;
                 _specCrit = _cmdRes.crit;
                 if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
-                    dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: 0 }).dmg;
+                    dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: (_breakActive ? 10 : 0) + _disruptPen }).dmg;
                 }
                 dmg += traumaPhysicalBonus(target);
+                if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                    dmg = applyCompanionFinalIncomingDmg(target, dmg, player, !skName, 'none');
+                }
                 if (_cmdRes.transfer && _cmdRes.transfer.ownerVampPct > 0 && dmg > 0 && !p._downed) {
                     let _vCap = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
                     let _vh = Math.min(_vCap, Math.max(1, Math.floor(dmg * _cmdRes.transfer.ownerVampPct)));
@@ -1040,10 +1210,47 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
             if (skName && typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));
             markBossPhysicalHit(target);
             target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, skName ? 'magic' : 'melee'); target.justHit = 'none'; mobWake(target);   // 🌅 巨大骷髏：寵物普攻＝近距離、寵物技能＝魔法
-            let _pw = p && p.eq && p.eq.wpn ? DB.items[p.eq.wpn.id] : null;
-            if (_pw && _pw.petBleed && target.curHp > 0 && typeof applyBleed === 'function') applyBleed(target, dmg, 5, 'pet');   // 🏺 遺物 仿製小惡魔尖牙套：寵物一般攻擊命中造成出血；🎯 DPS 歸夥伴
+            let _effWpn = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
+            let _pw = _effWpn ? DB.items[_effWpn.id] : null;
+            if (_pw && _pw.petBleed && target.curHp > 0 && typeof applyBleed === 'function') applyBleed(target, dmg, 5, 'pet');   // 🏺 遺物 仿製小惡魔尖牙套（專精下僚寵亦共用領隊牙套）
             _petAnimAct(p, 'attack', target.uid);
             logCombat(`寵物 [${p.form}] ${skName ? `<span class="text-pink-300 font-bold">${skName}</span> ` : ''}攻擊 <span class="${getMobColor(target.lv)}">${target.n}</span>，造成 ${dmg}${_specCrit ? '（爆擊！）' : (heavy ? '（重擊）' : '')} 點傷害！`, 'player-special');
+            // 🦊 階段 2 元素濺射血統（P1-5 / P1-9 / V-2）：25% 機率對最多 3 名非建築次目標獨立結算 45% 濺射（不帶主目標 Boss 倍率／不重複扣硬皮）
+            if (_isPetSpec && dmg > 0 && petHasActiveBloodline('elem_splash') && Math.random() < 0.25 && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)) {
+                let others = mapState.mobs.filter(m => m && m.uid !== target.uid && m.curHp > 0 && !m._dead && m.race !== '建築').slice(0, 3);
+                if (others.length) {
+                    let sTxts = [];
+                    others.forEach(m => {
+                        let sd;
+                        if (typeof calcCommandCompanionDmg === 'function') {
+                            let smDeb = _hasDisrupt ? _countMobDebuffsForPet(m) : 0;
+                            let smBrk = (typeof cmdMarkActive === 'function') ? cmdMarkActive(m._petBreakUntil, _nowTickP, 45) : ((m._petBreakUntil || 0) > _nowTickP);
+                            sd = calcCommandCompanionDmg(Math.max(1, Math.floor(_preSpecBase * 0.45)), player, m, 'pet', _petW, {
+                                baseItv: d.atkItv,
+                                isMagic: false,
+                                aoeCoef: 0.45,
+                                extraDomAddPct: smDeb * 8,
+                                forceCrit: _specCrit,
+                                noCrit: !_specCrit
+                            }).dmg;
+                            if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
+                                sd = applyHardSkinToDmg(sd, m, { persistentPen: getSummonPetHardPen(player), activePen: (smBrk ? 10 : 0) + smDeb * 3 }).dmg;
+                            }
+                        } else {
+                            sd = Math.max(1, Math.floor(dmg * 0.45));
+                        }
+                        if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                            sd = applyCompanionFinalIncomingDmg(m, sd, player, false, 'magic');
+                        }
+                        m.curHp -= sd;
+                        if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, sd, 'magic');
+                        m.justHit = 'magic'; mobWake(m);
+                        sTxts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${sd}`);
+                    });
+                    logCombat(`<span class="text-orange-300 font-bold">🦊【元素濺射】</span>波及 ${sTxts.join('、')}`, 'player-special');
+                    others.forEach(m => _petAfterDamage(m));
+                }
+            }
             _petAfterDamage(target);
         } else {
             _petAnimAct(p, 'attack', target.uid);
@@ -1109,10 +1316,11 @@ function petCastSkill(p, d, target) {
             p._hardenUntil = (state.ticks || 0) + (sk.dur || 6) * 10;
             logCombat(`寵物 [${p.form}] 施放 <span class="text-pink-300 font-bold">${sk.n}</span>，傷害減免 +${_hd}！（持續 ${sk.dur || 6} 秒）`, 'player-special');
         } else {   // magic：骰值+技能傷害加成·吃魔抗/DR/屬性剋制；必定命中
-            let targets = sk.aoe ? mapState.mobs.filter(m => m && m.curHp > 0) : [target];
+            let targets = sk.aoe ? mapState.mobs.filter(m => m && m.curHp > 0 && m.race !== '建築') : [target];
             let texts = [];
             let _isPetSpecM = (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet');
-            let _depPetCntM = _isPetSpecM ? Math.max(1, petsOutList().length) : 1;
+            let _petWM = _isPetSpecM ? getPetSpecWeight(p) : 1;
+            let _hasDisruptM = _isPetSpecM && petHasActiveBloodline('tactical_disrupt');
             let _iaMd = (typeof teamIlluAura === 'function' && teamIlluAura(p, true)) ? (teamIlluAura(p, true).md || 0) : 0;   // 🩹 v3.2.67 幻覺攻擊光環（巫妖+2魔傷）全隊生效→注入寵物法術
             targets.forEach(m => {
                 let effMr = (m.st && m.st.mrhalf > 0) ? Math.floor((m.mr || 0) / 2) : (m.mr || 0);
@@ -1123,13 +1331,14 @@ function petCastSkill(p, d, target) {
                 if (_eleF !== 1) dmg = Math.floor(dmg * _eleF);
                 dmg = Math.max(1, dmg - (m.dr || 0));
                 if (_isPetSpecM && typeof calcCommandCompanionDmg === 'function') {
-                    // P0-3 & P1-1：基準魔傷同步吃目標 MR×屬性剋制倍率、分母用出戰數、AOE 乘 0.60 係數
+                    // P0-3 & P1-1 & 階段 2：領隊／僚寵權重＋MR×剋制對齊＋戰術干擾（進加算總頂）
                     let _mBase = (d.magicMult || 1) * ((d.damageMult || 1) / (petMasteryDmgMult() || 1));
-                    let _mRes = calcCommandCompanionDmg(Math.max(1, Math.floor(dmg * _mBase)), player, m, 'pet', 1 / _depPetCntM, {
+                    let _mRes = calcCommandCompanionDmg(Math.max(1, Math.floor(dmg * _mBase)), player, m, 'pet', _petWM, {
                         isMagic: true,
                         baseItv: d.castItv || d.atkItv,
                         aoeCoef: sk.aoe ? 0.60 : 1.0,
-                        magicMitMult: _mrF * _eleF
+                        magicMitMult: _mrF * _eleF,
+                        extraDomAddPct: _hasDisruptM ? (_countMobDebuffsForPet(m) * 8) : 0
                     });
                     dmg = _mRes.dmg;
                 } else {
@@ -1138,6 +1347,9 @@ function petCastSkill(p, d, target) {
                 }
                 if (typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));   // 🏺 馴獸師的訓狗棒：寵物技能×1.5
                 if (sk.n && sk.n.includes('冰錐') && typeof equipSkillDmgMult === 'function') dmg = Math.max(1, Math.floor(dmg * equipSkillDmgMult(DB.skills.sk_ice_spike, 'sk_ice_spike')));   // 🏺 v3.2.35 暴走兔最愛的胡蘿蔔：攜帶的暴走兔/高等暴走兔施放的冰錐也 ×1.5（掃玩家裝備 skillDmgMult.sk_ice_spike·與訓狗棒相乘）
+                if (_isPetSpecM && typeof applyCompanionFinalIncomingDmg === 'function') {
+                    dmg = applyCompanionFinalIncomingDmg(m, dmg, player, false, sk.ele || 'magic');
+                }
                 m.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, dmg, 'magic'); m.justHit = sk.ele || 'none'; mobWake(m);   // 🌅 巨大骷髏：寵物傷害技能視為魔法
                 let _fz = false;   // 🦎 v3.6.43 詛咒蜥蜴冰雪暴：freezeCh% 機率冰凍 4 秒（頭目免疫冰凍·比照 js/04 BOSS_IMMUNE）
                 if (sk.freezeCh && m.curHp > 0 && Math.random() * 100 < sk.freezeCh && !(m.boss && typeof BOSS_IMMUNE !== 'undefined' && BOSS_IMMUNE.includes('freeze'))) {
@@ -1442,12 +1654,17 @@ function renderPetTeamHTML() {
     let outs = petsOutList();
     if (!outs.length) return '';
     let _cmdM = (typeof getCommandMode === 'function' && typeof player !== 'undefined') ? getCommandMode(player) : 'assist';
+    let _leader = (_cmdM === 'pet') ? getPetLeader(outs) : null;
     return outs.map(p => {
         let _mmpEff = p.mmp + (((typeof petDerive === 'function' && petDerive(p)) || {}).mmpBonus || 0);   // 🦴 v3.2.42 稽核修：MP 條/浮標含防具精神加成（原本米索莉寵顯示 35/30 爆表）
         let _mhpE = petMhpEff(p); let hpPct = Math.max(0, Math.min(100, Math.floor(p.hp / Math.max(1, _mhpE) * 100)));
         let mpPct = Math.max(0, Math.min(100, Math.floor(p.mp / Math.max(1, _mmpEff) * 100)));
         let expPct = Math.min(100, Math.floor((p.exp || 0) / petExpReq(p.lv) * 100));
         let thumb = 'assets/anim/' + encodeURIComponent(p.form) + '/d6/idle_0.png';
+        let _isLeader = !!(_leader && String(_leader.uid) === String(p.uid));
+        let _wPct = (_cmdM === 'pet') ? Math.round(getPetSpecWeight(p, outs) * 100) : 0;
+        let _blDef = (_cmdM === 'pet') ? PET_BLOODLINE_DEFS[getPetBloodlineKey(p.form)] : null;
+        let _blTag = _blDef ? ` <span title="${_blDef.name}：${_blDef.desc}" style="font-size:10px;color:#cbd5e1;">${_blDef.icon}${_blDef.short}</span>` : '';
         // 🐾 v3.2.33 高度減半（用戶指示·樣式/元素不變）：縮圖 36×32→26×22、內距/條高/字級/間距減半（用 inline style 避開預編譯 Tailwind 任意值缺漏）
         if (p._downed) {
             let _rvTxt = _cmdM === 'summon'
@@ -1455,9 +1672,10 @@ function renderPetTeamHTML() {
                 : (_cmdM === 'pet'
                     ? ((p._reviveCd || 0) > 0 ? `免費重整倒數 ${Math.ceil(p._reviveCd / 10)} 秒` : '即將免費重整歸隊')
                     : ((p._reviveCd || 0) > 0 ? `卷軸復活倒數 ${Math.ceil(p._reviveCd / 10)} 秒` : '可用卷軸復活'));
+            let _downLeadTag = (_cmdM === 'pet' && _isLeader) ? ' <span class="text-amber-300 font-bold">👑領隊</span>' : '';
             return `<div data-pet-uid="${p.uid}" class="bg-slate-800/80 border border-red-800 rounded text-xs flex items-center gap-2" style="padding:3px 6px;">
                 <img src="${thumb}" alt="" style="width:26px;height:22px;object-fit:contain;image-rendering:pixelated;filter:grayscale(1);" onerror="this.style.display='none'">
-                <span class="flex-1" style="font-size:10px;line-height:1.3;"><span class="text-red-400 font-bold">🐾 ${p.form}</span> <span class="text-slate-400">Lv.${p.lv}·倒地</span><br>
+                <span class="flex-1" style="font-size:10px;line-height:1.3;"><span class="text-red-400 font-bold">🐾 ${p.form}</span> <span class="text-slate-400">Lv.${p.lv}·倒地</span>${_downLeadTag}${_blTag}<br>
                 <span class="text-slate-400 squad-pet-revive-txt">${_rvTxt}</span></span>
                 <span class="flex gap-1">
                     <button onclick="petRevive('${p.uid}','rez')" class="btn font-bold" style="padding:0 6px;font-size:10px;height:18px;background:linear-gradient(135deg,#065f46,#059669);color:#a7f3d0;border-color:#10b981;">返生術</button>
@@ -1465,11 +1683,19 @@ function renderPetTeamHTML() {
                 </span>
             </div>`;
         }
-        let _standbyBadge = _cmdM === 'summon' ? ' <span class="text-purple-300 font-bold" style="font-size:10px;">【待命】</span>' : '';
-        return `<div data-pet-uid="${p.uid}" class="bg-slate-800/80 border border-slate-600 rounded text-xs" style="padding:3px 6px;${_cmdM === 'summon' ? 'opacity:0.65;' : ''}">
+        let _roleBadge = '';
+        if (_cmdM === 'summon') {
+            _roleBadge = ' <span class="text-purple-300 font-bold" style="font-size:10px;">【待命】</span>';
+        } else if (_cmdM === 'pet') {
+            _roleBadge = _isLeader
+                ? ` <span class="text-amber-300 font-bold" style="font-size:10px;" title="領隊（統御權重 ${_wPct}%）：全隊僚寵自動共享本寵武器與護甲">👑領隊${_wPct}%</span>`
+                : ` <span class="text-sky-300" style="font-size:10px;" title="僚寵（統御權重 ${_wPct}%）：自動共享領隊的寵物武器與護甲">🤝${_wPct}%</span><button type="button" onclick="setPetLeader('${p.uid}')" title="設為領隊並共享牠的寵物裝備（野外切換冷卻 10 秒）" style="margin-left:3px;font-size:9px;padding:0 4px;height:15px;border-radius:3px;background:#1e293b;border:1px solid #475569;color:#fde68a;cursor:pointer;">設領隊</button>`;
+        }
+        let _borderStyle = (_cmdM === 'pet' && _isLeader) ? 'border-color:#f59e0b;' : '';
+        return `<div data-pet-uid="${p.uid}" class="bg-slate-800/80 border border-slate-600 rounded text-xs" style="padding:3px 6px;${_borderStyle}${_cmdM === 'summon' ? 'opacity:0.65;' : ''}">
             <div class="flex items-center gap-2">
                 <img src="${thumb}" alt="" style="width:26px;height:22px;object-fit:contain;image-rendering:pixelated;" onerror="this.style.display='none'">
-                <span class="flex-1 min-w-0" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span class="text-emerald-300 font-bold">🐾 ${p.form}</span> <span class="text-amber-300">Lv.${p.lv}</span>${_standbyBadge} <span class="text-slate-400 squad-pet-exp" style="font-size:10px;">EXP ${expPct}%</span></span>
+                <span class="flex-1 min-w-0" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span class="text-emerald-300 font-bold">🐾 ${p.form}</span> <span class="text-amber-300">Lv.${p.lv}</span>${_roleBadge}${_blTag} <span class="text-slate-400 squad-pet-exp" style="font-size:10px;">EXP ${expPct}%</span></span>
                 <span class="text-slate-400 whitespace-nowrap" style="font-size:10px;">HP&lt;<input type="number" min="0" max="95" value="${p.potPct || 0}" onchange="petSetPotPct('${p.uid}',this.value)" class="w-11 bg-slate-900 border border-slate-600 rounded px-1 text-center" style="font-size:10px;height:16px;padding-top:0;padding-bottom:0;">%喝水</span>
             </div>
             <div class="compact-dual-vitals" style="margin-top:2px;">

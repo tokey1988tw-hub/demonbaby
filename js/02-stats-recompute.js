@@ -164,9 +164,16 @@ function setCommandMode(nextMode) {
     let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
     player._commandRebindUntil = inWild ? (nowT + COMMAND_REBIND_TICKS) : 0;
     player._commandModeChangedAt = Date.now();
-    // 清除召喚全滅待重組旗標與冷卻
+    // 清除召喚全滅待重組旗標、冷卻與號令值（切換模式必歸零防帶條套利）
     player._sumWipePending = false;
     player._summonV2RecastCd = 0;
+    player._cmdGauge = 0;
+    player._cmdGaugeWinTick = 0;
+    player._cmdGaugeWinGain = 0;
+    player._cmdGaugeBypWinTick = 0;
+    player._cmdGaugeBypWinGain = 0;
+    player._cmdSkillReadyTick = 0;
+    player._cmdSkillExecuting = false;
     // 切換時清空場上既有玩家召喚實體與玩家死靈骷髏（徹底防快照與互斥殘留，保留傭兵骷髏）
     if (Array.isArray(player.summonsV2) && player.summonsV2.length) player.summonsV2 = [];
     if (player.summon && (m === 'pet' || player.summon.skId !== 'sk_charm')) player.summon = null;
@@ -196,8 +203,8 @@ function setCommandMode(nextMode) {
         let detail = m === 'assist'
             ? '恢復本體 100% 傷害與重鑄詞綴，隨從轉回協戰。'
             : (m === 'summon'
-                ? '本體直傷 ×0.50，攻擊重鑄詞綴移轉給召喚物（寵物待命不出戰；倒地 8 秒免費重組）。'
-                : '本體直傷 ×0.50，攻擊重鑄詞綴移轉給寵物（召喚與迷魅停用；倒地 8 秒免費歸隊不燒復活卷軸）。');
+                ? '本體直傷 ×0.50，攻擊重鑄詞綴移轉給召喚物（寵物待命不出戰；倒地 8 秒免費重組；號令滿 100 自動施放契約技）。'
+                : '本體直傷 ×0.50，攻擊重鑄詞綴移轉給寵物（1 領隊 3 僚寵共享裝備＋血統羈絆；召喚與迷魅停用；倒地 8 秒免費歸隊不燒卷）。');
         logSys(`<span class="text-amber-300 font-bold">👑【統御專精切換】</span>已切換為 <b>${COMMAND_MODE_LABELS[m]}</b>${note} — ${detail}`);
     }
     if (typeof calcStats === 'function') calcStats();
@@ -223,6 +230,99 @@ function setCommandMode(nextMode) {
     if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
     return true;
 }
+// ⚡ 階段 2：召喚專精「自動號令」值引擎（P1-4 校準為每秒 12 點；P1-1 獨立擊殺/步進上限 25 點/秒；切換模式歸零）
+const COMMAND_GAUGE_MAX = 100;
+const COMMAND_GAUGE_SEC_CAP = 12;
+const COMMAND_GAUGE_BYPASS_SEC_CAP = 25;
+function cmdMarkActive(until, now, maxDur) {
+    let left = (Number(until) || 0) - (Number(now) || 0);
+    return left > 0 && left <= (Number(maxDur) || 60);
+}
+function applyCompanionFinalIncomingDmg(target, dmg, attacker, isMelee, ele) {
+    let d = Math.max(1, Math.floor(Number(dmg) || 1));
+    if (!target) return d;
+    if (typeof egProcessMobIncomingDmg === 'function') {
+        return egProcessMobIncomingDmg(target, d, attacker || (typeof player !== 'undefined' ? player : null), !!isMelee, ele || 'none');
+    }
+    if (typeof bossApplyResilienceCap === 'function') {
+        return bossApplyResilienceCap(target, d);
+    }
+    return d;
+}
+function updateCommandGaugeBarInPlace() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    if (typeof player === 'undefined' || !player) return;
+    let gFill = document.getElementById('squad-cmd-gauge-fill');
+    let gTxt = document.getElementById('squad-cmd-gauge-txt');
+    if (!gFill && !gTxt) return;
+    let gMax = COMMAND_GAUGE_MAX;
+    let gCur = Math.min(gMax, Math.max(0, Math.floor(player._cmdGauge || 0)));
+    let gPct = Math.max(0, Math.min(100, Math.round((gCur / Math.max(1, gMax)) * 100)));
+    if (gFill && gFill.style.width !== gPct + '%') gFill.style.width = gPct + '%';
+    let gStr = `⚡ 號令 ${gCur}/${gMax}`;
+    if (gTxt && gTxt.textContent !== gStr) gTxt.textContent = gStr;
+}
+function addCommandGauge(owner, amount, opts) {
+    if (!owner || owner._allyName || _recomputingAlly) return 0;
+    if (getCommandMode(owner) !== 'summon' || isCommandRebinding(owner)) return 0;
+    let amt = Math.max(0, Number(amount) || 0);
+    if (!(amt > 0)) return 0;
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    if (!(opts && opts.bypassSecCap)) {
+        if ((owner._cmdGaugeWinTick || 0) <= 0 || (nowT - (owner._cmdGaugeWinTick || 0)) >= 10 || nowT < (owner._cmdGaugeWinTick || 0)) {
+            owner._cmdGaugeWinTick = nowT;
+            owner._cmdGaugeWinGain = 0;
+        }
+        let left = Math.max(0, COMMAND_GAUGE_SEC_CAP - (owner._cmdGaugeWinGain || 0));
+        amt = Math.min(amt, left);
+        if (!(amt > 0)) return 0;
+        owner._cmdGaugeWinGain = (owner._cmdGaugeWinGain || 0) + amt;
+    } else {
+        // P1-1：擊殺／Boss 血量步進亦受獨立每秒 25 點上限節流，防 AOE 一次全滅 6 怪灌爆號令條
+        if ((owner._cmdGaugeBypWinTick || 0) <= 0 || (nowT - (owner._cmdGaugeBypWinTick || 0)) >= 10 || nowT < (owner._cmdGaugeBypWinTick || 0)) {
+            owner._cmdGaugeBypWinTick = nowT;
+            owner._cmdGaugeBypWinGain = 0;
+        }
+        let bLeft = Math.max(0, COMMAND_GAUGE_BYPASS_SEC_CAP - (owner._cmdGaugeBypWinGain || 0));
+        amt = Math.min(amt, bLeft);
+        if (!(amt > 0)) return 0;
+        owner._cmdGaugeBypWinGain = (owner._cmdGaugeBypWinGain || 0) + amt;
+    }
+    let before = Math.max(0, Number(owner._cmdGauge) || 0);
+    let next = Math.min(COMMAND_GAUGE_MAX, Math.round((before + amt) * 10) / 10);
+    owner._cmdGauge = next;
+    return next - before;
+}
+function _checkBossSoulStepForNecro(owner, target) {
+    if (!owner || !target || !target.boss || !(target.hp > 0)) return;
+    if (getCommandMode(owner) !== 'summon' || isCommandRebinding(owner)) return;
+    if (typeof getSummonArchetype !== 'function' || getSummonArchetype(owner) !== 'necro') return;
+    let curMark = Math.max(0, Math.min(20, Math.ceil((Math.max(0, target.curHp || 0) / target.hp) * 20)));
+    if (target._cmdSoulPctMark == null) {
+        if (curMark >= 18) target._cmdSoulPctMark = 20;
+        else { target._cmdSoulPctMark = curMark; return; }
+    }
+    if (curMark < target._cmdSoulPctMark) {
+        // P2-2：每次最多消耗 2 階（24 點，不浪費超過 25 上限的步進），剩餘階數保留給下一次命中
+        let steps = Math.min(2, target._cmdSoulPctMark - curMark);
+        target._cmdSoulPctMark -= steps;
+        addCommandGauge(owner, steps * 12, { bypassSecCap: true });
+    }
+}
+function onCommandOwnerHit(target, kind) {
+    if (typeof player === 'undefined' || !player || player.dead) return;
+    if (getCommandMode(player) !== 'summon' || isCommandRebinding(player)) return;
+    addCommandGauge(player, kind === 'magic' ? 12 : 9);
+    _checkBossSoulStepForNecro(player, target);
+}
+function onCommandMobKill(mob) {
+    if (typeof player === 'undefined' || !player || player.dead) return;
+    if (player._cmdSkillExecuting) return;   // P1-1：契約技自身造成的擊殺不得反饋充能（杜絕亡靈無限連爆）
+    if (!mob || mob.race === '建築') return;
+    if (getCommandMode(player) !== 'summon' || isCommandRebinding(player)) return;
+    let arch = (typeof getSummonArchetype === 'function') ? getSummonArchetype(player) : 'beast';
+    addCommandGauge(player, arch === 'necro' ? 18 : 8, { bypassSecCap: true });
+}
 function getCommandTransferStats(p, targetKind) {
     if (!p || p._allyName || _recomputingAlly) return null;
     if (getCommandMode(p) !== targetKind) return null;
@@ -242,7 +342,8 @@ function getCommandTransferStats(p, targetKind) {
     let bossDmgPct = Math.min(150, Math.max(0, Number(d.reforgeBossDmgPct) || 0));
     let critRate = Math.min(70, Math.max(0, Number(d._cmdCritRate != null ? d._cmdCritRate : Math.max(d.meleeCrit || 0, d.rangedCrit || 0, d.magicCrit || 0))));
     let critDmg = Math.max(0, Number(d._cmdCritDmg != null ? d._cmdCritDmg : Math.max(d.meleeCritDmg || 0, d.rangedCritDmg || 0, d.magicCritDmg || 0)));
-    let hastePct = Math.min(60, Math.max(0, Number(d._cmdHastePct != null ? d._cmdHastePct : (d.atkSpdPct || 0))));
+    let dragonHaste = (targetKind === 'pet' && typeof petHasActiveBloodline === 'function' && petHasActiveBloodline('dragon_blood')) ? 10 : 0;
+    let hastePct = Math.min(60, Math.max(0, Number(d._cmdHastePct != null ? d._cmdHastePct : (d.atkSpdPct || 0)) + dragonHaste));
     let wpnEnMult = (p.eq && p.eq.wpn && typeof wpnEnFinalMult === 'function') ? Math.max(1, Number(wpnEnFinalMult(p.eq.wpn)) || 1) : 1;
     // 終局隨從基礎力量基準：僅綁定等級 × 等效魅力 × 武器強化倍率（不吃 STR/DEX/INT，杜絕主流白嫖）
     let squadBasePower = Math.floor((60 + lv * 3.2 + chaEff * (1.2 + lv * 0.08)) * wpnEnMult * chaFactor);
@@ -280,10 +381,14 @@ function calcCommandCompanionDmg(rawLegacyDmg, owner, target, targetKind, weight
     // P0-3：魔法隨從基準傷害同樣乘上目標 MR 與屬性剋制倍率，不繞過終局王高魔抗
     let magMit = (opts && opts.isMagic && opts.magicMitMult != null) ? Math.max(0.05, Number(opts.magicMitMult) || 1) : 1;
     let base = Math.max(1, (Number(rawLegacyDmg) || 0) + tr.squadBasePower * w * itvNorm * aoeCoef * magMit);
-    let mult = tr.domMult;
+    // 階段 2：血統戰術干擾（+8%×異常層數，上限+24%）與影裂破甲（+20%）皆併入統御加算池，嚴格受 +290%（3.9×）總頂控管
+    let extraDom = Math.max(0, Number(opts && opts.extraDomAddPct) || 0);
+    let baseDom = Number.isFinite(tr.domAddPct) ? tr.domAddPct : Math.max(0, ((Number(tr.domMult) || 1) - 1) * 100);
+    let effDomAdd = Math.min(COMMAND_DOM_ADD_CAP, baseDom + extraDom);
+    let mult = 1 + effDomAdd / 100;
     if (tr.allDmgPct > 0) mult *= (1 + tr.allDmgPct / 100);
     if (target && target.boss && tr.bossDmgPct > 0) mult *= (1 + tr.bossDmgPct / 100);
-    let isCrit = !!(opts && opts.forceCrit) || (tr.critRate > 0 && Math.random() * 100 < tr.critRate);
+    let isCrit = (opts && opts.noCrit) ? false : (!!(opts && opts.forceCrit) || (tr.critRate > 0 && Math.random() * 100 < tr.critRate));
     if (isCrit) mult *= (1 + Math.max(25, tr.critDmg) / 100);
     // 終局怪物百分比減傷對齊（避免繞過終局怪物理/魔減）
     if (target) {

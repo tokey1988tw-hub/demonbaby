@@ -4492,13 +4492,16 @@ function renderSquadPanel() {
         : ((_cmdMode === 'summon' && player && player._necroWipePending && typeof state !== 'undefined' && state && (player._necroRegroupCd || 0) > (state.ticks || 0))
             ? Math.max(1, Math.ceil(((player._necroRegroupCd || 0) - (state.ticks || 0)) / 10)) : 0);
     let _cmdStatusTxt = _cmdRebindSec > 0 ? `⏳ 重整中 ${_cmdRebindSec}s` : (_sumRegroupSec > 0 ? `⏳ 召喚重組 ${_sumRegroupSec}s` : '');
+    let _cmdArch = (_cmdMode === 'summon' && typeof getSummonArchetype === 'function') ? getSummonArchetype(player) : '';
+    let _petBloodlines = (_cmdMode === 'pet' && typeof getActivePetBloodlines === 'function') ? getActivePetBloodlines(_pets) : [];
+    let _petLeadUid = (_cmdMode === 'pet' && player && player.petLeaderUid) ? String(player.petLeaderUid) : '';
     let _showCmdBar = !!(player && player.cls && (_canSumCmd || _pets.length > 0 || _cmdMode !== 'assist'));
     if (!allies.length && !_pets.length && !_summonVisible && !_guards.length && !_showCmdBar) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
     let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
-    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構與專精模式，寵物／召喚物／護衛血條與倒數改就地更新
+    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構與專精模式，寵物／召喚物／護衛血條與號令條改就地更新
     let sigTeam = _sigAllies
-        + '||CM:' + _cmdMode + ':' + (_canSumCmd ? 1 : 0) + ':' + (_cmdStatusTxt ? 1 : 0)
+        + '||CM:' + _cmdMode + ':' + (_canSumCmd ? 1 : 0) + ':' + (_cmdStatusTxt ? 1 : 0) + ':' + _cmdArch + ':' + _petLeadUid + ':' + _petBloodlines.map(b => b.key).join(',')
         + '||P:' + _pets.map(p => p.uid + ':' + p.form + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + (p.potPct || 0)).join('|')
         + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')
         + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');
@@ -4524,8 +4527,34 @@ function renderSquadPanel() {
             let _modeNote = _cmdMode === 'assist'
                 ? '本體 100% 輸出；隨從協戰'
                 : (_cmdMode === 'summon'
-                    ? '本體 ×0.50｜攻擊詞綴移轉召喚物｜寵物待命｜全滅 8s 免費重組'
-                    : '本體 ×0.50｜攻擊詞綴移轉寵物｜召喚與迷魅停用｜倒地 8s 免費歸隊不燒卷');
+                    ? '本體 ×0.50｜攻擊詞綴移轉召喚物｜號令滿 100 自動施放契約技'
+                    : '本體 ×0.50｜1 領隊 3 僚寵共享裝備與血統｜倒地 8s 免費歸隊');
+            let _cmdExtraHtml = '';
+            if (_cmdMode === 'summon') {
+                let _meta = (typeof SUMMON_ARCHETYPE_META !== 'undefined' && SUMMON_ARCHETYPE_META[_cmdArch])
+                    ? SUMMON_ARCHETYPE_META[_cmdArch]
+                    : { icon: '🧙', name: '召喚專精', skill: '契約技', color: '#c084fc', desc: '號令值滿 100 自動發動契約技' };
+                let _gMax = (typeof COMMAND_GAUGE_MAX === 'number') ? COMMAND_GAUGE_MAX : 100;
+                let _gCur = Math.min(_gMax, Math.max(0, Math.floor((player && player._cmdGauge) || 0)));
+                let _gPct = Math.max(0, Math.min(100, Math.round((_gCur / Math.max(1, _gMax)) * 100)));
+                _cmdExtraHtml = `<div style="margin-top:5px;display:flex;flex-direction:column;gap:3px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;">
+                        <span title="${_meta.desc}" style="color:${_meta.color};font-weight:700;">${_meta.icon} ${_meta.name}・${_meta.skill}</span>
+                        <span style="color:#94a3b8;">滿 100 自動觸發</span>
+                    </div>
+                    <div class="bar-bg" style="height:11px;background:#1e1b4b;border:1px solid #581c87;" title="${_meta.skill}：${_meta.desc}">
+                        <div id="squad-cmd-gauge-fill" class="bar-fill" style="width:${_gPct}%;background:linear-gradient(90deg,#7c3aed,#ec4899);"></div>
+                        <div id="squad-cmd-gauge-txt" class="bar-text text-white" style="font-size:9px;line-height:11px;font-weight:700;">⚡ 號令 ${_gCur}/${_gMax}</div>
+                    </div>
+                </div>`;
+            } else if (_cmdMode === 'pet') {
+                let _blHtml = _petBloodlines.length
+                    ? _petBloodlines.map(b => `<span title="${b.name}：${b.desc}" style="display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border-radius:4px;background:rgba(180,83,9,0.28);border:1px solid #b45309;color:#fde68a;font-size:10px;font-weight:700;">${b.icon}${b.short}</span>`).join('')
+                    : '<span style="color:#64748b;font-size:10px;">尚未出戰寵物（出戰後啟用 1 領隊 3 僚寵共享與血統羈絆）</span>';
+                _cmdExtraHtml = `<div style="margin-top:5px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                    <span style="font-size:10px;color:#fbbf24;font-weight:700;">血統羈絆：</span>${_blHtml}
+                </div>`;
+            }
             _cmdBarHtml = `<div style="background:rgba(15,23,42,0.82);border:1px solid ${_cmdMode === 'summon' ? '#a855f7' : (_cmdMode === 'pet' ? '#f59e0b' : '#334155')};border-radius:6px;padding:6px;margin-bottom:6px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
                     <span style="font-size:11px;font-weight:700;color:#fcd34d;">👑 統御專精模式</span>
@@ -4533,10 +4562,11 @@ function renderSquadPanel() {
                 </div>
                 <div style="display:flex;gap:4px;">
                     ${_mkBtn('assist', '⚔️ 協戰', '#334155', '#94a3b8', '預設模式：本體 100% 傷害與重鑄詞綴，隨從輔助協戰。')}
-                    ${_canSumCmd ? _mkBtn('summon', '🧙 召喚專精', '#6b21a8', '#c084fc', '法師／妖精專屬：本體直傷 ×0.50，攻擊重鑄詞綴移轉召喚物（加算總頂 +290%、總減傷上限 75%、全滅 8 秒免費重組；寵物待命）。') : ''}
-                    ${_mkBtn('pet', '🐾 寵物專精', '#b45309', '#fbbf24', '全職業可選（王族夥伴精通 +50% 進加算池、傭兵鎖 100 CHA）：本體直傷 ×0.50，攻擊重鑄詞綴移轉寵物（倒地 8 秒免費歸隊不燒復活卷軸；召喚與迷魅停用）。')}
+                    ${_canSumCmd ? _mkBtn('summon', '🧙 召喚專精', '#6b21a8', '#c084fc', '法師／妖精專屬：本體直傷 ×0.50，攻擊重鑄詞綴移轉召喚物（加算總頂 +290%、號令滿 100 自動施放契約技、全滅 8 秒免費重組；寵物待命）。') : ''}
+                    ${_mkBtn('pet', '🐾 寵物專精', '#b45309', '#fbbf24', '全職業可選（王族夥伴精通 +50% 進加算池、傭兵鎖 100 CHA）：本體直傷 ×0.50，1 領隊 3 僚寵共享裝備與血統羈絆（倒地 8 秒免費歸隊不燒復活卷軸；召喚與迷魅停用）。')}
                 </div>
                 <div style="font-size:10px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${_modeNote}</div>
+                ${_cmdExtraHtml}
             </div>`;
         }
         document.getElementById('squad-tab-team').innerHTML = _cmdBarHtml + allies.map(a => {
@@ -4688,6 +4718,7 @@ function renderSquadPanel() {
     if (!_squadTeamRebuilt) {
         let _rebindEl = document.getElementById('squad-cmd-rebind');
         if (_rebindEl && _rebindEl.textContent !== _cmdStatusTxt) _rebindEl.textContent = _cmdStatusTxt;
+        if (_cmdMode === 'summon' && typeof updateCommandGaugeBarInPlace === 'function') updateCommandGaugeBarInPlace();
         if (typeof updatePetTeamBarsInPlace === 'function') updatePetTeamBarsInPlace(_pets);
         if (typeof updateSummonTeamBarsInPlace === 'function') updateSummonTeamBarsInPlace();
         if (typeof updateGuardTeamBarsInPlace === 'function') updateGuardTeamBarsInPlace(_guards);

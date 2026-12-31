@@ -595,6 +595,211 @@ function summonV2Recast() {   // 隊伍面板「重新施放」鈕：走正規 c
     if (typeof castSkill === 'function') castSkill(skId);
 }
 
+// ⚡ 階段 2：召喚專精三子流派號令契約技（號令值滿 100 自動施放，零手動負擔）
+const SUMMON_ARCHETYPE_META = {
+    beast:  { icon: '🐆', name: '王獸單核', skill: '契約技・影裂',     color: '#f59e0b', desc: '單體破甲爆發＋4 秒標記（受召喚傷 +20% 併入加算池）' },
+    necro:  { icon: '💀', name: '亡靈軍團', skill: '契約技・屍骸輪迴', color: '#c084fc', desc: '全體死靈衝擊＋在場召喚物回血 15%＋免費補 1 隻骷髏' },
+    spirit: { icon: '🧚', name: '元素精靈', skill: '契約技・同調射擊', color: '#38bdf8', desc: '自動鎖定弱點屬性對目標發動 2 連元素法術射擊' }
+};
+// 依 js/08 isElementCounter（火剋地、地剋風、風剋水、水剋火）反查目標弱點屬性
+const _SPIRIT_WEAKNESS_MAP = { fire: 'water', water: 'wind', wind: 'earth', earth: 'fire' };
+
+function getSummonArchetype(owner) {
+    owner = owner || (typeof player !== 'undefined' ? player : null);
+    if (!owner) return 'beast';
+    if (owner === player) {
+        // P1-3：流派以主要主動召喚物優先判定（有黑豹王／精靈王在場時，不被兼職死靈骷髏劫持成 necro）
+        let liveReg = summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0);
+        if (liveReg.some(s => s.skId === 'sk_elf_summon' || s.skId === 'sk_elf_summon2')) return 'spirit';
+        if (liveReg.some(s => s.skId === 'sk_zombie')) return 'necro';
+        if (liveReg.length > 0) return 'beast';
+        let pKey = _necroOwnerKey(player);
+        let liveNec = pKey ? necroSkeletonList().filter(s => s && s._necroOwnerKey === pKey && !s._downed && (s.hp || 0) > 0) : [];
+        if (liveNec.length > 0) return 'necro';
+    }
+    let sk = (owner === player) ? summonV2ActiveSk() : '';
+    if (owner === player && player._summonV2On) {
+        if (sk === 'sk_elf_summon' || sk === 'sk_elf_summon2') return 'spirit';
+        if (sk === 'sk_zombie') return 'necro';
+        if (sk === 'sk_summon') return 'beast';
+    }
+    if (necroBookPassiveEnabled(owner)) return 'necro';
+    if (sk === 'sk_elf_summon' || sk === 'sk_elf_summon2') return 'spirit';
+    if (sk === 'sk_zombie') return 'necro';
+    if (owner.cls === 'elf') return 'spirit';
+    return 'beast';
+}
+
+function triggerSummonCommandSkill(owner) {
+    owner = owner || (typeof player !== 'undefined' ? player : null);
+    if (!owner || owner !== player || owner.dead) return false;
+    if (typeof getCommandMode !== 'function' || getCommandMode(owner) !== 'summon') return false;
+    if (typeof isCommandRebinding === 'function' && isCommandRebinding(owner)) return false;
+    if (typeof _petInWild === 'function' && !_petInWild()) return false;
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    // P1-1：5 秒（50 tick）契約技內部冷卻，杜絕任何情境下連續多 tick 連爆
+    let readyAt = owner._cmdSkillReadyTick || 0;
+    if (readyAt > nowT && (readyAt - nowT) <= 50) return false;
+    let gaugeMax = (typeof COMMAND_GAUGE_MAX === 'number') ? COMMAND_GAUGE_MAX : 100;
+    if ((owner._cmdGauge || 0) < gaugeMax) return false;
+    let liveReg = summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0);
+    let pKey = _necroOwnerKey(owner);
+    let liveNec = pKey ? necroSkeletonList().filter(s => s && s._necroOwnerKey === pKey && !s._downed && (s.hp || 0) > 0) : [];
+    let allLive = liveReg.concat(liveNec);
+    if (!allLive.length) return false;
+    // P1-9：契約技排除 race === '建築'（避免掛機意外誤擊傳送門／樓梯換圖）
+    let mobs = (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs))
+        ? mapState.mobs.filter(m => m && m.curHp > 0 && m.race !== '建築') : [];
+    if (!mobs.length) return false;
+    // P2-5：優先玩家當前鎖定的有效非建築目標，再退回場上 Boss 或第一隻怪（不亂喚醒未開怪 Boss）
+    let curT = (typeof getTarget === 'function') ? getTarget() : null;
+    let primary = (curT && curT.curHp > 0 && curT.race !== '建築') ? curT : (mobs.find(m => m.boss) || mobs[0]);
+    if (!primary) return false;
+
+    // 立即歸零＋上 5 秒內部冷卻＋標記執行期禁擊殺反饋充能（徹底杜絕重入與亡靈無限連爆）
+    owner._cmdGauge = 0;
+    owner._cmdSkillReadyTick = nowT + 50;
+    let arch = getSummonArchetype(owner);
+    let actor = liveReg[0] || liveNec[0];
+    let spawnedSkel = false;
+    if (typeof _petAnimAct === 'function') _petAnimAct(actor, 'skill', primary.uid);
+
+    const exec = () => {
+        if (arch === 'beast') {
+            // P1-4：影裂校準為 baseItv: 20（單體約 +12%~16% 循環爆發，不過度輾壓主流）
+            let dA = _sumDeriveAny(actor, owner) || { flat: 10, dice: 10, dmgMult: 1 };
+            let chaOverDiv = 1 + (((owner.d && owner.d.overChaPetDmgPct) || 0) / 100);
+            let meanRaw = ((dA.flat || 0) + ((dA.dice || 1) + 1) / 2) * (dA.dmgMult || 1) * 1.6;
+            let basePre = Math.max(1, Math.floor(Math.max(1, meanRaw - (primary.dr || 0)) / Math.max(1, chaOverDiv)));
+            let cmdRes = (typeof calcCommandCompanionDmg === 'function')
+                ? calcCommandCompanionDmg(basePre, owner, primary, 'summon', 1.0, { baseItv: 20, isMagic: false, extraDomAddPct: 20 })
+                : { dmg: basePre, crit: false };
+            let dmg = cmdRes.dmg;
+            if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
+                dmg = applyHardSkinToDmg(dmg, primary, { persistentPen: getSummonPetHardPen(owner), activePen: 20 }).dmg;
+            }
+            if (typeof traumaPhysicalBonus === 'function') dmg += traumaPhysicalBonus(primary);
+            dmg = (typeof applyCompanionFinalIncomingDmg === 'function')
+                ? applyCompanionFinalIncomingDmg(primary, dmg, owner, true, 'none')
+                : Math.max(1, Math.floor(dmg));
+            primary._cmdSunderUntil = nowT + 40;
+            if (typeof applyMobSunder === 'function') {
+                applyMobSunder(primary, 2, { sourceKey: 'cmd_beast_shadow_rend', ignoreIcd: true, durationTicks: 40 });
+            }
+            if (typeof markBossPhysicalHit === 'function') markBossPhysicalHit(primary);
+            primary.curHp -= dmg;
+            if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(primary, dmg, 'melee');
+            primary.justHit = 'normal';
+            if (typeof mobWake === 'function') mobWake(primary);
+            logCombat(`⚡ <span class="text-amber-300 font-bold">【契約技・影裂】</span><span class="text-purple-300">${actor.form}</span> 撕裂 <span class="${getMobColor(primary.lv)}">${primary.n}</span>，造成 ${dmg}${cmdRes.crit ? '（爆擊！）' : ''} 點傷害（破甲 4 秒）！`, 'magic', 'summon');
+            if (primary.curHp <= 0) {
+                let idx = mapState.mobs.findIndex(x => x && x.uid === primary.uid);
+                if (idx !== -1) killMob(idx);
+            }
+        } else if (arch === 'necro') {
+            // P1-4：屍骸輪迴校準為 baseItv: 16（保留 6 目標脈衝＋15% 契約回血＋非重組期補 1 隻骷髏）
+            let targets = mobs.slice(0, 6);
+            let texts = [];
+            targets.forEach(m => {
+                let _mr = (m.st && m.st.mrhalf > 0) ? (m.mr / 2) : (m.mr || 0);
+                let _mit = (typeof mrMult === 'function' ? mrMult(_mr) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1);
+                let rawM = Math.max(1, Math.floor(70 * _mit));
+                let pd = (typeof calcCommandCompanionDmg === 'function')
+                    ? calcCommandCompanionDmg(rawM, owner, m, 'summon', 1.0, { baseItv: 16, aoeCoef: 0.65, isMagic: true, magicMitMult: _mit }).dmg
+                    : rawM;
+                pd = (typeof applyCompanionFinalIncomingDmg === 'function')
+                    ? applyCompanionFinalIncomingDmg(m, pd, owner, false, 'magic')
+                    : Math.max(1, Math.floor(pd));
+                m.curHp -= pd;
+                if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic');
+                m.justHit = 'magic';
+                if (typeof mobWake === 'function') mobWake(m);
+                texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
+            });
+            // 契約靈魂共振特例（同死靈之書擊殺團隊回復）：非治癒法術，故骷髏亦可獲得 15% 回血
+            allLive.forEach(u => {
+                if (u && (u.mhp || 0) > 0 && (u.hp || 0) > 0) {
+                    let h = Math.max(1, Math.floor(u.mhp * 0.15));
+                    u.hp = Math.min(u.mhp, u.hp + h);
+                }
+            });
+            let extraNote = '，在場召喚回血 15%';
+            // P1-6：骷髏全滅處於 8/16/24 秒重組懲罰期時，契約技不得繞過懲罰提早補出骷髏
+            let regrouping = !!(owner._necroWipePending && (owner._necroRegroupCd || 0) > nowT && ((owner._necroRegroupCd || 0) - nowT) <= 300);
+            if (!regrouping && necroBookPassiveEnabled(owner)) {
+                let totalLiveNec = necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0).length;
+                if (totalLiveNec < NECRO_SKELETON_MAX) {
+                    let tier = _necroTierForOwner(owner);
+                    if (tier && pKey) {
+                        let effHp = tier.hp + Math.floor(Math.max(0, Number(owner.mhp) || 0) * 0.25);
+                        _necroSkeletonsV2.push({
+                            uid: uid(), skId: 'sk_zombie', form: '骷髏', formGfx: '骷髏召喚物',
+                            lv: tier.lv, hp: Math.max(1, Math.floor(effHp * 0.5)), mhp: effHp, _atkCd: 5,
+                            _necroSkeleton: true, _noHeal: true, _necroOwnerKey: pKey
+                        });
+                        spawnedSkel = true;
+                        extraNote += `＋喚起骷髏 Lv.${tier.lv}`;
+                    }
+                }
+            }
+            if (texts.length) logCombat(`⚡ <span class="text-purple-300 font-bold">【契約技・屍骸輪迴】</span>死靈脈衝 → ${texts.join('、')}${extraNote}！`, 'magic', 'summon');
+            targets.forEach(m => {
+                if (m.curHp <= 0) {
+                    let idx = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+                    if (idx !== -1) killMob(idx);
+                }
+            });
+        } else {
+            // spirit（P1-4：每發校準為 baseItv: 11，2 連共 22）：自動選目標弱點屬性進行 2 連射擊
+            let weakEle = (primary.e && _SPIRIT_WEAKNESS_MAP[primary.e]) || (actor && actor.ele) || owner.elfEle || 'fire';
+            let eleZh = (SPIRIT_ELE_ZH && SPIRIT_ELE_ZH[weakEle]) || '元素';
+            let cha = Math.min(100, (owner.d && owner.d.cha) || 0);
+            let spec = (actor && (actor.skId === 'sk_elf_summon' || actor.skId === 'sk_elf_summon2'))
+                ? _spiritSpec(actor.skId, weakEle, !!actor._king)
+                : { mrPenBase: 20 };
+            let mrPen = (spec.mrPenBase || 20) + Math.floor(cha / 10);
+            let spMr = Math.max(0, ((primary.st && primary.st.mrhalf > 0) ? (primary.mr / 2) : (primary.mr || 0)) - mrPen);
+            let spMit = (typeof mrMult === 'function' ? mrMult(spMr) : 1)
+                * (typeof fragileMult === 'function' ? fragileMult(primary) : 1)
+                * (typeof elementCounterMult === 'function' ? elementCounterMult(weakEle, primary.e) : 1);
+            let hits = [], totalDmg = 0;
+            for (let k = 0; k < 2; k++) {
+                if (primary.curHp <= 0) break;
+                let rawS = Math.max(1, Math.floor(90 * spMit));
+                let resS = (typeof calcCommandCompanionDmg === 'function')
+                    ? calcCommandCompanionDmg(rawS, owner, primary, 'summon', 1.0, { baseItv: 11, isMagic: true, magicMitMult: spMit })
+                    : { dmg: rawS, crit: false };
+                let dh = (typeof applyCompanionFinalIncomingDmg === 'function')
+                    ? applyCompanionFinalIncomingDmg(primary, resS.dmg, owner, false, weakEle)
+                    : Math.max(1, Math.floor(resS.dmg));
+                primary.curHp -= dh;
+                totalDmg += dh;
+                if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(primary, dh, 'magic');
+                primary.justHit = weakEle;
+                if (typeof mobWake === 'function') mobWake(primary);
+                hits.push(`${dh}${resS.crit ? '!' : ''}`);
+            }
+            if (hits.length) logCombat(`⚡ <span class="text-sky-300 font-bold">【契約技・同調射擊（${eleZh}）】</span><span class="text-purple-300">${actor.form}</span> 鎖定弱點連射 <span class="${getMobColor(primary.lv)}">${primary.n}</span> → ${hits.join(' + ')}（共 ${totalDmg}）！`, 'magic', 'summon');
+            if (primary.curHp <= 0) {
+                let idx = mapState.mobs.findIndex(x => x && x.uid === primary.uid);
+                if (idx !== -1) killMob(idx);
+            }
+        }
+    };
+
+    owner._cmdSkillExecuting = true;
+    try {
+        if (typeof threatWrap === 'function') threatWrap(actor, exec);
+        else exec();
+    } finally {
+        owner._cmdSkillExecuting = false;
+    }
+
+    try { renderMobs(); } catch (e) {}
+    renderSummonPanel(spawnedSkel);
+    return true;
+}
+
 // ---------- 三、tick（js/03 召喚階段呼叫）----------
 function summonV2Tick() {
     if (typeof player === 'undefined' || !player || !player.cls) return;
@@ -631,6 +836,10 @@ function summonV2Tick() {
         renderSummonPanel(true);
     }
     const alive = (player.summonsV2 || []).filter(s => !s._downed);
+    // P2-8：純骷髏或主召喚重召等待期間，若場上已有存活死靈骷髏且號令滿 100，不受前方自動重召分支 return 阻斷
+    if (!alive.length && isSumSpec && !rebinding && (player._cmdGauge || 0) >= (typeof COMMAND_GAUGE_MAX === 'number' ? COMMAND_GAUGE_MAX : 100)) {
+        triggerSummonCommandSkill(player);
+    }
     // 自動重施：召喚專精全滅 8/16/24 秒免費重組（不扣魔）；協戰維持每 2 秒走 castSkill
     if (player._summonV2On && !alive.length && !rebinding && summonV2Knows(skId) && !(skId === 'sk_zombie' && necroBookPassiveEnabled(player))
         && (typeof _petInWild !== 'function' || _petInWild())
@@ -681,6 +890,10 @@ function summonV2Tick() {
         else if (s.skId === 'sk_elf_summon' || s.skId === 'sk_elf_summon2') spiritAttackOnce(s, t);   // 🧝 屬性精靈：玩家／傭兵共用公式（傭兵呼叫點見 js/07）
         else summonV2AttackOnce(s, d, t);   // 召喚術/造屍術：flat＋1D骰 模型（殭屍無 proc·由 _sumTierOf 守衛跳過）
     }
+    // ⚡ 階段 2：號令滿 100 自動施放契約技
+    if (isSumSpec && !rebinding && (player._cmdGauge || 0) >= (typeof COMMAND_GAUGE_MAX === 'number' ? COMMAND_GAUGE_MAX : 100)) {
+        triggerSummonCommandSkill(player);
+    }
     // 死亡殘影過期清理（渲染保留 2 秒）
     const now = Date.now();
     const before = (player.summonsV2 || []).length;
@@ -707,13 +920,24 @@ function summonV2AttackOnce(s, d, t, owner) {
     let dmg = ((r === 20 ? d.dice : roll(1, d.dice)) + d.flat + _sgb.dmg) * _attackMult + (_ia ? _ia.ed : 0) + (_ia ? (_ia.mel || 0) : 0);   // 🔥 v3.8.3 _ia.mel＝舞躍之火團隊光環近距離傷害+3（召喚物一般攻擊視為近距離）
     dmg = Math.max(1, Math.floor(dmg) - _sumDr);
     let _sumSpecCrit = false;
+    let _nowTickSum = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    let _bothSumAndSkel = false;
+    if (_isSumSpec) {
+        let _pKeyS = _necroOwnerKey(owner);
+        let _hasLiveReg = summonV2List().some(x => x && !x._downed && (x.hp || 0) > 0);
+        let _hasLiveNec = !!(_pKeyS && necroSkeletonList().some(x => x && x._necroOwnerKey === _pKeyS && !x._downed && (x.hp || 0) > 0));
+        _bothSumAndSkel = _hasLiveReg && _hasLiveNec;
+    }
     if (_isSumSpec && typeof calcCommandCompanionDmg === 'function') {
-        // 避免重複疊加 overChaPetDmgPct（已收斂進統御加算總頂）；P1-1 帶入基礎攻速正規化
+        // 避免重複疊加 overChaPetDmgPct（已收斂進統御加算總頂）；P1-1 帶入基礎攻速正規化；P1-3 雙編並存正規化封頂 1.00；階段 2 影裂標記 +20% 併入加算池
         let _chaOverDiv = 1 + (((owner.d && owner.d.overChaPetDmgPct) || 0) / 100);
         let _basePre = Math.max(1, Math.floor(dmg / Math.max(1, _chaOverDiv)));
         let _eTier = s._necroSkeleton ? null : _sumTierOf(s.form);
-        let _w = s._necroSkeleton ? (0.90 / NECRO_SKELETON_MAX) : (1 / Math.max(1, (_eTier && _eTier.tier && _eTier.tier.cap) || 1));
-        let _cmdRes = calcCommandCompanionDmg(_basePre, owner, t, 'summon', _w, { baseItv: d.aspd || 14, isMagic: false });
+        let _w = s._necroSkeleton
+            ? ((_bothSumAndSkel ? 0.40 : 0.90) / NECRO_SKELETON_MAX)
+            : ((_bothSumAndSkel ? 0.60 : 1.00) / Math.max(1, (_eTier && _eTier.tier && _eTier.tier.cap) || 1));
+        let _sunderBonus = ((typeof cmdMarkActive === 'function') ? cmdMarkActive(t._cmdSunderUntil, _nowTickSum, 45) : ((t._cmdSunderUntil || 0) > _nowTickSum)) ? 20 : 0;
+        let _cmdRes = calcCommandCompanionDmg(_basePre, owner, t, 'summon', _w, { baseItv: d.aspd || 14, isMagic: false, extraDomAddPct: _sunderBonus });
         dmg = _cmdRes.dmg;
         _sumSpecCrit = _cmdRes.crit;
     }
@@ -727,8 +951,15 @@ function summonV2AttackOnce(s, d, t, owner) {
         if (_rsSumShare.shareCrit > 0 && Math.random() * 100 < _rsSumShare.shareCrit) _sm *= (1 + Math.max(25, _rsSumShare.shareCritDmg) / 100);
         dmg = Math.max(1, Math.floor(dmg * _sm));
     }
+    if (_isSumSpec && typeof applyCompanionFinalIncomingDmg === 'function') {
+        dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, true, 'none');
+    }
     markBossPhysicalHit(t);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);   // 🌅 巨大骷髏：召喚物一般攻擊視為近距離
+    if (_isSumSpec) {
+        if (typeof addCommandGauge === 'function') addCommandGauge(owner, 4);
+        if (typeof _checkBossSoulStepForNecro === 'function') _checkBossSoulStepForNecro(owner, t);
+    }
     logCombat(`<span class="text-purple-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg}${_sumSpecCrit ? '（爆擊！）' : (r === 20 ? '（重擊）' : '')} 點傷害。`, 'player');
     // 技能觸發（10/15/20%·僅召喚術怪有 proc；造屍術殭屍不在 SUMMON_TIERS → e=null 直接跳過）
     const e = _sumTierOf(s.form);
@@ -746,7 +977,7 @@ function summonV2AttackOnce(s, d, t, owner) {
                 all.forEach(m => { m.st = m.st || newMobStatus(); m.st.poison = 150; m.st.poisonDmg = Math.max(1, Math.floor(skillPower / 2 * _ownerDmgMult)); m.st.poisonStacks = 1; m.st.poisonUnit = m.st.poisonDmg; m.st.poisonTick = 30; m.st.poisonSrc = 'summon'; });   // 🎯 DPS：召喚全體中毒歸召喚
                 if (all.length) logCombat(`<span class="text-purple-300">${s.form}</span> 發動 <span class="text-green-300 font-bold">${pr.name}</span>，敵方全體中毒！`, 'magic');
             } else {   // magic / magicAll：屬性魔法傷害（吃魔抗/DR/屬性剋制·summonElementDamage）
-                const targets = (pr.kind === 'magicAll') ? mapState.mobs.filter(m => m && m.curHp > 0) : [t];
+                const targets = (pr.kind === 'magicAll') ? mapState.mobs.filter(m => m && m.curHp > 0 && m.race !== '建築') : [t];
                 const texts = [];
                 targets.forEach(m => {
                     let pd = summonElementDamage([2, Math.max(2, Math.ceil(s.lv * 0.6))], pr.ele || 'none', m, skillPower, _attackMult * (pr.heavy || 1), 0);
@@ -755,14 +986,19 @@ function summonV2AttackOnce(s, d, t, owner) {
                         let _chaDivP = 1 + (((owner.d && owner.d.overChaPetDmgPct) || 0) / 100);
                         let _pmr = (m.st && m.st.mrhalf > 0) ? (m.mr / 2) : (m.mr || 0);
                         let _pMit = (typeof mrMult === 'function' ? mrMult(_pmr) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1) * (typeof elementCounterMult === 'function' ? elementCounterMult(pr.ele || 'none', m.e) : 1);
-                        pd = calcCommandCompanionDmg(Math.max(1, Math.floor(pd / Math.max(1, _chaDivP))), owner, m, 'summon', 1 / _eCap, {
+                        let _pSunder = ((typeof cmdMarkActive === 'function') ? cmdMarkActive(m._cmdSunderUntil, _nowTickSum, 45) : ((m._cmdSunderUntil || 0) > _nowTickSum)) ? 20 : 0;
+                        pd = calcCommandCompanionDmg(Math.max(1, Math.floor(pd / Math.max(1, _chaDivP))), owner, m, 'summon', (_bothSumAndSkel ? 0.60 : 1.00) / _eCap, {
                             isMagic: true,
                             baseItv: d.aspd || 14,
                             aoeCoef: pr.kind === 'magicAll' ? 0.55 : 0.85,
-                            magicMitMult: _pMit
+                            magicMitMult: _pMit,
+                            extraDomAddPct: _pSunder
                         }).dmg;
                     }
                     pd = Math.max(1, Math.floor(pd * _ownerDmgMult));
+                    if (_isSumSpec && typeof applyCompanionFinalIncomingDmg === 'function') {
+                        pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, pr.ele || 'magic');
+                    }
                     m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = (pr.ele && pr.ele !== 'none') ? pr.ele : 'magic'; mobWake(m);   // 🌅 巨大骷髏：召喚物技能視為魔法
                     texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
                     if (pr.slow && Math.random() * 100 < Math.max(0, (100 - (m.mr || 0)) / 2)) { m.st = m.st || newMobStatus(); m.st.slow = Math.max(m.st.slow || 0, 80); }
@@ -808,27 +1044,46 @@ function spiritAttackOnce(s, t, owner) {
     }
     let dmg = summonElementDamage(spec.dice || [1, 40], s.ele, t, flat + _sgb.dmg + ((_ia && _ia.royalEd) || 0) + ((_ia && _ia.mel) || 0), mult, mrPen);   // 👑 灼熱武器：魔法型屬性精靈的一般攻擊亦取得全隊額外傷害；🔥 v3.8.3 舞躍之火近距離傷害+3（屬性精靈一般攻擊視為近距離）
     let _spCrit = false;
+    let _nowTickSp = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    let _spHasNec = false;
+    if (_isSumSpecSp) {
+        let _pKeySp = _necroOwnerKey(owner);
+        _spHasNec = !!(_pKeySp && necroSkeletonList().some(x => x && x._necroOwnerKey === _pKeySp && !x._downed && (x.hp || 0) > 0));
+    }
+    let _spW = _spHasNec ? 0.60 : 1.00;
     if (_isSumSpecSp && typeof calcCommandCompanionDmg === 'function') {
         let _spMr = Math.max(0, ((t.st && t.st.mrhalf > 0) ? (t.mr / 2) : (t.mr || 0)) - mrPen);
         let _spMit = (typeof mrMult === 'function' ? mrMult(_spMr) : 1) * (typeof fragileMult === 'function' ? fragileMult(t) : 1) * (typeof elementCounterMult === 'function' ? elementCounterMult(s.ele, t.e) : 1);
-        let _spRes = calcCommandCompanionDmg(dmg, owner, t, 'summon', 1.0, { isMagic: true, baseItv: spec.aspd || 16, magicMitMult: _spMit });
+        let _spSunder = ((typeof cmdMarkActive === 'function') ? cmdMarkActive(t._cmdSunderUntil, _nowTickSp, 45) : ((t._cmdSunderUntil || 0) > _nowTickSp)) ? 20 : 0;
+        let _spRes = calcCommandCompanionDmg(dmg, owner, t, 'summon', _spW, { isMagic: true, baseItv: spec.aspd || 16, magicMitMult: _spMit, extraDomAddPct: _spSunder });
         dmg = _spRes.dmg;
         _spCrit = _spRes.crit;
+        if (typeof applyCompanionFinalIncomingDmg === 'function') {
+            dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, false, s.ele || 'magic');
+        }
     }
     t.justHit = (s.ele && s.ele !== 'none') ? s.ele : 'magic';
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); mobWake(t);   // 🌅 巨大骷髏：屬性精靈一般攻擊視為近距離
+    if (_isSumSpecSp) {
+        if (typeof addCommandGauge === 'function') addCommandGauge(owner, 5);
+        if (typeof _checkBossSoulStepForNecro === 'function') _checkBossSoulStepForNecro(owner, t);
+    }
     logCombat(`<span class="text-purple-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg}${_spCrit ? '（爆擊！）' : ''} 點傷害。`, 'player');
     // 👑 v3.2.26 精靈王：攻擊命中後 15% 機率釋放「同屬性全體法術」（冰雪暴/火風暴/龍捲風/震裂術·每目標約半發威力·吃魔抗/剋制/DR）
     if (spec.aoe && Math.random() < spec.aoe.p) {
         const spellN = (spec.aoe.names && spec.aoe.names[s.ele]) || '元素風暴';
-        const targets = mapState.mobs.filter(m => m && m.curHp > 0);
+        const targets = mapState.mobs.filter(m => m && m.curHp > 0 && m.race !== '建築');
         const texts = [];
         targets.forEach(m => {
             let pd = summonElementDamage([2, spec.dice[1]], s.ele, m, Math.floor(flat / 2), mult, mrPen);
             if (_isSumSpecSp && typeof calcCommandCompanionDmg === 'function') {
                 let _spMrM = Math.max(0, ((m.st && m.st.mrhalf > 0) ? (m.mr / 2) : (m.mr || 0)) - mrPen);
                 let _spMitM = (typeof mrMult === 'function' ? mrMult(_spMrM) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1) * (typeof elementCounterMult === 'function' ? elementCounterMult(s.ele, m.e) : 1);
-                pd = calcCommandCompanionDmg(pd, owner, m, 'summon', 1.0, { isMagic: true, baseItv: spec.aspd || 16, aoeCoef: 0.55, magicMitMult: _spMitM }).dmg;
+                let _spSunderM = ((typeof cmdMarkActive === 'function') ? cmdMarkActive(m._cmdSunderUntil, _nowTickSp, 45) : ((m._cmdSunderUntil || 0) > _nowTickSp)) ? 20 : 0;
+                pd = calcCommandCompanionDmg(pd, owner, m, 'summon', _spW, { isMagic: true, baseItv: spec.aspd || 16, aoeCoef: 0.55, magicMitMult: _spMitM, extraDomAddPct: _spSunderM }).dmg;
+                if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                    pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, s.ele || 'magic');
+                }
             }
             m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = s.ele; mobWake(m);   // 🌅 巨大骷髏：精靈王範圍技能視為魔法
             texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
@@ -1042,6 +1297,7 @@ function updateSummonTeamBarsInPlace() {
             const nextTime = remain > 0 ? (Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0')) : '';
             if (remEl.textContent !== nextTime) remEl.textContent = nextTime;
         }
+        if (typeof updateCommandGaugeBarInPlace === 'function') updateCommandGaugeBarInPlace();
         const list = summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0)
             .concat(necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0));
         if (list.length) {

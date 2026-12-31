@@ -810,6 +810,7 @@ function playerAttack() {
         if (typeof egProcessMobIncomingDmg === 'function') result.dmg = egProcessMobIncomingDmg(target, result.dmg, player, !result.ranged, _mEle);
         else if (typeof bossApplyResilienceCap === 'function') result.dmg = bossApplyResilienceCap(target, result.dmg);
         target.curHp -= result.dmg;
+        if (result.dmg > 0 && typeof onCommandOwnerHit === 'function') onCommandOwnerHit(target, 'phys');   // ⚡ 召喚專精：主人普攻命中累積號令值（每秒上限 20）
         if (((wpn && wpn.bonespike) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'bonespike'))) && (target._bonespike || 0) > 0 && target.curHp > 0) { let _bs = target._bonespike * 20; target._bonespike = 0; target.curHp -= _bs; target._spellHurt = true; mobWake(target); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓／遺物石：一般攻擊引爆所有骨刺（每層 20 固定傷害）
         reflectWallOnDamage(target, result.dmg, result.ranged ? 'ranged' : 'melee', null);   // 🌑 血壁空間（吉爾塔斯）：反彈同等傷害給攻擊方
         if (player.dead) { player._flameSlashFire = false; return; }   // ⚡ v3.5.89 早退前先消耗一次性旗標：燃燒擊砍在扣血前就設起，若直接 return 會殘留到復活後的下一擊（憑空再噴一次火屬性）
@@ -2463,6 +2464,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
             totalDmg = Math.max(1, Math.floor(totalDmg * 0.5));
             _fencerParadox = true;
         }
+        if (totalDmg > 0 && typeof petIronGuardShareDamage === 'function') totalDmg = petIronGuardShareDamage(totalDmg, false);   // 🐻 寵物血統【鐵壁護衛】：單體物理分攤 12% 給存活坦寵
         player.hp -= totalDmg;
         if (isBasicAttack && typeof egOnMobDealHit === 'function') egOnMobDealHit(mob, player, totalDmg);
         if (typeof triggerShilenGuardianShield === 'function') triggerShilenGuardianShield(player, false);
@@ -3953,6 +3955,10 @@ function _applyMobMagicInner(mob, sk) {
         if (typeof lrApplyManaShield === 'function') dmg = lrApplyManaShield(dmg);   // 🏹 v5.5 天堂R 妖精【魔力護盾】瀕危 MP 代償吸收傷害
         if (typeof lrApplyHolyDefenseShield === 'function') dmg = lrApplyHolyDefenseShield(dmg);   // 🔮 v6.3 法師【神聖防禦】固定護盾吸收魔法傷害
         if (typeof rsApplyOverhealShield === 'function') dmg = rsApplyOverhealShield(player, dmg);   // 🫧 v7.5 血盾壁壘／溢補護盾優先吸收魔法傷害
+        if (dmg > 0 && typeof petIronGuardShareDamage === 'function') {
+            let _igAoe = (typeof MOB_PARTY_AOE_SKILLS !== 'undefined' && sk && MOB_PARTY_AOE_SKILLS.has(sk.skn));
+            dmg = petIronGuardShareDamage(dmg, _igAoe);
+        }
         player.hp -= dmg;
         if (typeof egIsReaperBoss === 'function' && egIsReaperBoss(mob) && typeof egOnMobDealHit === 'function') egOnMobDealHit(mob, player, dmg, false);
         if (typeof triggerShilenGuardianShield === 'function') triggerShilenGuardianShield(player, false);

@@ -1616,7 +1616,7 @@ function petGearBonus(p) {
         if (typeof rsGetNum === 'function') { _allDmg += rsGetNum(c, 'petDmgAll', 0); _allHit += rsGetNum(c, 'petHitAll', 0); }
     };
     _scanPA(player); (player.allies || []).forEach(function (a) { if (a && !a._downed && !a._benched) _scanPA(a); });
-    let inst = p && p.eq && p.eq.wpn;
+    let inst = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
     let d = inst ? DB.items[inst.id] : null;
     if(!inst || !d) return { dmg:_allDmg, hit:_collHit + _allHit };
     let en = capEn(inst.en || 0, d);   // 上限 +5

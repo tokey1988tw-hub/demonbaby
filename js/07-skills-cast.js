@@ -1309,6 +1309,7 @@ function castSkillInner(skId) {
                     if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, player, false, (sk && sk.ele) || 'magic');
                     else if (typeof bossApplyResilienceCap === 'function') totalDmg = bossApplyResilienceCap(t, totalDmg);
                     t.curHp -= totalDmg;
+                    if (totalDmg > 0 && typeof onCommandOwnerHit === 'function') onCommandOwnerHit(t, 'magic');   // ⚡ 召喚專精：主人法術命中累積號令值（每秒上限 20）
                     // 💰 v4.4 黑市重鑄「嗜血獠牙」法術命中吸血（讓法師／幻術士同享續航，單次最高吸收 15%）
                     if (player.d && player.d.reforgeSpellVamp > 0 && !player.dead && totalDmg > 0) {
                         let _sv = Math.max(1, Math.floor(totalDmg * Math.min(0.15, player.d.reforgeSpellVamp)));
