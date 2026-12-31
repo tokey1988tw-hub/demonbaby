@@ -2338,6 +2338,7 @@ function renderPandoraBanner() {
         el.style.display = 'none';
     }
     try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
+    try { if (window.NewYearGiftEvent && typeof window.NewYearGiftEvent.renderBanner === 'function') window.NewYearGiftEvent.renderBanner(); } catch (e) {}
 }
 
 // 系統與物品日誌標題列右側：顯示黑市「最新上架」的商品（權重1＝亮紫，其餘＝白色）
@@ -2487,7 +2488,8 @@ function pandoraRenderMarket(div) {
         }).join('') : `<div class="text-slate-400 text-sm text-center py-10">此篩選條件下目前沒有商品。</div>`;
 
         let xmasShopCard = '';
-        try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.getMarketCardHTML === 'function') xmasShopCard = window.XmasGiftEvent.getMarketCardHTML(); } catch (e) {}
+        try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.getMarketCardHTML === 'function') xmasShopCard += window.XmasGiftEvent.getMarketCardHTML(); } catch (e) {}
+        try { if (window.NewYearGiftEvent && typeof window.NewYearGiftEvent.getMarketCardHTML === 'function') xmasShopCard += window.NewYearGiftEvent.getMarketCardHTML(); } catch (e) {}
 
         let bodyHtml = '';
         if (_pandoraMobTab === 'shop') {
@@ -2600,6 +2602,7 @@ function pandoraRenderMarket(div) {
             </div>
         </div>
         ${(window.XmasGiftEvent && typeof window.XmasGiftEvent.getMarketCardHTML === 'function') ? window.XmasGiftEvent.getMarketCardHTML() : ''}
+        ${(window.NewYearGiftEvent && typeof window.NewYearGiftEvent.getMarketCardHTML === 'function') ? window.NewYearGiftEvent.getMarketCardHTML() : ''}
         <div class="pandora-market-grid">${cards}</div>
         ${relicBoard}
         <p id="pandora-msg" class="font-bold text-center shrink-0 empty:hidden">${_pandoraNoticeHTML(m)}</p>

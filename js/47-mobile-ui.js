@@ -948,6 +948,7 @@
     _mState.nav = nav;
     _applyMobileNavState();
     try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
+    try { if (window.NewYearGiftEvent && typeof window.NewYearGiftEvent.renderBanner === 'function') window.NewYearGiftEvent.renderBanner(); } catch (e) {}
   }
 
   function mobToggleSquadSkillTab() {
@@ -2300,6 +2301,10 @@
             if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') {
               window.XmasGiftEvent.renderBanner();
               setTimeout(() => { try { window.XmasGiftEvent.renderBanner(); } catch (e) {} }, 250);
+            }
+            if (window.NewYearGiftEvent && typeof window.NewYearGiftEvent.renderBanner === 'function') {
+              window.NewYearGiftEvent.renderBanner();
+              setTimeout(() => { try { window.NewYearGiftEvent.renderBanner(); } catch (e) {} }, 250);
             }
           } catch (e) {}
           return res;

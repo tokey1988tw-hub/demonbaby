@@ -792,6 +792,7 @@ function useItem(u, silent = false) {
     if (d.eff === 'wyvern_king_box') { if (silent) return; if (typeof openWyvernKingBox === 'function') openWyvernKingBox(item, 1); return; }   // 🐉 開啟飛龍王的寶箱
     if (d.eff === 'r_skillbox') { if (silent) return; if (typeof openLineageRSkillBox === 'function') openLineageRSkillBox(item); return; }   // 📦 v5.4 開啟天堂R職業技能自選箱
     if (d.eff === 'xmas_gift_box') { if (silent) return; if (window.XmasGiftEvent && typeof window.XmasGiftEvent.openBox === 'function') window.XmasGiftEvent.openBox(item); return; }   // 🎄 v4.61.04 開啟聖誕禮物盒子（必得英雄職業技能自選箱）
+    if (d.eff === 'newyear_gift_box') { if (silent) return; if (window.NewYearGiftEvent && typeof window.NewYearGiftEvent.openBox === 'function') window.NewYearGiftEvent.openBox(item); return; }   // 🎆 v4.65.26 開啟新年禮物盒子（必得傳說職業技能自選箱）
 
     // 🗼 封印的傲慢之塔傳送符：使用後解封，獲得對應的 傲慢之塔傳送符（消耗 1 個）
     if (d.eff === 'pride_unseal') {
