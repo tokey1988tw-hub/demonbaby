@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065021,\"version\":\"4.65.21\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.21\",\"manifestSha256\":\"af0f56e96c7930497af9f885f8ef3603f5293cf22bf01123ebcb71314d451a16\",\"notes\":\"v4.65.21：奇岩黑市重鑄所 3.0/4.0 第一階段（34 詞綴重校、DR-Stack 軟衰減、物魔統一分段推演）＋召喚流／寵物流統御專精階段 1（三段模式切換、8→16→24s 免費重組、存檔安全）\"}",
-  "sig": "Z8WEVHY1oxuxDXRvlPlKp/NZCLNyy5N9MKU2HLB6Nv7UEmHSC28Zfyt9mFiQPDK0teuuY8JGbWgmxmVW1IHcCA=="
+  "payload": "{\"seq\":4065022,\"version\":\"4.65.22\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.22\",\"manifestSha256\":\"5029194e482a552b6b8200cc039e50c459e36075de1a2a37c7094ebb70d35442\",\"notes\":\"v4.65.22：清除舊存檔殘留 antharasHelpers 並解除安塔瑞斯助戰傭兵招募鎖定\"}",
+  "sig": "e4iGdxZcQpggvqM9RKps3NSIcfL7qqSrx2FqW70o+lia8cBt9PK0QeG++0/nE6txeYVktTE65E9fCDoAmBavAQ=="
 }
