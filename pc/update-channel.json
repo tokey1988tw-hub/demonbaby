@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065016,\"version\":\"4.65.16\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.16\",\"manifestSha256\":\"ad92ff508088f64ab2b5aa254c9f02569013272d85f91190da7f256cbaab8f99\",\"notes\":\"v4.65.16 瘦身批次A+B(全場景原生WebP、移除163張冗餘舊場景JPG -79MB)＋手機切頁暫停DOM/VFX短路與日誌切入自動捲底修復\"}",
-  "sig": "zALUyqfbPZQ5Dui4BRZ00M0dtAykoCzZueDdwRMWxvzIb57+JOYYpLLpcPGqS4soc19FkBD1DxBnPD9CMiz1Dw=="
+  "payload": "{\"seq\":4065021,\"version\":\"4.65.21\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.21\",\"manifestSha256\":\"af0f56e96c7930497af9f885f8ef3603f5293cf22bf01123ebcb71314d451a16\",\"notes\":\"v4.65.21：奇岩黑市重鑄所 3.0/4.0 第一階段（34 詞綴重校、DR-Stack 軟衰減、物魔統一分段推演）＋召喚流／寵物流統御專精階段 1（三段模式切換、8→16→24s 免費重組、存檔安全）\"}",
+  "sig": "Z8WEVHY1oxuxDXRvlPlKp/NZCLNyy5N9MKU2HLB6Nv7UEmHSC28Zfyt9mFiQPDK0teuuY8JGbWgmxmVW1IHcCA=="
 }
