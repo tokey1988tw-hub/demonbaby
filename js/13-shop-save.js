@@ -2551,6 +2551,14 @@ function saveStateJson(opts) {
     delete savedPlayer._necroWipePending;
     delete savedPlayer._necroWipeStreak;
     delete savedPlayer._lastNecroWipeTick;
+    delete savedPlayer._cmdGauge;
+    delete savedPlayer._cmdGaugeWinTick;
+    delete savedPlayer._cmdGaugeWinGain;
+    delete savedPlayer._cmdGaugeBypWinTick;
+    delete savedPlayer._cmdGaugeBypWinGain;
+    delete savedPlayer._cmdSkillReadyTick;
+    delete savedPlayer._cmdSkillExecuting;
+    delete savedPlayer._petLeaderSwitchCd;
     let savedMap;
     if (opts && opts.safeDeathRevive) {
         // 🛡️ v4.63.1 (N-5)：死亡結算後只將「安全區存活版」寫入存檔副本，絕不改動記憶體中的死亡狀態（仍保留原地復活／祈求復活按鈕）
@@ -2574,6 +2582,9 @@ function saveStateJson(opts) {
             delete savedMob._threat;
             delete savedMob._threatT;
             delete savedMob._ironGuardTaunt;
+            delete savedMob._petBreakUntil;
+            delete savedMob._cmdSunderUntil;
+            delete savedMob._cmdSoulPctMark;
             return savedMob;
         }) };
     }
@@ -3043,6 +3054,22 @@ function loadGame() {
         delete player._necroWipePending;
         delete player._necroWipeStreak;
         delete player._lastNecroWipeTick;
+        player._cmdGauge = 0;
+        player._cmdGaugeWinTick = 0;
+        player._cmdGaugeWinGain = 0;
+        player._cmdGaugeBypWinTick = 0;
+        player._cmdGaugeBypWinGain = 0;
+        player._cmdSkillReadyTick = 0;
+        player._cmdSkillExecuting = false;
+        player._petLeaderSwitchCd = 0;
+        if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+            mapState.mobs.forEach(m => {
+                if (!m) return;
+                delete m._petBreakUntil;
+                delete m._cmdSunderUntil;
+                delete m._cmdSoulPctMark;
+            });
+        }
         if (player.castleGuard !== undefined) delete player.castleGuard;   // 🏰 v3.7.96 舊「承擔傷害的城堡護衛」已移除→清掉舊存檔殘留欄位
         if(player.summon && typeof refreshSummonBalance === 'function') refreshSummonBalance(player.summon, player);   // 召喚平衡改版：既有存檔中的召喚物同步新階級倍率、穿透與技能間隔
         if(!player.summon && player.buffs) {
