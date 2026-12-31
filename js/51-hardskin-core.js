@@ -614,7 +614,9 @@ function getSummonPetHardPen(owner) {
     let owDef = (ow && typeof DB !== 'undefined' && DB.items) ? DB.items[ow.id] : null;
     let owRanged = !!(owDef && (owDef.isBow || owDef.ranged));
     let ownerRaw = getEntityPersistentHardPen(owner, ow, owRanged);
-    let basePen = Math.min(80, 20 + Math.floor(ownerRaw * 0.5));
+    let isSpecialized = (typeof getCommandMode === 'function' && getCommandMode(owner) !== 'assist');
+    let assistPen = Math.min(80, 20 + Math.floor(ownerRaw * 0.5));
+    let basePen = isSpecialized ? Math.min(100, Math.max(ownerRaw, assistPen)) : assistPen;
     let soulFlat = 0;
     if (owner._rsCombat && owner._rsCombat.runewords && owner._rsCombat.runewords.rw_soul_dominion) {
         soulFlat = 10;

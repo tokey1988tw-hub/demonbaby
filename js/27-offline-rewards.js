@@ -2542,4 +2542,15 @@
             try { offlineTouchHeartbeat(true); } catch (e) {}
         }, true);
     }
+    if (typeof window !== 'undefined') {
+        window.resetOfflineHuntSampling = function () {
+            try {
+                let curMap = (typeof mapState !== 'undefined' && mapState) ? mapState.current : '';
+                _offlineResetRuntime(curMap, false);
+                if (typeof player !== 'undefined' && player && player.offlineHunt && typeof player.offlineHunt === 'object') {
+                    player.offlineHunt.profile = null;
+                }
+            } catch (e) {}
+        };
+    }
 })();
