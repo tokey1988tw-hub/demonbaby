@@ -112,6 +112,187 @@ function reforgePhysMult(d) {
     let v = Math.min(REFORGE_GLOBAL_CAPS.physDmgPct, Math.max(0, Number(d && d.reforgePhysDmgPct) || 0));
     return 1 + v / 100;
 }
+// 🐾🧙 召喚流／寵物流 Phase S1（避雷極簡融合版）：三態統御開關、詞綴轉譯與統一數學引擎
+const COMMAND_MODES = { assist: 'assist', summon: 'summon', pet: 'pet' };
+const COMMAND_MODE_LABELS = { assist: '⚔️ 協戰模式', summon: '🧙 召喚專精', pet: '🐾 寵物專精' };
+const COMMAND_REBIND_TICKS = 100;   // 野外切換 10 秒重整冷卻（防止開王/上 DoT 瞬間切模式套利）
+const COMMAND_DOM_ADD_CAP = 290;    // 統御加算池總上限（+290% = 3.9×）
+const COMMAND_TAKEN_REDUCE_CAP = 0.75;   // 全來源隨從總減傷硬頂 75%（最低承傷 25%）
+
+function canUseSummonCommandMode(p) {
+    return !!(p && (p.cls === 'mage' || p.cls === 'elf'));
+}
+function getCommandMode(p) {
+    if (!p || p._allyName || _recomputingAlly) return 'assist';
+    let m = p.commandMode;
+    if (m === 'summon') return canUseSummonCommandMode(p) ? 'summon' : 'assist';
+    if (m === 'pet') return 'pet';
+    return 'assist';
+}
+function isCommandRebinding(p) {
+    if (!p || p._allyName || _recomputingAlly) return false;
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    if ((p._commandRebindUntil || 0) > nowT) return true;
+    if (p._commandRebindUntil) p._commandRebindUntil = 0;   // 到期即清，避免存檔/讀檔殘留
+    return false;
+}
+function getCommandRebindRemainSec(p) {
+    if (!isCommandRebinding(p)) return 0;
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    return Math.max(1, Math.ceil(((p._commandRebindUntil || 0) - nowT) / 10));
+}
+function getCommandBodyDmgMult(p) {
+    if (!p || p._allyName || _recomputingAlly) return 1;
+    return (getCommandMode(p) !== 'assist' || isCommandRebinding(p)) ? 0.50 : 1;
+}
+function setCommandMode(nextMode) {
+    if (typeof player === 'undefined' || !player || !player.cls) return false;
+    let m = (nextMode === 'summon' || nextMode === 'pet') ? nextMode : 'assist';
+    if (m === 'summon' && !canUseSummonCommandMode(player)) {
+        if (typeof logSys === 'function') logSys('<span class="text-amber-300">只有法師與妖精可以切換【🧙 召喚專精】。</span>');
+        return false;
+    }
+    let cur = getCommandMode(player);
+    if (m === cur) return false;
+    // P0-2：切換前先記錄出戰寵物當前血量比例，切換完成後等比換算，避免超額 HP 汙染存檔或滿血突降 12.5%
+    let _petHpRatios = (typeof petsOutList === 'function')
+        ? petsOutList().map(pt => [pt, (!pt._downed && typeof petMhpEff === 'function') ? Math.min(1, Math.max(0, (pt.hp || 0) / Math.max(1, petMhpEff(pt)))) : null])
+        : [];
+    player.commandMode = m;
+    let inWild = ((typeof _petInWild === 'function') ? _petInWild() : (typeof isSafeZone === 'function' ? !isSafeZone() : false))
+        || (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs) && mapState.mobs.some(x => x && x.curHp > 0));
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    player._commandRebindUntil = inWild ? (nowT + COMMAND_REBIND_TICKS) : 0;
+    player._commandModeChangedAt = Date.now();
+    // 清除召喚全滅待重組旗標與冷卻
+    player._sumWipePending = false;
+    player._summonV2RecastCd = 0;
+    // 切換時清空場上既有玩家召喚實體與玩家死靈骷髏（徹底防快照與互斥殘留，保留傭兵骷髏）
+    if (Array.isArray(player.summonsV2) && player.summonsV2.length) player.summonsV2 = [];
+    if (player.summon && (m === 'pet' || player.summon.skId !== 'sk_charm')) player.summon = null;
+    if (typeof clearNecroSkeletons === 'function') { try { clearNecroSkeletons(true); } catch (e) {} }
+    if (m === 'pet') {
+        // P1-7：保留進入寵物專精前的自動召喚開關；P1-9：寵物專精同步停用迷魅生物
+        if (cur !== 'pet') player._summonV2OnBeforePet = !!player._summonV2On;
+        player._summonV2On = false;
+        if (player.charmed) player.charmed = null;
+        if (player.buffs) {
+            player.buffs.sk_charm = 0;
+            if (typeof SUMMON_V2_BUFF_IDS !== 'undefined') SUMMON_V2_BUFF_IDS.forEach(k => { player.buffs[k] = 0; });
+        }
+    } else if (m === 'summon') {
+        // P1-7：從寵物專精切進召喚專精時自動開啟召喚開關（有學召喚技才開）
+        if (typeof summonV2ActiveSk === 'function' && typeof summonV2Knows === 'function' && summonV2Knows(summonV2ActiveSk())) {
+            player._summonV2On = true;
+        }
+    } else if (m === 'assist' && cur === 'pet') {
+        if (player._summonV2OnBeforePet) player._summonV2On = true;
+        delete player._summonV2OnBeforePet;
+    }
+    // P2-15：切換模式後重置離線掛機採樣，避免跨模式混算效率
+    if (typeof resetOfflineHuntSampling === 'function') { try { resetOfflineHuntSampling(); } catch (e) {} }
+    if (typeof logSys === 'function') {
+        let note = inWild ? '（野外切換：進入 10 秒契約重整期，期間隨從休整且本體傷害 ×0.50）' : '（安全區即時切換完成）';
+        let detail = m === 'assist'
+            ? '恢復本體 100% 傷害與重鑄詞綴，隨從轉回協戰。'
+            : (m === 'summon'
+                ? '本體直傷 ×0.50，攻擊重鑄詞綴移轉給召喚物（寵物待命不出戰；倒地 8 秒免費重組）。'
+                : '本體直傷 ×0.50，攻擊重鑄詞綴移轉給寵物（召喚與迷魅停用；倒地 8 秒免費歸隊不燒復活卷軸）。');
+        logSys(`<span class="text-amber-300 font-bold">👑【統御專精切換】</span>已切換為 <b>${COMMAND_MODE_LABELS[m]}</b>${note} — ${detail}`);
+    }
+    if (typeof calcStats === 'function') calcStats();
+    // P0-2 & P2-8：依新上限等比換算存活寵物 HP，並重設倒地寵物的倒數防跨模式秒活／卡 24 秒
+    if (_petHpRatios.length && typeof petMhpEff === 'function') {
+        let _petDirty = false;
+        _petHpRatios.forEach(([pt, ratio]) => {
+            if (!pt) return;
+            let _newMax = petMhpEff(pt);
+            if (pt._downed) {
+                pt._reviveCd = (m === 'pet') ? 80 : 150;
+            } else if (ratio != null) {
+                let _nextHp = Math.max(1, Math.min(_newMax, Math.floor(_newMax * ratio)));
+                if (pt.hp !== _nextHp) { pt.hp = _nextHp; _petDirty = true; }
+            } else if (pt.hp > _newMax) {
+                pt.hp = _newMax; _petDirty = true;
+            }
+        });
+        if (_petDirty && typeof petRosterMarkDirty === 'function') petRosterMarkDirty();
+    }
+    if (typeof renderSummonPanel === 'function') { try { renderSummonPanel(true); } catch (e) {} }
+    if (typeof renderSquadPanel === 'function') { try { renderSquadPanel(); } catch (e) {} }
+    if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+    return true;
+}
+function getCommandTransferStats(p, targetKind) {
+    if (!p || p._allyName || _recomputingAlly) return null;
+    if (getCommandMode(p) !== targetKind) return null;
+    if (isCommandRebinding(p)) return null;
+    let d = p.d || {};
+    let lv = Math.max(1, Number(p.lv) || 1);
+    let chaRaw = Math.max(0, Number(d.cha) || 0);
+    let chaEff = reforgeEffectiveAttr(chaRaw);
+    let chaFactor = 0.30 + 0.70 * (chaEff / 250);
+    let reforgeMainPct = Math.min(180, Math.max(0, Number(d.reforgePhysDmgPct) || 0, Number(d.reforgeMagicDmgPct) || 0));
+    let masteryPetPct = (targetKind === 'pet' && typeof hasMastery === 'function' && hasMastery('k_royal_pet')) ? 50 : 0;
+    let soulDomPct = (p._rsCombat && p._rsCombat.runewords && p._rsCombat.runewords.rw_soul_dominion) ? 20 : 0;
+    let overChaPct = Math.min(40, Math.max(0, Number(d.overChaPetDmgPct) || 0));
+    let domAddPct = Math.min(COMMAND_DOM_ADD_CAP, reforgeMainPct + masteryPetPct + soulDomPct + overChaPct);
+    let domMult = 1 + domAddPct / 100;
+    let allDmgPct = Math.min(130, Math.max(0, Number(d.reforgeAllDmgPct) || 0));
+    let bossDmgPct = Math.min(150, Math.max(0, Number(d.reforgeBossDmgPct) || 0));
+    let critRate = Math.min(70, Math.max(0, Number(d._cmdCritRate != null ? d._cmdCritRate : Math.max(d.meleeCrit || 0, d.rangedCrit || 0, d.magicCrit || 0))));
+    let critDmg = Math.max(0, Number(d._cmdCritDmg != null ? d._cmdCritDmg : Math.max(d.meleeCritDmg || 0, d.rangedCritDmg || 0, d.magicCritDmg || 0)));
+    let hastePct = Math.min(60, Math.max(0, Number(d._cmdHastePct != null ? d._cmdHastePct : (d.atkSpdPct || 0))));
+    let wpnEnMult = (p.eq && p.eq.wpn && typeof wpnEnFinalMult === 'function') ? Math.max(1, Number(wpnEnFinalMult(p.eq.wpn)) || 1) : 1;
+    // 終局隨從基礎力量基準：僅綁定等級 × 等效魅力 × 武器強化倍率（不吃 STR/DEX/INT，杜絕主流白嫖）
+    let squadBasePower = Math.floor((60 + lv * 3.2 + chaEff * (1.2 + lv * 0.08)) * wpnEnMult * chaFactor);
+    let ownerDrPct = Math.min(70, Math.max(0, (Number(d.reforgeDrPct) || 0) + (Number(d.overConDrPct) || 0)));
+    let ownerAbnRes = Math.min(100, Math.max(0, Number(d.abnormalResist || d.stunResist) || 0));
+    let ownerVampPct = Math.min(0.10, Math.max(0, (Number(d.vampPct) || 0) * 0.6));
+    return {
+        mode: targetKind,
+        chaEff, chaFactor, domAddPct, domMult,
+        allDmgPct, bossDmgPct, critRate, critDmg, hastePct,
+        wpnEnMult, squadBasePower,
+        ownerHp: Math.max(1, Number(p.mhp) || 100),
+        ownerDr: Math.max(0, Number(d.dr) || 0),
+        ownerMr: Math.max(0, Number(d.mr) || 0),
+        ownerDrPct, ownerAbnRes, ownerVampPct
+    };
+}
+function calcCompanionTakenMult(owner, targetKind, extraReduceFrac, isAoe) {
+    let extra = Math.max(0, Number(extraReduceFrac) || 0);
+    if (!owner || getCommandMode(owner) !== targetKind) {
+        return Math.max(1 - COMMAND_TAKEN_REDUCE_CAP, 1 - extra);
+    }
+    let d = owner.d || {};
+    let ownerDrPct = Math.min(70, Math.max(0, (Number(d.reforgeDrPct) || 0) + (Number(d.overConDrPct) || 0)));
+    let totalReduce = (ownerDrPct * 0.005) + extra + (isAoe ? 0.35 : 0);
+    return Math.max(1 - COMMAND_TAKEN_REDUCE_CAP, 1 - Math.min(COMMAND_TAKEN_REDUCE_CAP, totalReduce));
+}
+function calcCommandCompanionDmg(rawLegacyDmg, owner, target, targetKind, weight, opts) {
+    let tr = getCommandTransferStats(owner, targetKind);
+    if (!tr) return { dmg: Math.max(1, Math.floor(rawLegacyDmg || 1)), crit: false, applied: false };
+    let w = Math.max(0.05, Math.min(1.0, Number(weight) || 1));
+    // P1-1：依未加速基礎攻擊間隔正規化（基準 14 tick = 1.4s，範圍 0.5~2.0），避免快攻寵物 DPS 憑空暴衝 2.2 倍
+    let itvNorm = (opts && opts.baseItv > 0) ? Math.max(0.5, Math.min(2.0, Number(opts.baseItv) / 14)) : 1;
+    let aoeCoef = (opts && opts.aoeCoef > 0) ? Number(opts.aoeCoef) : 1;
+    // P0-3：魔法隨從基準傷害同樣乘上目標 MR 與屬性剋制倍率，不繞過終局王高魔抗
+    let magMit = (opts && opts.isMagic && opts.magicMitMult != null) ? Math.max(0.05, Number(opts.magicMitMult) || 1) : 1;
+    let base = Math.max(1, (Number(rawLegacyDmg) || 0) + tr.squadBasePower * w * itvNorm * aoeCoef * magMit);
+    let mult = tr.domMult;
+    if (tr.allDmgPct > 0) mult *= (1 + tr.allDmgPct / 100);
+    if (target && target.boss && tr.bossDmgPct > 0) mult *= (1 + tr.bossDmgPct / 100);
+    let isCrit = !!(opts && opts.forceCrit) || (tr.critRate > 0 && Math.random() * 100 < tr.critRate);
+    if (isCrit) mult *= (1 + Math.max(25, tr.critDmg) / 100);
+    // 終局怪物百分比減傷對齊（避免繞過終局怪物理/魔減）
+    if (target) {
+        let isMag = !!(opts && opts.isMagic);
+        let mobDrPct = isMag ? (Number(target.magDrPct) || 0) : (Number(target.physDrPct) || 0);
+        if (mobDrPct > 0) mult *= Math.max(0.15, 1 - Math.min(85, mobDrPct) / 100);
+    }
+    return { dmg: Math.max(1, Math.floor(base * mult)), crit: isCrit, applied: true, transfer: tr };
+}
 function _resetReforgeItemRuntime(item) {
     if (!item) return;
     item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0;
@@ -203,6 +384,7 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
         vampPct: 0, resNone: 0, allElemRes: 0, stunResist: 0, moveSpeedPct: 0,
         mpReduce: 0, goldDrop: 0, expGain: 0, dropRate: 0
     };
+    let refOff = { mCrit: 0, rCrit: 0, magCrit: 0, mCritDmg: 0, rCritDmg: 0, magCritDmg: 0, atkSpd: 0 };
     let _roundScale = (v, scale) => Math.round((Number(v) || 0) * scale) / scale;
     let _addDec = (base, delta, scale) => _roundScale((Number(base) || 0) + (Number(delta) || 0), scale);
     let capAdd = (bucket, delta, scale) => {
@@ -241,8 +423,14 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             let _v = svDr(aff.val);
             d.meleeCrit = _addDec(d.meleeCrit, _v, 100);
             d.rangedCrit = _addDec(d.rangedCrit, _v, 100);
+            refOff.mCrit = _addDec(refOff.mCrit, _v, 100);
+            refOff.rCrit = _addDec(refOff.rCrit, _v, 100);
         }
-        else if (aff.key === 'physCritDmg') { let _v = svDrInt(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
+        else if (aff.key === 'physCritDmg') {
+            let _v = svDrInt(aff.val);
+            d.meleeCritDmg += _v; d.rangedCritDmg += _v;
+            refOff.mCritDmg += _v; refOff.rCritDmg += _v;
+        }
         else if (aff.key === 'trueDmgPierce') {
             let _tpCfg = null;
             if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
@@ -291,13 +479,19 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
         else if (aff.key === 'comboRate') {
             if (aff.val2) {
                 let _cv = svDr(aff.val);
+                let _as = svDrInt(aff.val2);
                 d.meleeCrit = _addDec(d.meleeCrit, _cv, 100);
                 d.rangedCrit = _addDec(d.rangedCrit, _cv, 100);
-                d.atkSpdPct = (d.atkSpdPct || 0) + svDrInt(aff.val2);
+                d.atkSpdPct = (d.atkSpdPct || 0) + _as;
+                refOff.mCrit = _addDec(refOff.mCrit, _cv, 100);
+                refOff.rCrit = _addDec(refOff.rCrit, _cv, 100);
+                refOff.atkSpd += _as;
             } else {
                 let _lv = Math.floor(svDr(aff.val) / 2);
                 d.meleeCrit = _addDec(d.meleeCrit, _lv, 100);
                 d.rangedCrit = _addDec(d.rangedCrit, _lv, 100);
+                refOff.mCrit = _addDec(refOff.mCrit, _lv, 100);
+                refOff.rCrit = _addDec(refOff.rCrit, _lv, 100);
             }
         }
         else if (aff.key === 'vampPct') {
@@ -316,8 +510,16 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             d.magicDmg += Math.floor(reforgeEffectiveAttr(d.int) * sfFlat(aff.coef || 1.0));
             if (aff.val2) d.extraMp = (d.extraMp || 0) + svFlat(aff.val2);
         }
-        else if (aff.key === 'magicCritRate') { d.magicCrit = _addDec(d.magicCrit, svDr(aff.val), 100); }
-        else if (aff.key === 'magicCritDmg') { d.magicCritDmg = (d.magicCritDmg || 0) + svDrInt(aff.val); }
+        else if (aff.key === 'magicCritRate') {
+            let _v = svDr(aff.val);
+            d.magicCrit = _addDec(d.magicCrit, _v, 100);
+            refOff.magCrit = _addDec(refOff.magCrit, _v, 100);
+        }
+        else if (aff.key === 'magicCritDmg') {
+            let _v = svDrInt(aff.val);
+            d.magicCritDmg = (d.magicCritDmg || 0) + _v;
+            refOff.magCritDmg += _v;
+        }
         else if (aff.key === 'magicPierce') {
             d.magicHit = (d.magicHit || 0) + svFlat(aff.val);
             d.reforgeIgnoreMrPct = (d.reforgeIgnoreMrPct || 0) + svFlat(aff.pierce || 0);
@@ -359,7 +561,9 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             }
         }
         else if (aff.key === 'hasteFlow') {
-            d.atkSpdPct = (d.atkSpdPct || 0) + svDrInt(aff.val);
+            let _as = svDrInt(aff.val);
+            d.atkSpdPct = (d.atkSpdPct || 0) + _as;
+            refOff.atkSpd += _as;
             if (aff.val2) {
                 let _mv = capAdd('moveSpeedPct', svDrInt(aff.val2), 1);
                 d.moveSpeedPct = (d.moveSpeedPct || 0) + _mv;
@@ -375,6 +579,10 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             d.rangedCrit = _addDec(d.rangedCrit, _cr, 100);
             d.magicCrit = _addDec(d.magicCrit, _cr, 100);
             d.meleeCritDmg += _cd; d.rangedCritDmg += _cd; d.magicCritDmg += _cd;
+            refOff.mCrit = _addDec(refOff.mCrit, _cr, 100);
+            refOff.rCrit = _addDec(refOff.rCrit, _cr, 100);
+            refOff.magCrit = _addDec(refOff.magCrit, _cr, 100);
+            refOff.mCritDmg += _cd; refOff.rCritDmg += _cd; refOff.magCritDmg += _cd;
         }
         else if (aff.key === 'mpFlow') {
             if (p) p.mmp += svFlat(aff.val);
@@ -401,6 +609,7 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
         }
     }
     d._reforgeSummary = totals;
+    d._reforgeOffense = refOff;
 }
 function applyAllEquippedReforgeAffixes(d, p, opts) {
     let entries = _collectEquippedReforgeEntries(p);
@@ -1235,6 +1444,15 @@ d.mr += (baseMr + bonusMr);
     // 🐾 v4.65.10 變身攻速（浣熊的變身葉／百變化身等）：於變身狀態且武器相符時，改以「加算」併入 d.atkSpdPct（不再獨立連乘）
     let _polyWeaponOkPre = !!(p._setPoly || (p.buffs.poly > 0 && p.poly && !p._polyWeaponBlocked));
     { let _polySpd = _polyWeaponOkPre ? ((_rsLate && _rsLate.polyAtkSpdPct) || 0) : 0; if (_polyWeaponOkPre) { try { for (let _k in p.eq) { let _e = p.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].polyAtkSpdPct) _polySpd += DB.items[_e.id].polyAtkSpdPct; } } catch (e) {} } if (_polySpd > 0) d.atkSpdPct += _polySpd; }
+    // P1-3：召喚／寵物專精先快照完整攻速給隨從，再於本體套用 spdMult 前扣除已移轉的重鑄攻速
+    if (getCommandMode(p) !== 'assist') {
+        d._cmdHastePct = Math.min(60, Math.max(0, d.atkSpdPct || 0));
+        if (d._reforgeOffense && d._reforgeOffense.atkSpd > 0) {
+            d.atkSpdPct = Math.round(((d.atkSpdPct || 0) - d._reforgeOffense.atkSpd) * 100) / 100;
+        }
+    } else {
+        d._cmdHastePct = null;
+    }
     if(d.atkSpdPct !== 0) spdMult *= (1 / (1 + d.atkSpdPct / 100));   // 🏺 遺物攻速%＋變身攻速%（加算合併）／鎧甲守衛的笨重巨劍 -50%（負值＝攻速變慢·v3.1.52）
     { let _mhw = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; if(d.meleeHaste > 0 && _mhw && !_mhw.isBow && !_mhw.ranged) spdMult *= (1 / (1 + d.meleeHaste / 100)); }   // 🏺 遺物 狂野的鬃毛外套：裝備近距離武器時攻速 +meleeHaste%
     if(p.buffs.blue > 0) d.mpR += getWisBlueBonus(d.wis);          // 藍色藥水：依精神提升MP恢復
@@ -1587,6 +1805,23 @@ d.mr += (baseMr + bonusMr);
     // 🎯 v4.59 六維 101~500 超越紅利：CON 最大 HP +1%/10點、WIS 最大 MP +1%/10點（均封頂 +40%）
     if (d.overConHpPct > 0) p.mhp = Math.round(p.mhp * (1 + d.overConHpPct / 100) * 100) / 100;
     if (d.overWisMpPct > 0) p.mmp = Math.round(p.mmp * (1 + d.overWisMpPct / 100) * 100) / 100;
+    // 🐾🧙 召喚／寵物專精：快照轉譯爆率／爆傷／攻速給隨從，並從主人本體扣除重鑄爆擊（本體不再享有重鑄爆擊）
+    if (getCommandMode(p) !== 'assist') {
+        d._cmdCritRate = Math.min(70, Math.max(0, d.meleeCrit || 0, d.rangedCrit || 0, d.magicCrit || 0));
+        d._cmdCritDmg = Math.max(0, d.meleeCritDmg || 0, d.rangedCritDmg || 0, d.magicCritDmg || 0);
+        if (d._cmdHastePct == null) d._cmdHastePct = Math.min(60, Math.max(0, d.atkSpdPct || 0));
+        if (d._reforgeOffense) {
+            let _ro = d._reforgeOffense;
+            d.meleeCrit = Math.max(0, Math.round(((d.meleeCrit || 0) - (_ro.mCrit || 0)) * 100) / 100);
+            d.rangedCrit = Math.max(0, Math.round(((d.rangedCrit || 0) - (_ro.rCrit || 0)) * 100) / 100);
+            d.magicCrit = Math.max(0, Math.round(((d.magicCrit || 0) - (_ro.magCrit || 0)) * 100) / 100);
+            d.meleeCritDmg = Math.max(0, (d.meleeCritDmg || 0) - (_ro.mCritDmg || 0));
+            d.rangedCritDmg = Math.max(0, (d.rangedCritDmg || 0) - (_ro.rCritDmg || 0));
+            d.magicCritDmg = Math.max(0, (d.magicCritDmg || 0) - (_ro.magCritDmg || 0));
+        }
+    } else {
+        d._cmdCritRate = null; d._cmdCritDmg = null; d._cmdHastePct = null;
+    }
 
     // 🐾 馴獸師的飼料袋（allLures）：裝備時視為持有全部誘捕狀態；petCaptureOnKill 讀 player._allLures（不消耗、卸下即失效）
     p._allLures = (typeof rsHasFlag === 'function' && rsHasFlag(p, 'allLures'));
@@ -1847,13 +2082,20 @@ function bossRelicAllDmgMult(p, target, isMagic) {
         if ((p._utBlessUntil || 0) > _t && typeof isAbyssDomainMap === 'function' && isAbyssDomainMap(_curMapDmg)) _domBossPct += 12;
         if ((p._utEyeRedUntil || 0) > _t) _domAllPct += 15;
         if ((p._utEyePurpleUntil || 0) > _t) _domAllPct += (isMagic ? 20 : 10);
-        // 💰 重鑄 4.0（Phase 1）：物理／魔法獨立乘區（物理終極增幅 220% 上限／奧術終極增幅 180% 上限）、全最終傷害%、對頭目增傷%
-        if (!isMagic && p.d && p.d.reforgePhysDmgPct > 0) mult *= reforgePhysMult(p.d);
-        if (isMagic && p.d && p.d.reforgeMagicDmgPct > 0) mult *= (1 + Math.min(180, p.d.reforgeMagicDmgPct) / 100);
-        if (p.d && p.d.reforgeAllDmgPct > 0) _domAllPct += p.d.reforgeAllDmgPct;
-        if (p.d && p.d.reforgeBossDmgPct > 0) _domBossPct += p.d.reforgeBossDmgPct;
+        // 💰 重鑄 4.0（Phase 1）＋ 🐾🧙 統御專精防白嫖閘門：
+        //   • 協戰模式（預設）：完全維持原重鑄獨立乘區與全傷／頭目傷
+        //   • 召喚／寵物專精：攻擊重鑄詞綴移轉給隨從，本體不再享用，且本體最終直傷 ×0.50（10 秒重整期內同樣維持 ×0.50 防切換套利）
+        let _cmdMode = getCommandMode(p);
+        let _cmdActive = (_cmdMode === 'summon' || _cmdMode === 'pet');
+        if (!_cmdActive) {
+            if (!isMagic && p.d && p.d.reforgePhysDmgPct > 0) mult *= reforgePhysMult(p.d);
+            if (isMagic && p.d && p.d.reforgeMagicDmgPct > 0) mult *= (1 + Math.min(180, p.d.reforgeMagicDmgPct) / 100);
+            if (p.d && p.d.reforgeAllDmgPct > 0) _domAllPct += p.d.reforgeAllDmgPct;
+            if (p.d && p.d.reforgeBossDmgPct > 0) _domBossPct += p.d.reforgeBossDmgPct;
+        }
         if (_domAllPct > 0) mult *= (1 + _domAllPct / 100);
         if (target && target.boss && _domBossPct > 0) mult *= (1 + _domBossPct / 100);
+        if (_cmdActive || isCommandRebinding(p)) mult *= 0.50;
         if (target && (target._ugnusArmorBreakUntil || 0) > _t) mult *= 1.14;   // 烏格奴斯的臂甲【傲慢破甲】：5 秒全傷害 +14%
         if (typeof utIsCurseActive === 'function' && utIsCurseActive(p)) mult *= 0.82;   // ☠️ 傲慢地下神殿詛咒：未免疫時全傷害 -18%
         // 🛡️ v4.20 終局怪物百分比物理／魔法減傷（單一真相匯流點；真實傷害獨立不走此函式）

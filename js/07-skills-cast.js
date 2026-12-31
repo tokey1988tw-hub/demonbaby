@@ -292,6 +292,7 @@ function manualCast(skId) {
     // 🔧 魔力奪取已改為轉換技能（type:'convert', drain:true），改由 castSkill 的 convert 分支處理：
     //    命中判定改用 abnormalMagicHit（與迷魅術一致，吃魔法命中/怪MR/等級差），吸取量＝怪物等級/2
     } else if(sk.mEff === 'charm') {
+        if (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet') { logSys('【🐾 寵物專精】模式中無法使用迷魅術（召喚與迷魅已停用）。'); return; }
         if (player.d && player.d.charmOnHit) { logSys('裝備斯克巴女皇的魅惑之吻時，迷魅術會改為命中後自動施展。'); return; }
         if(!t) { logSys('沒有目標。'); return; }
         if(t.boss) { logSys('無法魅惑 BOSS。'); return; }
@@ -327,6 +328,7 @@ let _reqWpnWarnAt = -9999;   // 🛡️ v2.6.69 審計#15：reqWpn 不符提示�
 let _costItemWarnAt = -9999;   // 🌀 costItem 施法材料不足提示節流（每 60 秒最多一次）
 function relicCharmOnHit(t) {
     let p = player;
+    if (typeof getCommandMode === 'function' && getCommandMode(p) === 'pet') return false;
     if (!p || !p.d || !p.d.charmOnHit || p.charmed || !t || t.curHp <= 0 || t._dead || t.boss || t.noCharm) return false;
     if (!((hasMastery('m_summon') && (t.lv || 1) < p.lv) || abnormalMagicHit(t, 12))) return false;
     let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);

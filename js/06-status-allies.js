@@ -445,7 +445,10 @@ function allyActiveCap() {
 }
 // 王族魅力只調整可帶傭兵數量，不再影響傭兵傷害、HP 或 MP。
 // 保留此相容函式供既有各傷害路徑呼叫；固定回傳 1 可一次停用所有舊魅力能力倍率。
-function royalAllyMult() { return 1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100); }   // 🎯 v4.59 魅力 101~500 超越紅利：傭兵傷害 +1%/10點（上限 +40%）
+function royalAllyMult() {
+    if (typeof player !== 'undefined' && player && player.commandMode === 'pet') return 1;   // 🐾 寵物專精：王族魅力不再同時拉爆傭兵（鎖 100 CHA，不受 _recomputingAlly 影響）
+    return 1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100);
+}   // 🎯 v4.59 魅力 101~500 超越紅利：傭兵傷害 +1%/10點（上限 +40%）
 function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && String(a._slot) === String(slotN))); }
 // 🛡️ 雙層超額防護（外部 API 審查版）：
 //   1) sanitizeAllies()：載入／匯入存檔時清理非法資料、僱到自己、重複槽位，並強制裁除超過職業硬上限（3 / 7）的尾部成員。

@@ -4484,11 +4484,21 @@ function renderSquadPanel() {
     let _summonSk = (typeof summonV2ActiveSk === 'function') ? summonV2ActiveSk() : '';
     let _summonVisible = _summons.length > 0 || !!(player && player._summonV2On && _summonSk && typeof summonV2Knows === 'function' && summonV2Knows(_summonSk));
     let _guards = (typeof guardV2List === 'function' && player && player.cls) ? guardV2List() : [];   // 🏰 城堡護衛（可招募的協同角色）
-    if (!allies.length && !_pets.length && !_summonVisible && !_guards.length) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
+    let _canSumCmd = (typeof canUseSummonCommandMode === 'function' && player && canUseSummonCommandMode(player));
+    let _cmdMode = (typeof getCommandMode === 'function' && player) ? getCommandMode(player) : 'assist';
+    let _cmdRebindSec = (typeof getCommandRebindRemainSec === 'function' && player) ? getCommandRebindRemainSec(player) : 0;
+    let _sumRegroupSec = (_cmdMode === 'summon' && player && player._sumWipePending && typeof state !== 'undefined' && state && (player._summonV2RecastCd || 0) > (state.ticks || 0))
+        ? Math.max(1, Math.ceil(((player._summonV2RecastCd || 0) - (state.ticks || 0)) / 10))
+        : ((_cmdMode === 'summon' && player && player._necroWipePending && typeof state !== 'undefined' && state && (player._necroRegroupCd || 0) > (state.ticks || 0))
+            ? Math.max(1, Math.ceil(((player._necroRegroupCd || 0) - (state.ticks || 0)) / 10)) : 0);
+    let _cmdStatusTxt = _cmdRebindSec > 0 ? `⏳ 重整中 ${_cmdRebindSec}s` : (_sumRegroupSec > 0 ? `⏳ 召喚重組 ${_sumRegroupSec}s` : '');
+    let _showCmdBar = !!(player && player.cls && (_canSumCmd || _pets.length > 0 || _cmdMode !== 'assist'));
+    if (!allies.length && !_pets.length && !_summonVisible && !_guards.length && !_showCmdBar) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
     let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
-    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構，寵物／召喚物／護衛血條與倒數改就地更新
+    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構與專精模式，寵物／召喚物／護衛血條與倒數改就地更新
     let sigTeam = _sigAllies
+        + '||CM:' + _cmdMode + ':' + (_canSumCmd ? 1 : 0) + ':' + (_cmdStatusTxt ? 1 : 0)
         + '||P:' + _pets.map(p => p.uid + ':' + p.form + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + (p.potPct || 0)).join('|')
         + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')
         + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');
@@ -4505,7 +4515,31 @@ function renderSquadPanel() {
     if (sigTeam !== _squadSigTeam) {
         _squadSigTeam = sigTeam;
         _squadTeamRebuilt = true;
-        document.getElementById('squad-tab-team').innerHTML = allies.map(a => {
+        let _cmdBarHtml = '';
+        if (_showCmdBar) {
+            let _mkBtn = (mKey, label, activeBg, activeBorder, tip) => {
+                let on = (_cmdMode === mKey);
+                return `<button type="button" onclick="setCommandMode('${mKey}')" title="${tip}" style="flex:1;min-height:26px;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:${on ? '700' : '500'};background:${on ? activeBg : '#0f172a'};border:1px solid ${on ? activeBorder : '#334155'};color:${on ? '#fff' : '#94a3b8'};cursor:pointer;white-space:nowrap;">${label}</button>`;
+            };
+            let _modeNote = _cmdMode === 'assist'
+                ? '本體 100% 輸出；隨從協戰'
+                : (_cmdMode === 'summon'
+                    ? '本體 ×0.50｜攻擊詞綴移轉召喚物｜寵物待命｜全滅 8s 免費重組'
+                    : '本體 ×0.50｜攻擊詞綴移轉寵物｜召喚與迷魅停用｜倒地 8s 免費歸隊不燒卷');
+            _cmdBarHtml = `<div style="background:rgba(15,23,42,0.82);border:1px solid ${_cmdMode === 'summon' ? '#a855f7' : (_cmdMode === 'pet' ? '#f59e0b' : '#334155')};border-radius:6px;padding:6px;margin-bottom:6px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                    <span style="font-size:11px;font-weight:700;color:#fcd34d;">👑 統御專精模式</span>
+                    <span id="squad-cmd-rebind" style="font-size:10px;color:#fda4af;font-weight:700;">${_cmdStatusTxt}</span>
+                </div>
+                <div style="display:flex;gap:4px;">
+                    ${_mkBtn('assist', '⚔️ 協戰', '#334155', '#94a3b8', '預設模式：本體 100% 傷害與重鑄詞綴，隨從輔助協戰。')}
+                    ${_canSumCmd ? _mkBtn('summon', '🧙 召喚專精', '#6b21a8', '#c084fc', '法師／妖精專屬：本體直傷 ×0.50，攻擊重鑄詞綴移轉召喚物（加算總頂 +290%、總減傷上限 75%、全滅 8 秒免費重組；寵物待命）。') : ''}
+                    ${_mkBtn('pet', '🐾 寵物專精', '#b45309', '#fbbf24', '全職業可選（王族夥伴精通 +50% 進加算池、傭兵鎖 100 CHA）：本體直傷 ×0.50，攻擊重鑄詞綴移轉寵物（倒地 8 秒免費歸隊不燒復活卷軸；召喚與迷魅停用）。')}
+                </div>
+                <div style="font-size:10px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${_modeNote}</div>
+            </div>`;
+        }
+        document.getElementById('squad-tab-team').innerHTML = _cmdBarHtml + allies.map(a => {
             let s = a._slot;
             let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
             let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
@@ -4652,6 +4686,8 @@ function renderSquadPanel() {
         }
     });
     if (!_squadTeamRebuilt) {
+        let _rebindEl = document.getElementById('squad-cmd-rebind');
+        if (_rebindEl && _rebindEl.textContent !== _cmdStatusTxt) _rebindEl.textContent = _cmdStatusTxt;
         if (typeof updatePetTeamBarsInPlace === 'function') updatePetTeamBarsInPlace(_pets);
         if (typeof updateSummonTeamBarsInPlace === 'function') updateSummonTeamBarsInPlace();
         if (typeof updateGuardTeamBarsInPlace === 'function') updateGuardTeamBarsInPlace(_guards);

@@ -2532,6 +2532,25 @@ function saveStateJson(opts) {
     let savedPlayer = { ...player };
     if (player.summonsV2 && player.summonsV2.length) savedPlayer.summonsV2 = [];
     if (player.guardsV2 && player.guardsV2.length) savedPlayer.guardsV2 = [];
+    // P1-12 & P2-6：改存剩餘 tick，到期即清除，避免讀檔重觸發 10 秒重整或跳過全滅冷卻
+    {
+        let _nowSaveT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+        let _rbRem = Math.max(0, Math.floor((player._commandRebindUntil || 0) - _nowSaveT));
+        if (_rbRem > 0) savedPlayer._commandRebindRem = Math.min(100, _rbRem);
+        else delete savedPlayer._commandRebindRem;
+        let _srRem = (player._sumWipePending) ? Math.max(0, Math.floor((player._summonV2RecastCd || 0) - _nowSaveT)) : 0;
+        if (_srRem > 0) savedPlayer._summonV2RecastRem = Math.min(240, _srRem);
+        else delete savedPlayer._summonV2RecastRem;
+    }
+    delete savedPlayer._commandRebindUntil;
+    delete savedPlayer._summonV2RecastCd;
+    delete savedPlayer._sumWipeStreak;
+    delete savedPlayer._lastSumWipeTick;
+    delete savedPlayer._sumWipePending;
+    delete savedPlayer._necroRegroupCd;
+    delete savedPlayer._necroWipePending;
+    delete savedPlayer._necroWipeStreak;
+    delete savedPlayer._lastNecroWipeTick;
     let savedMap;
     if (opts && opts.safeDeathRevive) {
         // 🛡️ v4.63.1 (N-5)：死亡結算後只將「安全區存活版」寫入存檔副本，絕不改動記憶體中的死亡狀態（仍保留原地復活／祈求復活按鈕）
@@ -3000,6 +3019,30 @@ function loadGame() {
         if(player.summon && ['sk_zombie', 'sk_elf_summon', 'sk_elf_summon2'].includes(player.summon.skId)) player.summon = null;   // 🧟 v3.2.21 造屍術/屬性精靈改走 v2 實體制：清除舊管線殘留（勾選仍在→v2 自動重新召喚）
         player.summonsV2 = [];   // 🧙 v3.2.40 稽核修：v2 召喚實體不入檔（本行清 v3.2.39 以前舊檔殘留·防改名 null-deref）·勾選仍在→自動重施
         player.guardsV2 = [];    // 🏰 城堡護衛實體不入檔（讀檔後 castleGuardSync 依血盟名冊重建）
+        if (player.commandMode !== 'summon' && player.commandMode !== 'pet') player.commandMode = 'assist';
+        if (player.commandMode === 'summon' && typeof canUseSummonCommandMode === 'function' && !canUseSummonCommandMode(player)) player.commandMode = 'assist';
+        {
+            let _nowLoadT = (state && state.ticks) || 0;
+            let _maxRbT = (typeof COMMAND_REBIND_TICKS === 'number' ? COMMAND_REBIND_TICKS : 100);
+            let _rbRemL = Number(player._commandRebindRem) || 0;
+            player._commandRebindUntil = (_rbRemL > 0) ? (_nowLoadT + Math.min(_maxRbT, Math.floor(_rbRemL))) : 0;
+            let _srRemL = Number(player._summonV2RecastRem) || 0;
+            if (_srRemL > 0 && player.commandMode === 'summon') {
+                player._summonV2RecastCd = _nowLoadT + Math.min(240, Math.floor(_srRemL));
+                player._sumWipePending = true;
+            } else {
+                delete player._summonV2RecastCd;
+                player._sumWipePending = false;
+            }
+        }
+        delete player._commandRebindRem;
+        delete player._summonV2RecastRem;
+        delete player._sumWipeStreak;
+        delete player._lastSumWipeTick;
+        delete player._necroRegroupCd;
+        delete player._necroWipePending;
+        delete player._necroWipeStreak;
+        delete player._lastNecroWipeTick;
         if (player.castleGuard !== undefined) delete player.castleGuard;   // 🏰 v3.7.96 舊「承擔傷害的城堡護衛」已移除→清掉舊存檔殘留欄位
         if(player.summon && typeof refreshSummonBalance === 'function') refreshSummonBalance(player.summon, player);   // 召喚平衡改版：既有存檔中的召喚物同步新階級倍率、穿透與技能間隔
         if(!player.summon && player.buffs) {
@@ -3236,6 +3279,7 @@ function loadGame() {
         }
         if (_masteryRepair && _masteryRepair.changed) saveGame();   // 修復後立即固化，避免重載時再次遇到同一壞狀態
         try { if (typeof purgeReplacedAllies === 'function') purgeReplacedAllies(); } catch (e) {}   // 🤝 v3.4.23 載入後掃描：出戰傭兵的來源存檔位若已換成新角色（enSeed 不同）→ 自動解散
+        try { if (typeof petsOutList === 'function' && typeof petMhpEff === 'function') petsOutList().forEach(pt => { if (pt && !pt._downed) { let _mx = petMhpEff(pt); if (pt.hp > _mx) pt.hp = _mx; } }); } catch (e) {}   // P0-2：讀檔後夾限出戰寵物 HP 不超過當前上限
     }
 }
 
