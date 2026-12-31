@@ -1,11 +1,11 @@
 // ============================================================
-// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 2.0（神話時代詞綴系統 v4.4）
+// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 3.0（神話開端 v4.65.17）
 //   • 七階品階：一般(白)→罕見(綠)→稀有(藍)→英雄(紫)→傳說(金)→神話(紅)→創世(炫金)
-//   • 四檔重鑄＋保底機制：新增【🌟 創世神話・太初重鑄】與 10 抽神話／創世保底
-//   • 神話裝備 4 槽解放：神話裝備天生解鎖第 4 條「🌟 神話共鳴槽」（最多鎖 3 條）
-//   • 詞綴品階共鳴：單件 3 條神話+ 詞綴全數 +10%；3 條創世或 4 條神話+ 全數 +20%
-//   • 智慧武器定向：物理近戰／遠程射手／魔導法術／全系自由（法武不歪物理！）
-//   • 全池 33 種神話時代詞綴（武器 16 / 防具 9 / 飾品 8），100% 向下相容並支援舊詞綴免費同步升級
+//   • 品階×祝福槽位與檔位限制：普通1槽T1｜罕見～稀有1/2槽T2｜英雄～傳說2/3槽T3｜神話3/4槽T4（內衣暫豁免）
+//   • 雙軌鎖定倍率：金幣 ×1/2/4/8、材料與創世能量 ×1/2/3/4；10抽保底綁定裝備UID＋檔位
+//   • 創世能量計量池：專責 T4 太初重鑄（傳說精粹1 / 龍心·死神氣息·吉爾塔斯思念5）
+//   • 神聖祝福儀式（限英雄以上＋光龍材料）與天然祝福轉移（30%金幣免材，防鍛造繼承繞道）
+//   • 舊存檔超槽封印＋品階壓制＋一次性免費改選＆素材補償拆解
 // ============================================================
 'use strict';
 
@@ -21,58 +21,156 @@ const REFORGE_TIER_META = {
   white:   { label: '一般', badge: '【一般·白】',   color: '#e5e7eb', border: '#9ca3af', bg: 'rgba(31,41,55,0.35)' }
 };
 
+// 🏷️ 重鑄所 3.0 裝備靜態品階表（絕不因 bless/attr/強化值跳階）
+const REFORGE_GRADE_META = {
+  normal:   { key: 'normal',   label: '普通', badge: '【普通·白】', color: '#e5e7eb', borderColor: '#6b7280', rank: 1, baseSlots: 1, blessSlots: 1, maxTier: 1, maxAffixTier: 'purple' },
+  uncommon: { key: 'uncommon', label: '罕見', badge: '【罕見·綠】', color: '#4ade80', borderColor: '#22c55e', rank: 2, baseSlots: 1, blessSlots: 2, maxTier: 2, maxAffixTier: 'gold' },
+  rare:     { key: 'rare',     label: '稀有', badge: '【稀有·藍】', color: '#60a5fa', borderColor: '#3b82f6', rank: 3, baseSlots: 1, blessSlots: 2, maxTier: 2, maxAffixTier: 'gold' },
+  hero:     { key: 'hero',     label: '英雄', badge: '【英雄·紫】', color: '#c084fc', borderColor: '#a855f7', rank: 4, baseSlots: 2, blessSlots: 3, maxTier: 3, maxAffixTier: 'genesis' },
+  legend:   { key: 'legend',   label: '傳說', badge: '【傳說·金】', color: '#fbbf24', borderColor: '#f59e0b', rank: 5, baseSlots: 2, blessSlots: 3, maxTier: 3, maxAffixTier: 'genesis' },
+  mythic:   { key: 'mythic',   label: '神話', badge: '【神話·紅】', color: '#fda4af', borderColor: '#f43f5e', rank: 6, baseSlots: 3, blessSlots: 4, maxTier: 4, maxAffixTier: 'genesis' },
+  exempt:   { key: 'exempt',   label: '豁免', badge: '【內衣豁免】', color: '#93c5fd', borderColor: '#38bdf8', rank: 5, baseSlots: 3, blessSlots: 3, maxTier: 4, maxAffixTier: 'genesis' }
+};
+
+// ⚡ 創世能量統一計量池（專責 T4 太初重鑄；光龍之魂保留給祝福儀式，不列入注入）
+const GENESIS_ENERGY_SOURCES = [
+  { id: 'mat_grade_legend_core', name: '傳說神兵精粹', points: 1, color: '#fbbf24' },
+  { id: 'mat_halpas_heart',      name: '哈爾巴斯之心', points: 5, color: '#e879f9' },
+  { id: 'mat_reaper_breath',     name: '死神的氣息',   points: 5, color: '#fb7185' },
+  { id: 'mat_giltas_thought',    name: '吉爾塔斯的思念', points: 5, color: '#c084fc' }
+];
+
+// ✨ 神聖祝福儀式（限英雄以上＋光龍材料；100% 成功、不爆裝、不洗強化／詞綴；防繞道標記 blessSrc）
+const REFORGE_BLESS_RITE_CONFIG = {
+  hero: {
+    grade: 'hero',
+    label: '英雄（紫）',
+    gold: 30000000,
+    transferGold: 9000000,
+    materials: [
+      { id: 'mat_grade_hero_soul', name: '英雄武器之魂', count: 10 },
+      { id: 'sherine_crystal',     name: '席琳結晶',     count: 200 },
+      { id: 'mat_aurakia_scale',   name: '光龍的鱗片',   count: 2 }
+    ],
+    classicMaterials: [
+      { id: 'mat_grade_hero_soul',    name: '英雄武器之魂', count: 15 },
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 20 },
+      { id: 'mat_aurakia_scale',      name: '光龍的鱗片',   count: 2 }
+    ]
+  },
+  legend: {
+    grade: 'legend',
+    label: '傳說（金）',
+    gold: 100000000,
+    transferGold: 30000000,
+    materials: [
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 5 },
+      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 50 },
+      { id: 'mat_aurakia_scale',     name: '光龍的鱗片',   count: 5 },
+      { id: 'mat_aurakia_essence',   name: '光龍的精粹',   count: 3 }
+    ],
+    classicMaterials: [
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 7 },
+      { id: 'mat_grade_hero_soul',   name: '英雄武器之魂', count: 15 },
+      { id: 'mat_aurakia_scale',     name: '光龍的鱗片',   count: 5 },
+      { id: 'mat_aurakia_essence',   name: '光龍的精粹',   count: 3 }
+    ]
+  },
+  mythic: {
+    grade: 'mythic',
+    label: '神話（紅）',
+    gold: 1000000000,
+    transferGold: 300000000,
+    materials: [
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 10 },
+      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 200 },
+      { id: 'mat_aurakia_soul',      name: '光龍之魂',     count: 1 },
+      { id: 'mat_aurakia_scale',     name: '光龍的鱗片',   count: 10 }
+    ],
+    classicMaterials: [
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 15 },
+      { id: 'mat_grade_hero_soul',   name: '英雄武器之魂', count: 40 },
+      { id: 'mat_aurakia_soul',      name: '光龍之魂',     count: 1 },
+      { id: 'mat_aurakia_scale',     name: '光龍的鱗片',   count: 10 }
+    ]
+  }
+};
+
 const REFORGE_TIERS = {
   tier1: {
     id: 'tier1',
     name: '初級重鑄',
-    shortDesc: '新手過渡',
+    shortDesc: '全階可用・普通上限',
     color: '#e5e7eb',
     gold: 50000,
     materials: [
       { id: 'new_item_150', name: '魔法寶石', count: 5, altId: 'mat_rough_stone', altName: '原石碎片', altCount: 10 },
       { id: 'new_item_195', name: '精靈玉', count: 3 }
     ],
+    classicMaterials: [
+      { id: 'new_item_150', name: '魔法寶石', count: 5, altId: 'mat_rough_stone', altName: '原石碎片', altCount: 10 },
+      { id: 'new_item_195', name: '精靈玉', count: 3 }
+    ],
+    genesisEnergy: 0,
     probs: { white: 0.55, green: 0.34, blue: 0.09, purple: 0.02 },
     pityKey: null, pityMax: 0, pityTier: null
   },
   tier2: {
     id: 'tier2',
     name: '席琳血祭重鑄',
-    shortDesc: '中期進階',
+    shortDesc: '罕見／稀有以上',
     color: '#60a5fa',
-    gold: 300000,
+    gold: 500000,
     materials: [
       { id: 'sherine_crystal', name: '席琳結晶', count: 20 },
-      { id: 'mat_black_blood', name: '黑色血痕', count: 50 }
+      { id: 'mat_black_blood', name: '黑色血痕', count: 50 },
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 1 }
     ],
+    classicMaterials: [
+      { id: 'mat_black_blood', name: '黑色血痕', count: 50 },
+      { id: 'mat_grade_rare_essence', name: '稀有武器精華', count: 3 },
+      { id: 'mat_grade_hero_soul', name: '英雄武器之魂', count: 1 }
+    ],
+    genesisEnergy: 0,
     probs: { green: 0.40, blue: 0.38, purple: 0.19, gold: 0.03 },
     pityKey: null, pityMax: 0, pityTier: null
   },
   tier3: {
     id: 'tier3',
     name: '瘋狂席琳·神話重鑄',
-    shortDesc: '10抽必出神話+',
+    shortDesc: '英雄／傳說以上・10抽保底',
     color: '#ef4444',
-    gold: 1500000,
+    gold: 3000000,
     materials: [
       { id: 'sherine_crystal', name: '席琳結晶', count: 50 },
       { id: 'mat_crack_core', name: '龜裂之核', count: 150 },
-      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 10 }
+      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 10 },
+      { id: 'mat_grade_hero_soul', name: '英雄武器之魂', count: 2 }
     ],
+    classicMaterials: [
+      { id: 'mat_crack_core', name: '龜裂之核', count: 150 },
+      { id: 'mat_grade_hero_soul', name: '英雄武器之魂', count: 8 },
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 1 }
+    ],
+    genesisEnergy: 0,
     probs: { purple: 0.35, gold: 0.40, mythic: 0.22, genesis: 0.03 },
     pityKey: 'tier3', pityMax: 10, pityTier: 'mythic'
   },
   tier4: {
     id: 'tier4',
     name: '🌟 創世神話·太初重鑄',
-    shortDesc: '剔除紫下·10抽必出創世',
+    shortDesc: '神話專屬・10抽必出創世',
     color: '#f472b6',
-    gold: 15000000,
+    gold: 30000000,
     materials: [
       { id: 'sherine_crystal', name: '席琳結晶', count: 120 },
-      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 25 },
-      { id: 'mat_black_blood', name: '黑色血痕', count: 250 }
+      { id: 'sherine_crystal_relic', name: '遺物席琳結晶', count: 25 }
     ],
+    classicMaterials: [
+      { id: 'mat_grade_hero_soul', name: '英雄武器之魂', count: 15 },
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', count: 2 }
+    ],
+    genesisEnergy: 1,
     probs: { gold: 0.35, mythic: 0.48, genesis: 0.17 },
     pityKey: 'tier4', pityMax: 10, pityTier: 'genesis'
   }
@@ -456,46 +554,62 @@ function toggleReforgeCatalyst(checked) {
   renderReforgeMasterUI();
 }
 
-// 🌟 v4.4 神話裝備解鎖第 4 槽；⚔️ v5.1 非遺物武器依天堂R 階級限制槽數（白1/綠2/藍紫金3/紅4；遺物與防具飾品維持原規則）
-function getReforgeMaxSlots(item) {
-  if (!item) return 3;
-  if (typeof getWeaponGradeReforgeMaxSlots === 'function') {
-    let gradeCap = getWeaponGradeReforgeMaxSlots(item);
-    if (gradeCap !== null && gradeCap !== undefined) return gradeCap;
+// 🏷️ 重鑄所 3.0 單一真相品階判定（絕不因 bless/attr/強化值跳階；內衣暫豁免）
+function getReforgeGrade(item, d) {
+  if (!item) return 'normal';
+  let def = d || (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+  if (def.slot === 'tshirt') return 'exempt';
+  if (def.type === 'wpn' && !def.isArrow && !def.relic && typeof getWeaponGrade === 'function') {
+    let wg = getWeaponGrade(item);
+    if (wg && REFORGE_GRADE_META[wg]) return wg;
   }
-  let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
-  return d.mythic ? 4 : 3;
+  if (def.mythic) return 'mythic';
+  if (def.legend || def.relic) return 'legend';
+  if (def.set || item.anc) return 'hero';
+  return 'normal';
 }
 
-// 🛡️ 方案 A：非遺物武器依階級限制重鑄檔位上限（白/綠=T2、藍=T3、紫/金/紅與遺物/防具/飾品=T4；既有詞綴保留不倒扣）
+function getReforgeGradeMeta(item, d) {
+  let g = (typeof item === 'string' && REFORGE_GRADE_META[item]) ? item : getReforgeGrade(item, d);
+  return REFORGE_GRADE_META[g] || REFORGE_GRADE_META.normal;
+}
+
+// 🌟 重鑄槽數上限（品階 × 祝福）：普通1｜罕見～稀有 1/2｜英雄～傳說 2/3｜神話 3/4｜內衣豁免 3
+function getReforgeMaxSlots(item) {
+  if (!item) return 3;
+  let gm = getReforgeGradeMeta(item);
+  return (item.bless === true) ? gm.blessSlots : gm.baseSlots;
+}
+
+// 🛡️ 重鑄檔位上限（普通T1｜罕見～稀有T2｜英雄～傳說T3｜神話T4｜內衣豁免T4）
 const _REFORGE_TIER_NUM = { tier1: 1, tier2: 2, tier3: 3, tier4: 4 };
 function _reforgeTierNumber(tierKey) {
   return Object.prototype.hasOwnProperty.call(_REFORGE_TIER_NUM, tierKey) ? _REFORGE_TIER_NUM[tierKey] : 4;
 }
 function getReforgeMaxTier(item) {
   if (!item) return 4;
-  if (typeof getWeaponGradeMaxReforgeTier === 'function') {
-    let cap = Number(getWeaponGradeMaxReforgeTier(item));
-    if (Number.isFinite(cap) && cap >= 1 && cap <= 4) return Math.floor(cap);
-  }
-  return 4;
+  return getReforgeGradeMeta(item).maxTier || 1;
+}
+function getReforgeMaxAffixTier(item) {
+  if (!item) return 'genesis';
+  return getReforgeGradeMeta(item).maxAffixTier || 'purple';
 }
 function isReforgeTierAllowedForItem(item, tierKey) {
   return _reforgeTierNumber(tierKey) <= getReforgeMaxTier(item);
 }
 function _reforgeTierRequiredGradeLabel(tierKey) {
   let num = _reforgeTierNumber(tierKey);
-  if (num >= 4) return '【英雄・紫】以上武器';
-  if (num === 3) return '【稀有・藍】以上武器';
+  if (num >= 4) return '【神話・紅】裝備';
+  if (num === 3) return '【英雄・紫】以上裝備';
+  if (num === 2) return '【罕見・綠】以上裝備';
   return '';
 }
 function _reforgeTierBlockedReason(item, tierKey) {
   let maxTier = getReforgeMaxTier(item);
-  let maxCfg = REFORGE_TIERS['tier' + maxTier] || REFORGE_TIERS.tier2;
-  let gm = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(item) : null;
+  let maxCfg = REFORGE_TIERS['tier' + maxTier] || REFORGE_TIERS.tier1;
+  let gm = getReforgeGradeMeta(item);
   let reqLabel = _reforgeTierRequiredGradeLabel(tierKey);
-  let gradeTxt = gm ? gm.badge : '此武器';
-  return `此 ${gradeTxt} 最高僅開放至【${_reforgeTierDisplayName(maxCfg)}】（T${maxTier}）！${reqLabel ? `改用 ${reqLabel} 即可解鎖此重鑄檔位（防具／飾品／遺物皆全開放，既有詞綴與 +15 強化上限不受影響）。` : ''}`;
+  return `此 ${gm.badge} 最高僅開放至【${_reforgeTierDisplayName(maxCfg)}】（T${maxTier}）！${reqLabel ? `需使用 ${reqLabel} 才可解鎖此重鑄檔位。` : ''}`;
 }
 function _clampSelectedReforgeTierForItem(item) {
   if (!item) return;
@@ -503,6 +617,72 @@ function _clampSelectedReforgeTierForItem(item) {
   let targetNum = Math.min(_reforgeTierNumber(_reforgePreferredTier), maxTier);
   let nextKey = 'tier' + targetNum;
   if (REFORGE_TIERS[nextKey]) _reforgeSelectedTier = nextKey;
+}
+
+// 🔒 舊存檔詞綴「超槽封印 ＋ 品階壓制」單一真相引擎（02 數值引擎、33 UI、10 Tooltip 共用）
+function _clampAffixToMaxTier(aff, maxTierKey) {
+  if (!aff || !aff.key) return aff;
+  let maxRank = _reforgeTierRank(maxTierKey);
+  let curRank = _reforgeTierRank(aff.tier);
+  if (curRank <= maxRank) return aff;
+  let def = _findAffixDefByKey(aff.key);
+  if (!def || !def[maxTierKey]) return Object.assign({}, aff, { tier: maxTierKey, _clampedFrom: aff.tier });
+  let clamped = _buildAffixObj(def, maxTierKey);
+  clamped._clampedFrom = aff.tier;
+  return clamped;
+}
+
+function getReforgeSlotStates(item) {
+  let raw = (item && Array.isArray(item.reforgeAffixes)) ? item.reforgeAffixes : [];
+  let maxSlots = getReforgeMaxSlots(item);
+  let maxAffixTier = getReforgeMaxAffixTier(item);
+  let maxAffixRank = _reforgeTierRank(maxAffixTier);
+  let activeSet = new Set();
+
+  if (raw.length <= maxSlots) {
+    for (let i = 0; i < raw.length; i++) if (raw[i] && raw[i].key) activeSet.add(i);
+  } else {
+    // 優先採用玩家自選的啟用槽位（仍有效者）
+    if (Array.isArray(item.reforgeActiveSlots)) {
+      for (let idx of item.reforgeActiveSlots) {
+        if (activeSet.size >= maxSlots) break;
+        if (Number.isInteger(idx) && idx >= 0 && idx < raw.length && raw[idx] && raw[idx].key) activeSet.add(idx);
+      }
+    }
+    // 預設自動挑品階最高的前 maxSlots 條（同品階依原本順序）
+    if (activeSet.size < maxSlots) {
+      let ranked = raw.map((a, idx) => ({ idx, rank: a && a.key ? _reforgeTierRank(a.tier) : -1 }))
+        .filter(x => x.rank >= 0 && !activeSet.has(x.idx))
+        .sort((a, b) => (b.rank - a.rank) || (a.idx - b.idx));
+      for (let r of ranked) {
+        if (activeSet.size >= maxSlots) break;
+        activeSet.add(r.idx);
+      }
+    }
+  }
+
+  let states = raw.map((aff, idx) => {
+    if (!aff || !aff.key) return { idx, aff: null, active: false, sealed: false, clamped: false, effAff: null, canDismantle: false };
+    let active = activeSet.has(idx);
+    let sealed = !active;
+    let clamped = _reforgeTierRank(aff.tier) > maxAffixRank;
+    let effAff = active ? (clamped ? _clampAffixToMaxTier(aff, maxAffixTier) : aff) : null;
+    return { idx, aff, active, sealed, clamped, effAff, canDismantle: (sealed || clamped) };
+  });
+
+  return {
+    maxSlots,
+    maxAffixTier,
+    hasOverflow: raw.length > maxSlots,
+    hasSealed: states.some(s => s.sealed),
+    hasClamped: states.some(s => s.clamped),
+    states
+  };
+}
+
+function getEffectiveReforgeAffixes(item) {
+  if (!item || !Array.isArray(item.reforgeAffixes) || !item.reforgeAffixes.length) return [];
+  return getReforgeSlotStates(item).states.filter(s => s.active && s.effAff).map(s => s.effAff);
 }
 
 // 🔥 v4.4 詞綴品階共鳴判定（單一真相：02 數值引擎、33 重鑄 UI、10 說明欄共用）
@@ -553,11 +733,278 @@ function _getFilteredAffixPool(itemType, item) {
   });
 }
 
-// 🔒 詞綴鎖定消耗倍率：鎖 1 條 ×2、鎖 2 條 ×4、神話 4 槽鎖 3 條 ×8（1 槽白武上限 0 條）
-function _reforgeLockMultiplier(item) {
+// 🔒 重鑄所 3.0 雙軌鎖定倍率：金幣 ×1/2/4/8；材料與創世能量 ×1/2/3/4
+function _reforgeLockCount(item) {
   let maxLocks = Math.max(0, getReforgeMaxSlots(item || getReforgeTargetItem()) - 1);
-  let numLocks = Math.min(maxLocks, Object.keys(_reforgeLockedIndices).filter(k => _reforgeLockedIndices[k]).length);
-  return Math.pow(2, numLocks);
+  return Math.min(maxLocks, Object.keys(_reforgeLockedIndices).filter(k => _reforgeLockedIndices[k]).length);
+}
+function _reforgeGoldLockMultiplier(item) {
+  return Math.pow(2, _reforgeLockCount(item));
+}
+function _reforgeMatLockMultiplier(item) {
+  return 1 + _reforgeLockCount(item);
+}
+function _reforgeLockMultiplier(item) {
+  return _reforgeGoldLockMultiplier(item);
+}
+
+// ⚡ 創世能量計量池讀寫與手動注入（絕不自動誤扣玩家背包核心）
+function getGenesisEnergy() {
+  if (typeof player === 'undefined' || !player) return 0;
+  return Math.max(0, Math.floor(Number(player.genesisEnergy) || 0));
+}
+function _addGenesisEnergy(delta) {
+  if (typeof player === 'undefined' || !player) return 0;
+  player.genesisEnergy = Math.max(0, getGenesisEnergy() + Math.floor(Number(delta) || 0));
+  return player.genesisEnergy;
+}
+function injectGenesisEnergy(itemId, qty) {
+  let src = GENESIS_ENERGY_SOURCES.find(s => s.id === itemId);
+  if (!src) return false;
+  let n = Math.max(1, Math.floor(Number(qty) || 1));
+  let have = countPlayerItem(src.id);
+  if (have < n) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(`【${src.name}】數量不足（持有 ${have}，需要 ${n}）。`);
+    return false;
+  }
+  const _run = () => {
+    if (!consumePlayerItem(src.id, n)) return false;
+    let gained = src.points * n;
+    let total = _addGenesisEnergy(gained);
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-pink-300 font-bold">⚡【創世能量注入】</span>消耗【${src.name}】×${n}，獲得 <b>+${gained}</b> 點創世能量（目前：${total} 點）。`);
+    }
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('注入創世能量', _run) : _run();
+}
+
+// ✨ 舊詞綴一次性免費改選啟用槽位（超槽封印時允許自選啟用哪幾條）
+function selectLegacyActiveSlot(slotIdx) {
+  let item = getReforgeTargetItem();
+  if (!item || !Array.isArray(item.reforgeAffixes)) return false;
+  let info = getReforgeSlotStates(item);
+  if (!info.hasSealed) return false;
+  if (item.reforgeFreePickUsed) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('此裝備已使用過一次性免費改選啟用槽位。');
+    return false;
+  }
+  let targetState = info.states[slotIdx];
+  if (!targetState || !targetState.sealed) return false;
+  let activeIndices = info.states.filter(s => s.active).map(s => s.idx);
+  if (!activeIndices.length) return false;
+  // 替換掉目前啟用中品階最低（同品階最末位）的槽位
+  let dropIdx = activeIndices.slice().sort((a, b) => (_reforgeTierRank(item.reforgeAffixes[a].tier) - _reforgeTierRank(item.reforgeAffixes[b].tier)) || (b - a))[0];
+  let nextActive = activeIndices.filter(i => i !== dropIdx).concat([slotIdx]).sort((a, b) => a - b);
+  if (typeof confirm === 'function') {
+    let addName = item.reforgeAffixes[slotIdx].name;
+    let dropName = item.reforgeAffixes[dropIdx].name;
+    if (!confirm(`確定啟用【${addName}】並封印【${dropName}】？\n（每件裝備僅提供一次免費改選機會）`)) return false;
+  }
+  item.reforgeActiveSlots = nextActive;
+  item.reforgeFreePickUsed = true;
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof updateUI === 'function') updateUI();
+  renderReforgeMasterUI();
+  return true;
+}
+
+// ♻️ 一次性補償拆解（拆除受封印或受品階壓制的舊詞綴，退還對應檔位單抽素材 ×3）
+function _giveReforgeCompItem(itemId, count) {
+  if (!player || !itemId || count <= 0) return;
+  if (typeof gainItem === 'function') {
+    gainItem(itemId, count);
+    return;
+  }
+  if (!Array.isArray(player.inv)) player.inv = [];
+  let ex = player.inv.find(i => i && i.id === itemId && !i.en && !i.bless && !i.attr && !i.anc);
+  if (ex) ex.cnt = (Number(ex.cnt) || 1) + count;
+  else player.inv.push({ uid: 'cmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), id: itemId, cnt: count });
+}
+function dismantleLegacySealedAffix(slotIdx) {
+  let item = getReforgeTargetItem();
+  if (!item || !Array.isArray(item.reforgeAffixes)) return false;
+  let info = getReforgeSlotStates(item);
+  let st = info.states[slotIdx];
+  if (!st || !st.aff || !st.canDismantle) return false;
+  let tierKey = st.aff.tier === 'genesis' ? 'tier4' : (st.aff.tier === 'mythic' ? 'tier3' : (st.aff.tier === 'gold' ? 'tier2' : 'tier1'));
+  let cfg = REFORGE_TIERS[tierKey] || REFORGE_TIERS.tier1;
+  let compMats = _reforgeTierMaterials(cfg).map(m => ({ id: m.id, name: m.name, count: m.count * 3 }));
+  let compEnergy = (cfg.genesisEnergy || 0) * 3;
+  let compGold = Math.floor((cfg.gold || 0) * 3);
+  let summary = [`金幣 ${compGold.toLocaleString()}`].concat(compMats.map(m => `${m.name}×${m.count}`)).concat(compEnergy > 0 ? [`創世能量×${compEnergy}`] : []).join('、');
+  if (typeof confirm === 'function') {
+    if (!confirm(`確定拆除受限制詞綴【${st.aff.name}】（${(REFORGE_TIER_META[st.aff.tier] || {}).badge || st.aff.tier}）？\n將退還補償：${summary}\n（拆除後無法復原）`)) return false;
+  }
+  const _run = () => {
+    if (getReforgeTargetItem() !== item || !item.reforgeAffixes[slotIdx]) return false;
+    let removed = item.reforgeAffixes.splice(slotIdx, 1)[0];
+    if (Array.isArray(item.reforgeActiveSlots)) {
+      item.reforgeActiveSlots = item.reforgeActiveSlots.filter(i => i !== slotIdx).map(i => (i > slotIdx ? i - 1 : i));
+    }
+    _reforgeLockedIndices = {};
+    player.gold = (player.gold || 0) + compGold;
+    compMats.forEach(m => _giveReforgeCompItem(m.id, m.count));
+    if (compEnergy > 0) _addGenesisEnergy(compEnergy);
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-emerald-300 font-bold">♻️【重鑄補償拆解】</span>已拆除【${removed.name}】，獲得補償：${summary}。`);
+    }
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('舊詞綴補償拆解', _run) : _run();
+}
+
+// ✨ 路線 A：神聖祝福儀式（限英雄以上＋光龍材料；100% 成功、不爆裝、不洗強化／詞綴）
+function _blessRiteMaterials(cfg) {
+  if (!cfg) return [];
+  if (typeof isClassicDeSherine === 'function' && isClassicDeSherine() && Array.isArray(cfg.classicMaterials)) {
+    return cfg.classicMaterials;
+  }
+  return cfg.materials || [];
+}
+function canItemBlessRite(item) {
+  if (!item || item.bless === true) return false;
+  let g = getReforgeGrade(item);
+  return !!REFORGE_BLESS_RITE_CONFIG[g];
+}
+function executeBlessingRite() {
+  let item = getReforgeTargetItem();
+  if (!item) return false;
+  if (item.bless === true) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('此裝備已具備祝福屬性！');
+    return false;
+  }
+  let g = getReforgeGrade(item);
+  let cfg = REFORGE_BLESS_RITE_CONFIG[g];
+  if (!cfg) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('僅【英雄・紫】以上品階裝備可進行神聖祝福儀式（罕見／稀有請透過打怪直落或鍛造取得天然祝福）。');
+    return false;
+  }
+  if ((player.gold || 0) < cfg.gold) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(`金幣不足！需要 ${cfg.gold.toLocaleString()} 金幣。`);
+    return false;
+  }
+  let mats = _blessRiteMaterials(cfg);
+  for (let m of mats) {
+    let have = countPlayerItem(m.id);
+    if (have < m.count) {
+      if (typeof alertSysMsg === 'function') alertSysMsg(`材料不足！缺少【${m.name}】×${m.count}（目前持有：${have}）。`);
+      return false;
+    }
+  }
+  let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+  let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
+  if (typeof confirm === 'function') {
+    let matTxt = mats.map(m => `${m.name}×${m.count}`).join('、');
+    if (!confirm(`✨ 確定為【${full}】進行神聖祝福儀式？\n消耗：金幣 ${cfg.gold.toLocaleString()}、${matTxt}\n• 100% 成功，不爆裝、不洗掉強化與詞綴\n• 立即解鎖祝福重鑄槽（若原有封印槽將同步解封）\n• 儀式祝福不可當鍛造基底繼承祝福，也不可作為轉移祭品`)) return false;
+  }
+  const _run = () => {
+    if (getReforgeTargetItem() !== item || item.bless === true) return false;
+    if ((player.gold || 0) < cfg.gold) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，儀式已取消。');
+      return false;
+    }
+    player.gold -= cfg.gold;
+    for (let m of mats) {
+      if (!consumePlayerItem(m.id, m.count)) return false;
+    }
+    item.bless = true;
+    item.blessSrc = 'rite';
+    delete item.reforgeActiveSlots;
+    if (typeof playSfx === 'function') {
+      if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+        try { playSfx('enchant'); } catch (e) {}
+      }
+    }
+    if (typeof logSys === 'function') {
+      logSys(`<span class="c-blessed font-bold">✨【神聖祝福儀式】</span>【${full}】沐浴光龍聖輝，成功獲得祝福！重鑄槽上限提升至 <b>${getReforgeMaxSlots(item)}</b> 格！`);
+    }
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('神聖祝福儀式', _run) : _run();
+}
+
+// 🔁 路線 B：天然祝福轉移（限英雄以上・免光龍材料・金幣 30%；消耗同品階同大類天然祝福裝）
+function getBlessTransferCandidates(targetItem) {
+  if (!targetItem || !canItemBlessRite(targetItem) || !player || !Array.isArray(player.inv)) return [];
+  let tGrade = getReforgeGrade(targetItem);
+  let tType = getItemReforgeType(targetItem);
+  return player.inv.filter(it => {
+    if (!it || !it.uid || it.lock) return false;
+    if (it.uid === targetItem.uid) return false;
+    if (it.bless !== true || it.blessSrc) return false;   // 🔒 僅限天然祝福（rite/transfer 不可當祭品）
+    if (getItemReforgeType(it) !== tType) return false;
+    if (getReforgeGrade(it) !== tGrade) return false;
+    return true;
+  });
+}
+function executeBlessTransfer(donorUid) {
+  let item = getReforgeTargetItem();
+  if (!item || !canItemBlessRite(item)) return false;
+  let g = getReforgeGrade(item);
+  let cfg = REFORGE_BLESS_RITE_CONFIG[g];
+  if (!cfg) return false;
+  let donor = getBlessTransferCandidates(item).find(x => x.uid === donorUid);
+  if (!donor) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('找不到符合條件的天然祝福祭品裝備（須為背包內未鎖定、同品階同大類之天然祝福裝）。');
+    return false;
+  }
+  let costGold = cfg.transferGold;
+  if ((player.gold || 0) < costGold) {
+    if (typeof alertSysMsg === 'function') alertSysMsg(`金幣不足！天然祝福轉移需要 ${costGold.toLocaleString()} 金幣。`);
+    return false;
+  }
+  let dT = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
+  let dD = (typeof DB !== 'undefined' && DB.items && DB.items[donor.id]) || {};
+  let tFull = (item.en ? '+' + item.en + ' ' : '') + (dT.n || item.id);
+  let dFull = (donor.en ? '+' + donor.en + ' ' : '') + (dD.n || donor.id);
+  let extraWarn = ((donor.en || 0) > 0 || (Array.isArray(donor.reforgeAffixes) && donor.reforgeAffixes.length > 0))
+    ? '\n⚠️ 注意：祭品裝備帶有強化值或重鑄詞綴，轉移後將永久銷毀！' : '';
+  if (typeof confirm === 'function') {
+    if (!confirm(`🔁 確定消耗天然祝福【${dFull}】將祝福轉移至【${tFull}】？\n消耗：金幣 ${costGold.toLocaleString()}（免任何光龍與鍛造素材）${extraWarn}\n• 轉移後的祝福不可當鍛造基底繼承祝福，也不可再次轉移`)) return false;
+  }
+  const _run = () => {
+    if (getReforgeTargetItem() !== item || item.bless === true) return false;
+    let idx = (player.inv || []).findIndex(x => x && x.uid === donorUid && !x.lock && x.bless === true && !x.blessSrc);
+    if (idx < 0) return false;
+    if ((player.gold || 0) < costGold) {
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，祝福轉移已取消。');
+      return false;
+    }
+    player.gold -= costGold;
+    let st = player.inv[idx];
+    if ((Number(st.cnt) || 1) > 1) st.cnt -= 1;
+    else player.inv.splice(idx, 1);
+    item.bless = true;
+    item.blessSrc = 'transfer';
+    delete item.reforgeActiveSlots;
+    if (typeof playSfx === 'function') {
+      if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
+        try { playSfx('enchant'); } catch (e) {}
+      }
+    }
+    if (typeof logSys === 'function') {
+      logSys(`<span class="c-blessed font-bold">🔁【天然祝福轉移】</span>消耗【${dFull}】，成功將祝福轉移至【${tFull}】！重鑄槽上限提升至 <b>${getReforgeMaxSlots(item)}</b> 格！`);
+    }
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof updateUI === 'function') updateUI();
+    renderReforgeMasterUI();
+    return true;
+  };
+  return (typeof runItemTransaction === 'function') ? runItemTransaction('天然祝福轉移', _run) : _run();
 }
 
 function getReforgeTargetItem() {
@@ -736,17 +1183,35 @@ function rollReforgeAffixTier(cfg) {
   return lastValid;
 }
 
-// 🔥 保底計數器（存於 player._reforgePity，存檔持久保留）
-function _getReforgePity(pityKey) {
+// 🔥 重鑄所 3.0 保底計數器（綁定裝備 UID＋檔位，存於 player._reforgeItemPity，徹底杜絕廢裝墊抽漏洞）
+function _reforgePityStorageKey(pityKey, item) {
+  let target = item || getReforgeTargetItem();
+  let uid = target ? (target.uid || target.id) : '_global';
+  return `${uid}::${pityKey}`;
+}
+function _getReforgePity(pityKey, item) {
   if (!pityKey || typeof player === 'undefined' || !player) return 0;
-  if (!player._reforgePity || typeof player._reforgePity !== 'object') player._reforgePity = {};
-  return Math.max(0, Math.floor(Number(player._reforgePity[pityKey]) || 0));
+  if (!player._reforgeItemPity || typeof player._reforgeItemPity !== 'object') player._reforgeItemPity = {};
+  let sk = _reforgePityStorageKey(pityKey, item);
+  if (Object.prototype.hasOwnProperty.call(player._reforgeItemPity, sk)) {
+    return Math.max(0, Math.floor(Number(player._reforgeItemPity[sk]) || 0));
+  }
+  // 舊存檔全域保底平滑顯示（尚未轉移前先顯示原進度，實際首抽時一次性轉移給該裝備並清除舊全域鍵）
+  if (player._reforgePity && typeof player._reforgePity === 'object' && Number(player._reforgePity[pityKey]) > 0) {
+    return Math.max(0, Math.floor(Number(player._reforgePity[pityKey]) || 0));
+  }
+  return 0;
 }
 
-function _setReforgePity(pityKey, val) {
+function _setReforgePity(pityKey, val, item) {
   if (!pityKey || typeof player === 'undefined' || !player) return;
-  if (!player._reforgePity || typeof player._reforgePity !== 'object') player._reforgePity = {};
-  player._reforgePity[pityKey] = Math.max(0, Math.floor(Number(val) || 0));
+  if (!player._reforgeItemPity || typeof player._reforgeItemPity !== 'object') player._reforgeItemPity = {};
+  let sk = _reforgePityStorageKey(pityKey, item);
+  player._reforgeItemPity[sk] = Math.max(0, Math.floor(Number(val) || 0));
+  // 一次性消費舊全域保底鍵，防止多件裝備重複繼承
+  if (player._reforgePity && typeof player._reforgePity === 'object' && Object.prototype.hasOwnProperty.call(player._reforgePity, pityKey)) {
+    delete player._reforgePity[pityKey];
+  }
 }
 
 // 💰 新舊對比暫存區 & 自動連洗設定
@@ -776,7 +1241,11 @@ function _reforgeHitTarget(affixes, targetTier) {
 }
 
 function _reforgeTierMaterials(tierCfg) {
-  return (typeof classicResolveReqList === 'function') ? classicResolveReqList(tierCfg.materials) : tierCfg.materials;
+  if (!tierCfg) return [];
+  if (typeof isClassicDeSherine === 'function' && isClassicDeSherine() && Array.isArray(tierCfg.classicMaterials)) {
+    return tierCfg.classicMaterials;
+  }
+  return (typeof classicResolveReqList === 'function') ? classicResolveReqList(tierCfg.materials) : (tierCfg.materials || []);
 }
 
 function _reforgeTierDisplayName(tierCfg) {
@@ -788,52 +1257,75 @@ function _reforgeTierDisplayName(tierCfg) {
   return tierCfg.name;
 }
 
-function _reforgeCheckResources(tierCfg, costMultiplier) {
-  let requiredGold = tierCfg.gold * costMultiplier;
+function _reforgeCheckResources(tierCfg, goldMult, matMult) {
+  let gMult = Math.max(1, Number(goldMult) || 1);
+  let mMult = Math.max(1, Number(matMult != null ? matMult : gMult) || 1);
+  let requiredGold = tierCfg.gold * gMult;
   if ((player.gold || 0) < requiredGold) {
     return { ok: false, error: '金幣不足！需要 ' + requiredGold.toLocaleString() + ' 金幣。' };
   }
   for (let mat of _reforgeTierMaterials(tierCfg)) {
     let have = countPlayerItem(mat.id, mat.altId);
-    let need = mat.count * costMultiplier;
+    let need = mat.count * mMult;
     if (have < need) {
       return { ok: false, error: '材料不足！缺少 ' + mat.name + ' ×' + need + '（目前持有：' + have + '）。' };
     }
   }
-  return { ok: true, gold: requiredGold };
+  let needEnergy = (tierCfg.genesisEnergy || 0) * mMult;
+  if (needEnergy > 0) {
+    let haveEnergy = getGenesisEnergy();
+    if (haveEnergy < needEnergy) {
+      return { ok: false, error: '創世能量不足！需要 ' + needEnergy + ' 點（目前持有：' + haveEnergy + ' 點，請先於上方「創世能量池」注入核心素材）。' };
+    }
+  }
+  return { ok: true, gold: requiredGold, energy: needEnergy };
 }
 
-function _reforgeDeductResources(tierCfg, costMultiplier, rollsCount) {
+function _reforgeDeductResources(tierCfg, goldMult, matMult, rollsCount) {
+  let gMult = Math.max(1, Number(goldMult) || 1);
+  let mMult = Math.max(1, Number(matMult != null ? matMult : gMult) || 1);
   let runs = Math.max(1, Math.floor(Number(rollsCount) || 1));
-  let requiredGold = tierCfg.gold * costMultiplier * runs;
+  let requiredGold = tierCfg.gold * gMult * runs;
   if ((player.gold || 0) < requiredGold) {
     if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，重鑄已取消。');
     return 0;
   }
+  let needEnergy = (tierCfg.genesisEnergy || 0) * mMult * runs;
+  if (needEnergy > 0 && getGenesisEnergy() < needEnergy) {
+    if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('創世能量不足，重鑄已取消。');
+    return 0;
+  }
   player.gold -= requiredGold;
   for (let mat of _reforgeTierMaterials(tierCfg)) {
-    let need = mat.count * costMultiplier * runs;
+    let need = mat.count * mMult * runs;
     if (!consumePlayerItem(mat.id, need, mat.altId)) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('材料扣除失敗，重鑄已取消。');
       return 0;
     }
   }
+  if (needEnergy > 0) _addGenesisEnergy(-needEnergy);
   return requiredGold;
 }
 
-function _reforgeCalcMaxAffordableRolls(tierCfg, costMultiplier, maxRolls) {
+function _reforgeCalcMaxAffordableRolls(tierCfg, goldMult, matMult, maxRolls) {
+  let gMult = Math.max(1, Number(goldMult) || 1);
+  let mMult = Math.max(1, Number(matMult != null ? matMult : gMult) || 1);
   let limit = Math.max(0, Math.floor(Number(maxRolls) || 0));
   if (limit <= 0) return 0;
-  let goldPerRoll = tierCfg.gold * costMultiplier;
+  let goldPerRoll = tierCfg.gold * gMult;
   if (goldPerRoll > 0) {
     limit = Math.min(limit, Math.floor((player.gold || 0) / goldPerRoll));
   }
   for (let mat of _reforgeTierMaterials(tierCfg)) {
-    let needPerRoll = mat.count * costMultiplier;
+    let needPerRoll = mat.count * mMult;
     if (needPerRoll > 0) {
       let have = countPlayerItem(mat.id, mat.altId);
       limit = Math.min(limit, Math.floor(have / needPerRoll));
     }
+  }
+  let energyPerRoll = (tierCfg.genesisEnergy || 0) * mMult;
+  if (energyPerRoll > 0) {
+    limit = Math.min(limit, Math.floor(getGenesisEnergy() / energyPerRoll));
   }
   return Math.max(0, limit);
 }
@@ -857,17 +1349,20 @@ function _reforgeRollCandidate(item, itemType, tierCfg) {
   let pool = _getFilteredAffixPool(itemType, item);
   let existing = Array.isArray(item.reforgeAffixes) ? item.reforgeAffixes : [];
   let maxSlots = getReforgeMaxSlots(item);
+  let slotInfo = getReforgeSlotStates(item);
   let newAffixes = [];
   let usedKeys = new Set();
   let unlockedIndices = [];
 
-  // 先登記所有鎖定格的 key，防止未鎖定格洗出重複詞綴
+  // 先登記所有鎖定格的 key（僅限未封印之有效槽位），防止未鎖定格洗出重複詞綴
   for (let i = 0; i < maxSlots; i++) {
-    if (_reforgeLockedIndices[i] && existing[i]) usedKeys.add(existing[i].key);
+    let st = slotInfo.states[i];
+    if (_reforgeLockedIndices[i] && st && st.active && existing[i]) usedKeys.add(existing[i].key);
   }
 
   for (let i = 0; i < maxSlots; i++) {
-    if (_reforgeLockedIndices[i] && existing[i]) {
+    let st = slotInfo.states[i];
+    if (_reforgeLockedIndices[i] && st && st.active && existing[i]) {
       newAffixes.push(Object.assign({}, existing[i]));
     } else {
       unlockedIndices.push(i);
@@ -880,25 +1375,25 @@ function _reforgeRollCandidate(item, itemType, tierCfg) {
     }
   }
 
-  // 🔥 保底機制判定（tier3 每 10 抽必出神話+；tier4 每 10 抽必出創世）
+  // 🔥 保底機制判定（綁定裝備 UID＋檔位；tier3 每 10 抽必出神話+；tier4 每 10 抽必出創世）
   let pityTriggered = false;
   if (tierCfg.pityKey && tierCfg.pityMax > 0 && tierCfg.pityTier && unlockedIndices.length > 0) {
     let pityRank = _reforgeTierRank(tierCfg.pityTier);
     let alreadyHit = unlockedIndices.some(idx => newAffixes[idx] && _reforgeTierRank(newAffixes[idx].tier) >= pityRank);
     if (alreadyHit) {
-      _setReforgePity(tierCfg.pityKey, 0);
+      _setReforgePity(tierCfg.pityKey, 0, item);
     } else {
-      let nextPity = _getReforgePity(tierCfg.pityKey) + 1;
+      let nextPity = _getReforgePity(tierCfg.pityKey, item) + 1;
       if (nextPity >= tierCfg.pityMax) {
         // 觸發保底：從未鎖定格隨機挑 1 格直接晉升為保底品階
         let pickSlot = unlockedIndices[Math.floor(Math.random() * unlockedIndices.length)];
         let curAff = newAffixes[pickSlot];
         let def = _findAffixDefByKey(curAff.key);
         if (def) newAffixes[pickSlot] = _buildAffixObj(def, tierCfg.pityTier);
-        _setReforgePity(tierCfg.pityKey, 0);
+        _setReforgePity(tierCfg.pityKey, 0, item);
         pityTriggered = true;
       } else {
-        _setReforgePity(tierCfg.pityKey, nextPity);
+        _setReforgePity(tierCfg.pityKey, nextPity, item);
       }
     }
   }
@@ -975,6 +1470,7 @@ function applyPendingReforge() {
   const _run = () => {
     if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pending) return false;
     item.reforgeAffixes = pending.newAffixes.map(a => Object.assign({}, a));
+    delete item.reforgeActiveSlots;
     _setReforgePending(null);
     if (typeof playSfx === 'function') {
       if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
@@ -984,7 +1480,7 @@ function applyPendingReforge() {
     if (typeof logSys === 'function') {
       let d = (typeof DB !== 'undefined' && DB.items && DB.items[item.id]) || {};
       let full = (item.en ? '+' + item.en + ' ' : '') + (d.n || item.id);
-      let res = getReforgeResonance(item.reforgeAffixes);
+      let res = getReforgeResonance(getEffectiveReforgeAffixes(item));
       logSys('<span class="text-emerald-300 font-bold">✅【奇岩黑市重鑄所】</span>已套用【' + full + '】的新詞綴！' + (res.level > 0 ? ` <span style="color:${res.color};font-weight:bold;">${res.label}</span>` : ''));
     }
     if (typeof calcStats === 'function') calcStats();
@@ -1052,8 +1548,9 @@ function executeReforgingAction() {
     if (typeof alertSysMsg === 'function') alertSysMsg(_reforgeTierBlockedReason(item, tierCfg.id));
     return false;
   }
-  let costMultiplier = _reforgeLockMultiplier(item);
-  let chk = _reforgeCheckResources(tierCfg, costMultiplier);
+  let goldMult = _reforgeGoldLockMultiplier(item);
+  let matMult = _reforgeMatLockMultiplier(item);
+  let chk = _reforgeCheckResources(tierCfg, goldMult, matMult);
   if (!chk.ok) {
     if (typeof alertSysMsg === 'function') alertSysMsg(chk.error);
     return false;
@@ -1071,10 +1568,10 @@ function executeReforgingAction() {
 
   const _run = () => {
     // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending、鎖定倍率或受限檔位執行
-    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeGoldLockMultiplier(item) !== goldMult || _reforgeMatLockMultiplier(item) !== matMult || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
     // 🔒 v4.63.0 (N-3)：扣費與重鑄結果包入 runItemTransaction，儲存或倉庫異常時完整回滾
-    let spent = _reforgeDeductResources(tierCfg, costMultiplier, 1);
-    if (!spent && tierCfg.gold * costMultiplier > 0) return false;
+    let spent = _reforgeDeductResources(tierCfg, goldMult, matMult, 1);
+    if (!spent && tierCfg.gold * goldMult > 0) return false;
     if (wantCatalyst && !consumePlayerItem(REFORGE_CATALYST_ITEM_ID, 1)) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('神話共鳴催化劑扣除失敗，重鑄已取消。');
       return false;
@@ -1112,6 +1609,7 @@ function executeReforgingAction() {
       }
     } else {
       item.reforgeAffixes = cleanAffixes;
+      delete item.reforgeActiveSlots;
       _setReforgePending(null);
       if (typeof playSfx === 'function') {
         if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
@@ -1155,8 +1653,9 @@ function executeAutoReforgeAction() {
     return false;
   }
 
-  let costMultiplier = _reforgeLockMultiplier(item);
-  let firstChk = _reforgeCheckResources(tierCfg, costMultiplier);
+  let goldMult = _reforgeGoldLockMultiplier(item);
+  let matMult = _reforgeMatLockMultiplier(item);
+  let firstChk = _reforgeCheckResources(tierCfg, goldMult, matMult);
   if (!firstChk.ok) {
     if (typeof alertSysMsg === 'function') alertSysMsg(firstChk.error);
     return false;
@@ -1170,11 +1669,11 @@ function executeAutoReforgeAction() {
 
   const _run = () => {
     // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending、鎖定倍率或受限檔位執行
-    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeLockMultiplier(item) !== costMultiplier || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
+    if (getReforgeTargetItem() !== item || _getReforgePendingRaw() !== pendingAtClick || _reforgeGoldLockMultiplier(item) !== goldMult || _reforgeMatLockMultiplier(item) !== matMult || !isReforgeTierAllowedForItem(item, tierCfg.id)) return false;
     // 🚀 v4.63.0 (N-7 + N-3)：先計可負擔上限並於記憶體跑完連洗，再一次性批次扣金幣／倉庫並透過 runItemTransaction 原子落盤
-    let affordableRolls = _reforgeCalcMaxAffordableRolls(tierCfg, costMultiplier, maxRolls);
+    let affordableRolls = _reforgeCalcMaxAffordableRolls(tierCfg, goldMult, matMult, maxRolls);
     if (affordableRolls <= 0) {
-      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣或材料不足，自動連洗已取消。');
+      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣、材料或創世能量不足，自動連洗已取消。');
       return false;
     }
 
@@ -1182,7 +1681,7 @@ function executeAutoReforgeAction() {
     let hit = false;
     let pityHit = false;
     let lastAffixes = null;
-    let stopReason = (affordableRolls < maxRolls) ? '金幣或材料耗盡' : '已達上限次數';
+    let stopReason = (affordableRolls < maxRolls) ? '金幣、材料或創世能量耗盡' : '已達上限次數';
 
     for (let r = 0; r < affordableRolls; r++) {
       rollsDone++;
@@ -1196,8 +1695,8 @@ function executeAutoReforgeAction() {
     }
 
     if (!lastAffixes || rollsDone <= 0) return false;
-    let totalGoldSpent = _reforgeDeductResources(tierCfg, costMultiplier, rollsDone);
-    if (!totalGoldSpent && tierCfg.gold * costMultiplier * rollsDone > 0) return false;
+    let totalGoldSpent = _reforgeDeductResources(tierCfg, goldMult, matMult, rollsDone);
+    if (!totalGoldSpent && tierCfg.gold * goldMult * rollsDone > 0) return false;
 
     let cleanAffixes = lastAffixes.map(a => Object.assign({}, a));
     let hadOld = Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length > 0;
@@ -1219,6 +1718,7 @@ function executeAutoReforgeAction() {
       });
     } else {
       item.reforgeAffixes = cleanAffixes;
+      delete item.reforgeActiveSlots;
       _setReforgePending(null);
     }
 
@@ -1271,8 +1771,10 @@ function toggleReforgeLock(slotIndex) {
     let targetItem = getReforgeTargetItem();
     let maxSlots = getReforgeMaxSlots(targetItem);
     let maxLocks = Math.max(0, maxSlots - 1);
-    if (slotIndex >= maxSlots || maxLocks <= 0) {
-      if (typeof alertSysMsg === 'function') alertSysMsg(maxLocks <= 0 ? '此階級武器僅有 1 條重鑄槽，無法鎖定詞綴（改用高級以上武器可解鎖多槽）！' : '無法鎖定超出目前裝備槽數上限的舊保留槽！');
+    let slotInfo = getReforgeSlotStates(targetItem);
+    let st = slotInfo.states[slotIndex];
+    if (slotIndex >= maxSlots || maxLocks <= 0 || (st && st.sealed)) {
+      if (typeof alertSysMsg === 'function') alertSysMsg(maxLocks <= 0 ? '此裝備目前僅有 1 條重鑄槽，無法鎖定詞綴（需較高品階或祝福解鎖多槽）！' : '無法鎖定封印中的舊詞綴槽！');
       return;
     }
     let currentLocks = Object.keys(_reforgeLockedIndices).length;
@@ -1282,6 +1784,12 @@ function toggleReforgeLock(slotIndex) {
     }
     _reforgeLockedIndices[slotIndex] = true;
   }
+  renderReforgeMasterUI();
+}
+
+let _reforgeShowEnergy = false;
+function toggleReforgeEnergyPanel() {
+  _reforgeShowEnergy = !_reforgeShowEnergy;
   renderReforgeMasterUI();
 }
 
@@ -1311,10 +1819,12 @@ function renderReforgeMasterUI(targetContainer) {
   let maxSlots = getReforgeMaxSlots(selectedItem);
   let maxReforgeTier = getReforgeMaxTier(selectedItem);
   _clampSelectedReforgeTierForItem(selectedItem);
-  let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier3;
-  let costMultiplier = _reforgeLockMultiplier(selectedItem);
-  let finalGoldCost = tierCfg.gold * costMultiplier;
+  let tierCfg = REFORGE_TIERS[_reforgeSelectedTier] || REFORGE_TIERS.tier1;
+  let goldMult = _reforgeGoldLockMultiplier(selectedItem);
+  let matMult = _reforgeMatLockMultiplier(selectedItem);
+  let finalGoldCost = tierCfg.gold * goldMult;
   let legacyCnt = countLegacyReforgeItems();
+  let genesisEnergy = getGenesisEnergy();
 
   let html = `
   <div style="background:rgba(16,14,22,0.97);border:1px solid #c5a64f;border-radius:8px;padding:14px;color:#f3f4f6;max-width:860px;margin:0 auto;box-shadow:0 8px 32px rgba(0,0,0,0.85);font-family:sans-serif;">
@@ -1322,22 +1832,51 @@ function renderReforgeMasterUI(targetContainer) {
       <div>
         <h2 style="margin:0;font-size:19px;color:#fde047;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span>💰 奇岩黑市重鑄所</span>
-          <span style="font-size:11px;padding:2px 8px;border-radius:4px;background:linear-gradient(135deg,#701a75,#9d174d);color:#fbcfe8;border:1px solid #f472b6;">🌟 神話時代 2.0</span>
-          <span style="font-size:11px;padding:2px 7px;border-radius:4px;background:#4b300d;color:#fde68a;border:1px solid #b45309;">神話裝 4 槽・品階共鳴</span>
+          <span style="font-size:11px;padding:2px 8px;border-radius:4px;background:linear-gradient(135deg,#701a75,#9d174d);color:#fbcfe8;border:1px solid #f472b6;">🌟 神話時代 3.0</span>
+          <span style="font-size:11px;padding:2px 7px;border-radius:4px;background:#4b300d;color:#fde68a;border:1px solid #b45309;">品階×祝福開槽・裝備獨立保底</span>
         </h2>
-        <div style="font-size:12px;color:#9ca3af;margin-top:3px;">七階創世詞綴 · 魔導／物理智慧定向 · 10 抽神話／創世保底 · 3 神話+ 觸發共鳴加乘</div>
+        <div style="font-size:12px;color:#9ca3af;margin-top:3px;">普通1槽T1｜罕見～稀有1/2槽T2｜英雄～傳說2/3槽T3｜神話3/4槽T4（金幣鎖×2/4/8・材料鎖×2/3/4）</div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <button onclick="toggleReforgeCodex()" style="background:${_reforgeShowCodex ? '#581c87' : '#1f2937'};border:1px solid ${_reforgeShowCodex ? '#e879f9' : '#6b7280'};color:${_reforgeShowCodex ? '#f5d0fe' : '#e5e7eb'};padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;font-weight:bold;">📖 ${_reforgeShowCodex ? '收合詞綴圖鑑' : '詞綴圖鑑'}</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button onclick="toggleReforgeEnergyPanel()" style="background:${_reforgeShowEnergy ? '#831843' : '#1f2937'};border:1px solid ${_reforgeShowEnergy ? '#f472b6' : '#a855f7'};color:#fbcfe8;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;font-weight:bold;">⚡ 創世能量：${genesisEnergy}</button>
+        <button onclick="toggleReforgeCodex()" style="background:${_reforgeShowCodex ? '#581c87' : '#1f2937'};border:1px solid ${_reforgeShowCodex ? '#e879f9' : '#6b7280'};color:${_reforgeShowCodex ? '#f5d0fe' : '#e5e7eb'};padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;font-weight:bold;">📖 ${_reforgeShowCodex ? '收合圖鑑' : '詞綴圖鑑'}</button>
         <button onclick="closeNpcInteraction()" style="background:#374151;border:none;color:#d1d5db;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;">✕ 關閉</button>
       </div>
     </div>
   `;
 
+  // ⚡ 創世能量注入面板（手動展開，或選中 T4 且創世能量不足時自動提示展開）
+  let needT4Energy = (tierCfg.genesisEnergy || 0) * matMult;
+  if (_reforgeShowEnergy || (tierCfg.id === 'tier4' && needT4Energy > genesisEnergy)) {
+    html += `
+      <div style="margin-bottom:10px;padding:9px 12px;border-radius:6px;background:rgba(49,17,52,0.72);border:1px solid #f472b6;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="font-size:12px;font-weight:bold;color:#fbcfe8;">⚡ 創世能量計量池（目前持有：<span style="color:#fde047;">${genesisEnergy} 點</span>｜專供 T4 太初重鑄）</div>
+          <span style="font-size:11px;color:#f9a8d4;">手動注入核心素材，絕不自動扣包（光龍之魂保留給神話祝福儀式）</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:6px;">
+          ${GENESIS_ENERGY_SOURCES.map(src => {
+            let have = countPlayerItem(src.id);
+            return `<div style="background:rgba(15,23,42,0.78);border:1px solid #475569;border-radius:5px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <div style="min-width:0;">
+                <div style="font-size:12px;font-weight:bold;color:${src.color};">${src.name}</div>
+                <div style="font-size:10px;color:#cbd5e1;">+${src.points} 點／個（持有 ${have}）</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                <button type="button" onclick="injectGenesisEnergy('${src.id}',1)" ${have < 1 ? 'disabled' : ''} style="padding:3px 7px;border-radius:4px;cursor:${have < 1 ? 'not-allowed' : 'pointer'};background:${have < 1 ? '#334155' : '#9d174d'};border:1px solid ${have < 1 ? '#475569' : '#f472b6'};color:#fff;font-size:11px;font-weight:bold;">+1</button>
+                ${have >= 5 ? `<button type="button" onclick="injectGenesisEnergy('${src.id}',5)" style="padding:3px 7px;border-radius:4px;cursor:pointer;background:#701a75;border:1px solid #e879f9;color:#fff;font-size:11px;font-weight:bold;">+5</button>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   if (legacyCnt > 0) {
     html += `
       <div style="margin-bottom:10px;padding:8px 12px;border-radius:6px;background:linear-gradient(90deg,rgba(120,53,15,0.48),rgba(131,24,67,0.38));border:1px solid #f59e0b;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div style="font-size:12px;color:#fef3c7;">✨ 偵測到身上有 <b>${legacyCnt}</b> 件裝備仍為舊版重鑄數值，可免費一鍵升級為神話時代 2.0 同品階數值！</div>
+        <div style="font-size:12px;color:#fef3c7;">✨ 偵測到身上有 <b>${legacyCnt}</b> 件裝備仍為舊版重鑄數值，可免費一鍵升級為神話時代同品階數值！</div>
         <button onclick="upgradeLegacyReforgeAffixes()" style="padding:5px 12px;border-radius:5px;cursor:pointer;background:linear-gradient(135deg,#f59e0b,#d97706);border:1px solid #fde68a;color:#111827;font-weight:bold;font-size:12px;">⬆️ 免費同步神話數值</button>
       </div>
     `;
@@ -1356,26 +1895,28 @@ function renderReforgeMasterUI(targetContainer) {
     let uid = g.uid || g.id;
     let isSel = (uid === _reforgeSelectedUid);
     let hasPendingHere = !!(savedPending && savedPending.uid === uid);
-    let affs = Array.isArray(g.reforgeAffixes) ? g.reforgeAffixes : [];
-    let affCount = affs.length;
-    let gSlots = getReforgeMaxSlots(g);
-    let gMeta = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(g) : null;
+    let slotInfo = getReforgeSlotStates(g);
+    let effAffs = slotInfo.states.filter(s => s.active && s.effAff).map(s => s.effAff);
+    let gSlots = slotInfo.maxSlots;
+    let gMeta = getReforgeGradeMeta(g, d);
     let topRank = -1, topColor = '#9ca3af';
-    affs.forEach(a => {
+    effAffs.forEach(a => {
       let rk = _reforgeTierRank(a && a.tier);
       if (rk > topRank) { topRank = rk; topColor = (REFORGE_TIER_META[a.tier] || {}).color || '#4ade80'; }
     });
-    let res = getReforgeResonance(affs);
+    let res = getReforgeResonance(effAffs);
+    let blessMark = g.bless === true ? '<span style="color:#67e8f9;font-size:10px;">✦</span>' : '';
+    let warnMark = (slotInfo.hasSealed || slotInfo.hasClamped) ? '<span style="color:#f59e0b;font-size:10px;margin-left:3px;">⚠️</span>' : '';
     html += `
-      <div onclick="selectReforgeItem('${uid}')" style="padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid ${isSel ? '#f59e0b' : (hasPendingHere ? '#10b981' : (d.mythic ? 'rgba(244,114,182,0.45)' : (gMeta ? gMeta.borderColor + '55' : '#374151')))};background:${isSel ? 'rgba(245,158,11,0.18)' : (hasPendingHere ? 'rgba(16,185,129,0.12)' : 'rgba(31,41,55,0.5)')};">
+      <div onclick="selectReforgeItem('${uid}')" style="padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid ${isSel ? '#f59e0b' : (hasPendingHere ? '#10b981' : (gMeta.key === 'mythic' ? 'rgba(244,114,182,0.45)' : gMeta.borderColor + '55'))};background:${isSel ? 'rgba(245,158,11,0.18)' : (hasPendingHere ? 'rgba(16,185,129,0.12)' : 'rgba(31,41,55,0.5)')};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-          <div style="font-size:12px;color:${isSel ? '#fbbf24' : (d.mythic ? '#fda4af' : (gMeta ? gMeta.color : '#e5e7eb'))};font-weight:${isSel || d.mythic || (gMeta && gMeta.rank >= 3) ? 'bold' : 'normal'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-            <span style="color:#60a5fa;font-size:10px;">[裝]</span> ${g.en ? '+' + g.en + ' ' : ''}${d.n || g.id}
+          <div style="font-size:12px;color:${isSel ? '#fbbf24' : gMeta.color};font-weight:${isSel || gMeta.rank >= 4 ? 'bold' : 'normal'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <span style="color:#60a5fa;font-size:10px;">[裝]</span>${blessMark} ${g.en ? '+' + g.en + ' ' : ''}${d.n || g.id}${warnMark}
           </div>
-          ${hasPendingHere ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#065f46;color:#a7f3d0;border:1px solid #34d399;flex-shrink:0;">待確認</span>' : (d.mythic ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#701a75;color:#fbcfe8;border:1px solid #f472b6;flex-shrink:0;">4槽</span>' : (gMeta && gSlots < 3 ? `<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(15,23,42,0.85);color:${gMeta.color};border:1px solid ${gMeta.borderColor};flex-shrink:0;">${gSlots}槽</span>` : ''))}
+          ${hasPendingHere ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:#065f46;color:#a7f3d0;border:1px solid #34d399;flex-shrink:0;">待確認</span>' : `<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(15,23,42,0.85);color:${gMeta.color};border:1px solid ${gMeta.borderColor};flex-shrink:0;">${gSlots}槽</span>`}
         </div>
-        <div style="font-size:11px;color:${affCount ? topColor : '#9ca3af'};margin-top:2px;display:flex;justify-content:space-between;">
-          <span>${affCount ? `已附 ${affCount}/${gSlots} 詞綴` : `尚未重鑄（上限 ${gSlots} 槽）`}</span>
+        <div style="font-size:11px;color:${effAffs.length ? topColor : '#9ca3af'};margin-top:2px;display:flex;justify-content:space-between;">
+          <span>${effAffs.length ? `生效 ${effAffs.length}/${gSlots} 詞綴` : `尚未重鑄（上限 ${gSlots} 槽）`}</span>
           ${res.level > 0 ? `<span style="color:${res.color};font-weight:bold;">${res.level === 2 ? '🌈+20%' : '🔥+10%'}</span>` : ''}
         </div>
       </div>
@@ -1394,19 +1935,58 @@ function renderReforgeMasterUI(targetContainer) {
 
   if (selectedItem && selectedType) {
     let sd = (typeof DB !== 'undefined' && DB.items && DB.items[selectedItem.id]) || {};
-    let affs = Array.isArray(selectedItem.reforgeAffixes) ? selectedItem.reforgeAffixes : [];
-    let res = getReforgeResonance(affs);
-    let selGrade = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(selectedItem) : null;
+    let slotInfo = getReforgeSlotStates(selectedItem);
+    let effAffs = slotInfo.states.filter(s => s.active && s.effAff).map(s => s.effAff);
+    let res = getReforgeResonance(effAffs);
+    let selGrade = getReforgeGradeMeta(selectedItem, sd);
+    let blessBadge = selectedItem.bless === true
+      ? (selectedItem.blessSrc === 'rite' ? '<span style="font-size:11px;margin-left:5px;padding:1px 6px;border-radius:4px;background:rgba(14,116,144,0.45);color:#a5f3fc;border:1px solid #22d3ee;">✦ 儀式祝福</span>'
+        : (selectedItem.blessSrc === 'transfer' ? '<span style="font-size:11px;margin-left:5px;padding:1px 6px;border-radius:4px;background:rgba(14,116,144,0.45);color:#a5f3fc;border:1px solid #22d3ee;">✦ 轉移祝福</span>'
+        : '<span style="font-size:11px;margin-left:5px;padding:1px 6px;border-radius:4px;background:rgba(8,145,178,0.5);color:#cffafe;border:1px solid #38bdf8;">✨ 天然祝福</span>'))
+      : (selGrade.blessSlots > selGrade.baseSlots ? `<span style="font-size:11px;margin-left:5px;padding:1px 6px;border-radius:4px;background:rgba(51,65,85,0.7);color:#cbd5e1;border:1px solid #64748b;">未祝福（祝福可開至 ${selGrade.blessSlots} 槽）</span>` : '');
 
     html += `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #4b5563;padding-bottom:6px;margin-bottom:8px;flex-wrap:wrap;">
-        <div style="font-size:15px;font-weight:bold;color:${sd.mythic ? '#fda4af' : (selGrade ? selGrade.color : '#fde047')};">
+        <div style="font-size:15px;font-weight:bold;color:${selGrade.color};">
           ${selectedItem.en ? '+' + selectedItem.en + ' ' : ''}${sd.n || selectedItem.id}
-          ${sd.mythic ? '<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(131,24,67,0.6);color:#fbcfe8;border:1px solid #f472b6;">🌟 神話裝備 4 槽解放</span>' : (selGrade ? `<span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.85);color:${selGrade.color};border:1px solid ${selGrade.borderColor};">${selGrade.badge}・上限 ${maxSlots} 槽${maxReforgeTier < 4 ? `・最高 T${maxReforgeTier}` : ''}</span>` : '')}
+          <span style="font-size:11px;margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.85);color:${selGrade.color};border:1px solid ${selGrade.borderColor};">${selGrade.badge}・${maxSlots} 槽・最高 T${maxReforgeTier}</span>${blessBadge}
         </div>
         ${res.level > 0 ? `<span style="font-size:11px;font-weight:bold;color:${res.color};padding:2px 8px;border-radius:999px;background:rgba(15,13,22,0.85);border:1px solid ${res.color};">${res.label}</span>` : `<span style="font-size:11px;color:#9ca3af;">3 神話+ 啟用 +10%｜3 創世或 4 神話+ 啟用 +20%</span>`}
       </div>
     `;
+
+    // ✨ 神聖祝福儀式（路線 A）＋ 天然祝福轉移（路線 B）：僅限英雄以上未祝福裝備
+    if (canItemBlessRite(selectedItem)) {
+      let bCfg = REFORGE_BLESS_RITE_CONFIG[selGrade.key];
+      let bMats = _blessRiteMaterials(bCfg);
+      let bGoldOk = (player.gold || 0) >= bCfg.gold;
+      let bMatsOk = bMats.every(m => countPlayerItem(m.id) >= m.count);
+      let bCanA = bGoldOk && bMatsOk;
+      let donors = getBlessTransferCandidates(selectedItem);
+      html += `
+        <div style="margin-bottom:9px;padding:8px 10px;border-radius:6px;background:linear-gradient(135deg,rgba(8,51,68,0.62),rgba(49,17,52,0.52));border:1px solid #38bdf8;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:12px;font-weight:bold;color:#7dd3fc;">✨ 神聖祝福儀式（${bCfg.label}・100% 成功不爆裝，解鎖第 ${selGrade.blessSlots} 格重鑄槽）</div>
+            <button type="button" onclick="executeBlessingRite()" style="padding:5px 12px;border-radius:5px;cursor:pointer;background:${bCanA ? 'linear-gradient(135deg,#0284c7,#0369a1)' : '#334155'};border:1px solid ${bCanA ? '#7dd3fc' : '#64748b'};color:#fff;font-size:12px;font-weight:bold;">✨ 進行祝福儀式</button>
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.5;">
+            路線 A 消耗：<span style="color:${bGoldOk ? '#fde047' : '#f87171'};font-weight:bold;">金幣 ${bCfg.gold.toLocaleString()}</span>｜
+            ${bMats.map(m => {
+              let h = countPlayerItem(m.id);
+              return `<span style="color:${h >= m.count ? '#34d399' : '#f87171'};margin-right:6px;">${m.name} ${h}/${m.count}</span>`;
+            }).join('')}
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(125,211,252,0.3);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span>🔁 路線 B 天然祝福轉移（免光龍材料・金幣 <b style="color:${(player.gold || 0) >= bCfg.transferGold ? '#fde047' : '#f87171'};">${bCfg.transferGold.toLocaleString()}</b>）：</span>
+            ${donors.length ? donors.slice(0, 4).map(dn => {
+              let dDef = (typeof DB !== 'undefined' && DB.items && DB.items[dn.id]) || {};
+              let dName = (dn.en ? '+' + dn.en + ' ' : '') + (dDef.n || dn.id);
+              return `<button type="button" onclick="executeBlessTransfer('${dn.uid}')" style="padding:2px 8px;border-radius:4px;cursor:pointer;background:#0f766e;border:1px solid #5eead4;color:#f0fdfa;font-size:11px;font-weight:bold;">消耗 ${dName}</button>`;
+            }).join('') : '<span style="color:#94a3b8;">背包無同品階同大類未鎖定之天然祝福裝</span>'}
+          </div>
+        </div>
+      `;
+    }
 
     // 🧭 武器智慧定向選擇列（武器專屬，免費自選）
     if (selectedType === 'weapon') {
@@ -1429,31 +2009,49 @@ function renderReforgeMasterUI(targetContainer) {
     }
 
     let maxLockCnt = Math.max(0, maxSlots - 1);
-    let displaySlotCnt = Math.max(maxSlots, affs.length);   // 🛡️ 舊存檔保留槽完整顯示，絕不刪除既有詞綴
-    html += `<div style="font-size:12px;color:#cbd5e1;margin-bottom:7px;">當前詞綴槽位（上限 ${maxSlots} 槽${maxLockCnt > 0 ? `，點擊右側 🔒 可鎖定詞綴，最多鎖定 ${maxLockCnt} 條` : '，1 槽武器不可鎖定；改用高級以上武器可解鎖多槽'}）：</div>
+    let rawAffs = Array.isArray(selectedItem.reforgeAffixes) ? selectedItem.reforgeAffixes : [];
+    let displaySlotCnt = Math.max(maxSlots, rawAffs.length);
+    html += `<div style="font-size:12px;color:#cbd5e1;margin-bottom:7px;">當前詞綴槽位（上限 ${maxSlots} 槽${maxLockCnt > 0 ? `，最多鎖定 ${maxLockCnt} 條` : '，1 槽不可鎖定'}）：</div>
       <div style="display:flex;flex-direction:column;gap:6px;">`;
 
     for (let slot = 0; slot < displaySlotCnt; slot++) {
-      let aff = affs[slot];
-      let isLegacyOverflow = slot >= maxSlots;
-      let isLocked = !isLegacyOverflow && !!_reforgeLockedIndices[slot];
+      let st = slotInfo.states[slot];
+      let aff = st && st.aff ? st.aff : null;
+      let effAff = st && st.effAff ? st.effAff : aff;
+      let isSealed = !!(st && st.sealed);
+      let isClamped = !!(st && st.clamped);
+      let isLocked = !isSealed && !!_reforgeLockedIndices[slot];
       let isMythicSlot = (slot === 3);
-      let meta = aff && REFORGE_TIER_META[aff.tier] ? REFORGE_TIER_META[aff.tier] : null;
-      let tierColor = meta ? meta.color : (isMythicSlot ? '#f472b6' : '#6b7280');
+      let meta = effAff && REFORGE_TIER_META[effAff.tier] ? REFORGE_TIER_META[effAff.tier] : null;
+      let tierColor = isSealed ? '#64748b' : (meta ? meta.color : (isMythicSlot ? '#f472b6' : '#6b7280'));
       let tierBadge = meta ? meta.badge : '';
-      let slotBg = meta ? meta.bg : (isMythicSlot ? 'rgba(80,7,36,0.28)' : 'rgba(15,13,19,0.8)');
+      let slotBg = isSealed ? 'rgba(15,23,42,0.65)' : (meta ? meta.bg : (isMythicSlot ? 'rgba(80,7,36,0.28)' : 'rgba(15,13,19,0.8)'));
+      let statusTags = '';
+      if (isSealed) {
+        let unlockHint = canItemBlessRite(selectedItem) ? '・祝福後立即解封' : '・不計戰力';
+        statusTags += `<span style="font-size:10px;color:#fbbf24;margin-left:6px;padding:0 4px;border-radius:3px;border:1px solid #f59e0b;">🔒 超槽封印${unlockHint}</span>`;
+      } else if (isClamped && aff) {
+        let origLbl = (REFORGE_TIER_META[aff.tier] || {}).label || aff.tier;
+        statusTags += `<span style="font-size:10px;color:#fbbf24;margin-left:6px;padding:0 4px;border-radius:3px;border:1px solid #f59e0b;">⬇️ 品階壓制（原${origLbl}→${meta ? meta.label : ''}生效）</span>`;
+      }
+      let actionBtns = '';
+      if (aff && !isSealed && maxLockCnt > 0) {
+        actionBtns += `<button onclick="toggleReforgeLock(${slot})" style="padding:4px 8px;border-radius:4px;cursor:pointer;border:1px solid ${isLocked ? '#f59e0b' : '#6b7280'};background:${isLocked ? '#78350f' : '#374151'};color:${isLocked ? '#fde68a' : '#d1d5db'};font-size:11px;flex-shrink:0;">${isLocked ? '🔒 已鎖定' : '🔓 鎖定'}</button>`;
+      }
+      if (isSealed && !selectedItem.reforgeFreePickUsed) {
+        actionBtns += `<button onclick="selectLegacyActiveSlot(${slot})" style="padding:4px 7px;border-radius:4px;cursor:pointer;border:1px solid #38bdf8;background:#0c4a6e;color:#e0f2fe;font-size:11px;flex-shrink:0;">✨ 改選啟用</button>`;
+      }
+      if (st && st.canDismantle) {
+        actionBtns += `<button onclick="dismantleLegacySealedAffix(${slot})" style="padding:4px 7px;border-radius:4px;cursor:pointer;border:1px solid #34d399;background:#065f46;color:#d1fae5;font-size:11px;flex-shrink:0;">♻️ 補償拆解</button>`;
+      }
       html += `
-        <div style="display:flex;justify-content:space-between;align-items:center;background:${slotBg};border:1px solid ${tierColor};padding:6px 10px;border-radius:5px;gap:8px;${isLegacyOverflow ? 'opacity:0.88;' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:center;background:${slotBg};border:1px solid ${tierColor};padding:6px 10px;border-radius:5px;gap:8px;${isSealed ? 'opacity:0.78;' : ''}">
           <div style="min-width:0;">
-            <span style="color:${tierColor};font-weight:bold;font-size:13px;">${aff ? aff.name : (isMythicSlot ? '[ 🌟 槽位 4：神話共鳴專屬槽 ]' : '[ 槽位 ' + (slot + 1) + '：空 ]')}</span>
-            ${aff ? '<span style="font-size:11px;color:' + tierColor + ';margin-left:6px;font-weight:bold;">' + tierBadge + '</span>' : ''}
-            ${isLegacyOverflow ? '<span style="font-size:10px;color:#fde68a;margin-left:6px;padding:0 4px;border-radius:3px;border:1px solid #f59e0b;">舊存檔保留槽</span>' : ''}
-            <div style="font-size:12px;color:#e2e8f0;margin-top:2px;">${aff ? aff.text : (isMythicSlot ? '進行任意重鑄即可立即解放第 4 條神話專屬詞綴！' : '點擊重鑄洗出隨機詞綴')}</div>
+            <span style="color:${tierColor};font-weight:bold;font-size:13px;${isSealed ? 'text-decoration:line-through;' : ''}">${effAff ? effAff.name : (isMythicSlot ? '[ 🌟 槽位 4：神話祝福專屬槽 ]' : '[ 槽位 ' + (slot + 1) + '：空 ]')}</span>
+            ${effAff ? '<span style="font-size:11px;color:' + tierColor + ';margin-left:6px;font-weight:bold;">' + tierBadge + '</span>' : ''}${statusTags}
+            <div style="font-size:12px;color:${isSealed ? '#94a3b8' : '#e2e8f0'};margin-top:2px;">${effAff ? effAff.text : (isMythicSlot ? '神話祝福解鎖第 4 槽！進行重鑄即可獲得第 4 條詞綴' : '點擊重鑄洗出隨機詞綴')}</div>
           </div>
-          ${aff && !isLegacyOverflow && maxLockCnt > 0 ? `
-          <button onclick="toggleReforgeLock(${slot})" style="padding:4px 8px;border-radius:4px;cursor:pointer;border:1px solid ${isLocked ? '#f59e0b' : '#6b7280'};background:${isLocked ? '#78350f' : '#374151'};color:${isLocked ? '#fde68a' : '#d1d5db'};font-size:12px;flex-shrink:0;">
-            ${isLocked ? '🔒 已鎖定' : '🔓 點擊鎖定'}
-          </button>` : ''}
+          ${actionBtns ? `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;">${actionBtns}</div>` : ''}
         </div>
       `;
     }
@@ -1531,7 +2129,7 @@ function renderReforgeMasterUI(targetContainer) {
   html += `
         </div>
 
-        ${selectedItem && maxReforgeTier < 4 ? `<div style="font-size:11.5px;color:#cbd5e1;background:rgba(30,41,59,0.72);border:1px solid #475569;border-radius:5px;padding:6px 9px;line-height:1.45;">ℹ️ 此武器最高開放 <b style="color:#fde68a;">T${maxReforgeTier}</b> 重鑄；防具、飾品與遺物仍開放全部 T1～T4 檔位（既有詞綴與 +15 強化上限不變）。</div>` : ''}
+        ${selectedItem && maxReforgeTier < 4 ? `<div style="font-size:11.5px;color:#cbd5e1;background:rgba(30,41,59,0.72);border:1px solid #475569;border-radius:5px;padding:6px 9px;line-height:1.45;">ℹ️ 此裝備品階最高開放 <b style="color:#fde68a;">T${maxReforgeTier}</b> 重鑄；神話裝備開放 T4 太初重鑄（內衣暫豁免）。</div>` : ''}
 
         <!-- 4-Tier Selection -->
         <div class="rf-tiers">
@@ -1548,9 +2146,9 @@ function renderReforgeMasterUI(targetContainer) {
     if (isLockedByGrade) {
       pityBadge = `<div style="font-size:11px;color:#fbbf24;margin-top:4px;font-weight:bold;line-height:1.3;">🔒 需${_reforgeTierRequiredGradeLabel(t.id)}</div>`;
     } else if (t.pityKey && t.pityMax > 0) {
-      let curP = _getReforgePity(t.pityKey);
+      let curP = _getReforgePity(t.pityKey, selectedItem);
       let pLabel = t.pityTier === 'genesis' ? '創世保底' : '神話保底';
-      pityBadge = `<div style="font-size:10px;color:${t.pityTier === 'genesis' ? '#f9a8d4' : '#fca5a5'};margin-top:3px;">🔥 ${pLabel}：${curP}/${t.pityMax}（滿 ${t.pityMax} 必中）</div>`;
+      pityBadge = `<div style="font-size:10px;color:${t.pityTier === 'genesis' ? '#f9a8d4' : '#fca5a5'};margin-top:3px;">🔥 ${pLabel}：${curP}/${t.pityMax}（此裝獨立）</div>`;
     }
     html += `
       <button type="button" onclick="selectReforgeTier('${t.id}')" ${isLockedByGrade ? 'aria-disabled="true"' : ''} style="width:100%;min-height:44px;border:1px solid ${isLockedByGrade ? '#334155' : (isSel ? t.color : '#4b5563')};background:${isLockedByGrade ? 'rgba(13,15,22,0.88)' : (isSel ? (t.id === 'tier4' ? 'rgba(80,7,36,0.55)' : 'rgba(30,41,59,0.92)') : 'rgba(20,18,25,0.75)')};padding:8px 10px;border-radius:6px;cursor:${isLockedByGrade ? 'not-allowed' : 'pointer'};text-align:center;font-family:inherit;">
@@ -1568,16 +2166,21 @@ function renderReforgeMasterUI(targetContainer) {
         <div style="background:rgba(20,18,25,0.85);border:1px solid #4b5563;border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:9px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div style="font-size:12px;color:#d1d5db;">
-              <div>單次金幣：<span style="color:#fde047;font-weight:bold;">${finalGoldCost.toLocaleString()}</span> (持有: ${(player.gold || 0).toLocaleString()})${costMultiplier > 1 ? ` <span style="color:#fbbf24;font-size:11px;">(鎖定 ×${costMultiplier})</span>` : ''}</div>
+              <div>單次金幣：<span style="color:#fde047;font-weight:bold;">${finalGoldCost.toLocaleString()}</span> (持有: ${(player.gold || 0).toLocaleString()})${goldMult > 1 ? ` <span style="color:#fbbf24;font-size:11px;">(金幣鎖 ×${goldMult}｜材料鎖 ×${matMult})</span>` : ''}</div>
               <div style="margin-top:2px;">單次材料：
   `;
 
   _reforgeTierMaterials(tierCfg).forEach(mat => {
-    let need = mat.count * costMultiplier;
+    let need = mat.count * matMult;
     let have = countPlayerItem(mat.id, mat.altId);
     let ok = have >= need;
     html += `<span style="color:${ok ? '#34d399' : '#f87171'};margin-right:8px;">${mat.name} ${have.toLocaleString()}/${need.toLocaleString()}</span>`;
   });
+  if ((tierCfg.genesisEnergy || 0) > 0) {
+    let needE = tierCfg.genesisEnergy * matMult;
+    let okE = genesisEnergy >= needE;
+    html += `<span style="color:${okE ? '#f472b6' : '#f87171'};font-weight:bold;margin-right:8px;">⚡創世能量 ${genesisEnergy}/${needE}</span>`;
+  }
 
   let autoReachable = _reforgeCanTierRollTarget(tierCfg, _reforgeAutoTargetTier);
   let haveRfCat = countPlayerItem(REFORGE_CATALYST_ITEM_ID);
@@ -1642,10 +2245,24 @@ if (typeof window !== 'undefined') {
   window.setReforgeWeaponFocus = setReforgeWeaponFocus;
   window.toggleReforgeCatalyst = toggleReforgeCatalyst;
   window.toggleReforgeCodex = toggleReforgeCodex;
+  window.toggleReforgeEnergyPanel = toggleReforgeEnergyPanel;
   window.upgradeLegacyReforgeAffixes = upgradeLegacyReforgeAffixes;
   window.countLegacyReforgeItems = countLegacyReforgeItems;
+  window.getReforgeGrade = getReforgeGrade;
+  window.getReforgeGradeMeta = getReforgeGradeMeta;
   window.getReforgeMaxSlots = getReforgeMaxSlots;
   window.getReforgeMaxTier = getReforgeMaxTier;
+  window.getReforgeMaxAffixTier = getReforgeMaxAffixTier;
+  window.getReforgeSlotStates = getReforgeSlotStates;
+  window.getEffectiveReforgeAffixes = getEffectiveReforgeAffixes;
+  window.getGenesisEnergy = getGenesisEnergy;
+  window.injectGenesisEnergy = injectGenesisEnergy;
+  window.canItemBlessRite = canItemBlessRite;
+  window.executeBlessingRite = executeBlessingRite;
+  window.getBlessTransferCandidates = getBlessTransferCandidates;
+  window.executeBlessTransfer = executeBlessTransfer;
+  window.selectLegacyActiveSlot = selectLegacyActiveSlot;
+  window.dismantleLegacySealedAffix = dismantleLegacySealedAffix;
   window.isReforgeTierAllowedForItem = isReforgeTierAllowedForItem;
   window.getReforgeResonance = getReforgeResonance;
   window.selectReforgeItem = selectReforgeItem;
@@ -1661,6 +2278,9 @@ if (typeof window !== 'undefined') {
   } catch (e) { window._reforgeSelectedTier = _reforgeSelectedTier; }
   window._reforgeLockedIndices = _reforgeLockedIndices;
   window.REFORGE_TIER_META = REFORGE_TIER_META;
+  window.REFORGE_GRADE_META = REFORGE_GRADE_META;
+  window.GENESIS_ENERGY_SOURCES = GENESIS_ENERGY_SOURCES;
+  window.REFORGE_BLESS_RITE_CONFIG = REFORGE_BLESS_RITE_CONFIG;
   window.REFORGE_TIERS = REFORGE_TIERS;
   window.REFORGE_AFFIX_POOLS = REFORGE_AFFIX_POOLS;
 }

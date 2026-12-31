@@ -2570,14 +2570,25 @@ function buildItemDescHTML(item) {
         desc += `<br><span style="color:${_rColors[_rt]};font-weight:bold;">👑 遺物突破：${_rLabels[_rt]} — ${_affLine}</span>`;
     }
 
-    // 💰 奇岩重鑄詞綴：顯示重鑄大師洗出的隨機詞綴（顏色/標籤讀 window.REFORGE_TIER_META 單一真相，跟重鑄所 UI 共用同一份，不再各自維護）
+    // 💰 奇岩重鑄詞綴：顯示重鑄大師洗出的隨機詞綴（重鑄所 3.0：標示封印／品階壓制狀態與有效共鳴）
+    if (item.bless === true && item.blessSrc) {
+        let _bLabel = item.blessSrc === 'transfer' ? '轉移祝福（不可鍛造繼承／再轉移）' : '儀式祝福（不可鍛造繼承／轉移）';
+        desc += `<br><span class="text-cyan-300 text-xs">✦ ${_bLabel}</span>`;
+    }
     if (item.reforgeAffixes && Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length) {
         let _tierMeta = (typeof REFORGE_TIER_META !== 'undefined') ? REFORGE_TIER_META : {};
-        let _lines = item.reforgeAffixes.filter(a => a && a.key).map(a => {
+        let _slotStates = (typeof getReforgeSlotStates === 'function') ? getReforgeSlotStates(item).states : null;
+        let _lines = (_slotStates ? _slotStates.filter(s => s && s.aff) : item.reforgeAffixes.filter(a => a && a.key).map(a => ({ aff: a, active: true, sealed: false, clamped: false, effAff: a }))).map(s => {
+            let a = s.effAff || s.aff;
             let _m = _tierMeta[a.tier] || { color: '#4ade80', badge: '' };
-            return `<span style="color:${_m.color};">・${a.name} ${_m.badge}：${a.text}</span>`;
+            if (s.sealed) {
+                return `<span style="color:#64748b;text-decoration:line-through;">・${s.aff.name} ${(_tierMeta[s.aff.tier] || {}).badge || ''}：${s.aff.text}</span> <span style="color:#f59e0b;font-size:11px;">[封印]</span>`;
+            }
+            let _clampTag = s.clamped ? ` <span style="color:#fbbf24;font-size:11px;">[壓制自${(_tierMeta[s.aff.tier] || {}).label || s.aff.tier}]</span>` : '';
+            return `<span style="color:${_m.color};">・${a.name} ${_m.badge}：${a.text}</span>${_clampTag}`;
         }).join('<br>');
-        let _res = (typeof getReforgeResonance === 'function') ? getReforgeResonance(item.reforgeAffixes) : null;
+        let _effList = (typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(item) : item.reforgeAffixes;
+        let _res = (typeof getReforgeResonance === 'function') ? getReforgeResonance(_effList) : null;
         if (_lines) {
             desc += `<br><span class="text-amber-300 font-bold">✨ 奇岩黑市重鑄詞綴：</span><br>${_lines}`;
             if (_res && _res.level > 0) desc += `<br><span style="color:${_res.color};font-weight:bold;">${_res.label}</span>`;
