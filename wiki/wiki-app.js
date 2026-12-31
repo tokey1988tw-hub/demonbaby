@@ -1954,18 +1954,21 @@
 
       const secReforge = show('reforge') ? `
         <div class="w-card w-guide-sec">
-          <h3>🎲 2. 裝備詞綴重鑄（奇岩重鑄所・朵林）</h3>
+          <h3>🎲 2. 裝備詞綴重鑄 3.0（奇岩黑市重鑄所・朵林）</h3>
           <ul>
             <li><b>適用對象</b>：限<b>已裝備</b>之武器／防具／飾品；重鑄材料優先扣背包，不足時自動讀取倉庫（上鎖物品不會被扣）。</li>
             <li><b>七大詞綴品階</b>：${refTiers.slice().reverse().map(k => {
               const m = (typeof REFORGE_TIER_META !== 'undefined' && REFORGE_TIER_META[k]) ? REFORGE_TIER_META[k] : null;
               return `<span class="w-badge" style="${m ? `color:${m.color};border-color:${m.border};` : ''}">${esc((m && m.label) || k)}</span>`;
             }).join(' → ')}。</li>
-            <li><b>槽位與鎖定倍率</b>：非遺物武器依階級開槽（白 1／綠 2／藍紫金 3／神話紅 4 槽）；神話裝備解鎖第 4 條「🌟 神話共鳴槽」。最多可鎖定 <code>總槽數 − 1</code> 條，費用倍率為 <b>鎖 1 條 ×2、鎖 2 條 ×4、鎖 3 條 ×8</b>（1 槽白武無法鎖定）。</li>
-            <li><b>詞綴品階共鳴</b>：單件裝備同時擁有 <b>3 條神話+</b> 詞綴 → 該裝全詞綴效用 <b>+10%</b>；達 <b>3 條創世</b> 或 <b>4 條神話+</b> → 全詞綴效用 <b>+20%</b>！</li>
+            <li><b>品階 × 祝福開槽與檔位上限</b>：<b>普通</b> 1 槽／T1（祝福不加槽）；<b>罕見～稀有</b> 1 槽（天然祝福 2 槽）／T2；<b>英雄～傳說</b> 2 槽（祝福 3 槽）／T3；<b>神話</b> 3 槽（祝福解鎖第 4 槽）／T4（內衣暫豁免）。</li>
+            <li><b>雙軌鎖定倍率與獨立保底</b>：最多可鎖定 <code>總槽數 − 1</code> 條；<b>金幣倍率 ×1/2/4/8</b>、<b>材料與創世能量倍率 ×1/2/3/4</b>；10 抽神話／創世保底改為<b>每件裝備獨立計算</b>。</li>
+            <li><b>⚡ 創世能量計量池</b>：專供 T4 太初重鑄，於重鑄所手動注入多餘核心轉換（傳說神兵精粹 1 點；哈爾巴斯之心／死神的氣息／吉爾塔斯的思念 5 點；光龍之魂保留給神話祝福儀式不列入注入）。</li>
+            <li><b>✨ 神聖祝福儀式（限英雄以上＋光龍材料）</b>：100% 成功、不爆裝、不洗強化與詞綴（英雄 3,000 萬＋光龍鱗片×2／傳說 1 億＋鱗片×5＋精粹×3／神話 10 億＋光龍之魂×1＋鱗片×10）；另提供<b>路線 B 天然祝福轉移</b>（消耗同品階同大類天然祝福裝，免光龍材料、金幣 30%）。儀式／轉移祝福不可當鍛造基底繼承或再次轉移。</li>
+            <li><b>詞綴品階共鳴</b>：單件裝備同時擁有 <b>3 條生效神話+</b> 詞綴 → 全詞綴效用 <b>+10%</b>；達 <b>3 條創世</b> 或 <b>4 條神話+</b> → 全詞綴效用 <b>+20%</b>！</li>
             <li><b>智慧武器定向</b>：${refFocus.map(f => `<b style="color:${f.color};">${esc(f.label)}</b>（${esc(f.desc)}）`).join('；')}。</li>
           </ul>
-          ${refTierCfgs.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>重鑄檔次</th><th>基礎金幣</th><th>基礎材料</th><th>品階機率／保底</th></tr></thead><tbody>${refTierCfgs.map(t => `<tr><td><b style="color:${t.color};">${esc(t.name)}</b><div style="font-size:11px;color:#94a3b8;">${esc(t.shortDesc || '')}</div></td><td>${fmtGold(t.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(t.materials)}</div></td><td><div style="display:flex;flex-wrap:wrap;gap:4px;">${fmtProbs(t.probs)}</div>${t.pityMax ? `<div style="margin-top:4px;font-size:11px;color:#fde68a;">🛡️ 保底：累計 ${t.pityMax} 抽必出「${esc((REFORGE_TIER_META[t.pityTier] && REFORGE_TIER_META[t.pityTier].label) || t.pityTier)}+」</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${refTierCfgs.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>重鑄檔次</th><th>基礎金幣</th><th>基礎材料</th><th>品階機率／保底</th></tr></thead><tbody>${refTierCfgs.map(t => `<tr><td><b style="color:${t.color};">${esc(t.name)}</b><div style="font-size:11px;color:#94a3b8;">${esc(t.shortDesc || '')}</div></td><td>${fmtGold(t.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(t.materials)}${t.genesisEnergy ? `<span class="w-badge" style="color:#f472b6;border-color:#f472b6;">⚡創世能量 ×${t.genesisEnergy}</span>` : ''}</div></td><td><div style="display:flex;flex-wrap:wrap;gap:4px;">${fmtProbs(t.probs)}</div>${t.pityMax ? `<div style="margin-top:4px;font-size:11px;color:#fde68a;">🛡️ 裝備獨立保底：累計 ${t.pityMax} 抽必出「${esc((REFORGE_TIER_META[t.pityTier] && REFORGE_TIER_META[t.pityTier].label) || t.pityTier)}+」</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
           ${renderReforgePoolList('武器', refPools.weapon)}
           ${renderReforgePoolList('防具', refPools.armor)}
           ${renderReforgePoolList('飾品', refPools.accessory)}

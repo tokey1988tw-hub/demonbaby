@@ -79,11 +79,13 @@ function antHelperGuardReductionPercent(magicResistance) {
 function applyReforgeAffixes(d, p, affixes, item) {
     if (item) { item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
     if (!affixes || !Array.isArray(affixes)) return;
-    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(affixes).bonusPct || 0) : 0;
+    let _effAff = (item && typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(item) : affixes;
+    if (!_effAff || !_effAff.length) return;
+    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(_effAff).bonusPct || 0) : 0;
     let _rm = 1 + _resBonus / 100;
     let sv = v => Math.round((Number(v) || 0) * _rm);
     let sf = v => Math.round((Number(v) || 0) * _rm * 100) / 100;
-    affixes.forEach(aff => {
+    _effAff.forEach(aff => {
         if (!aff || !aff.key) return;
         if (aff.key === 'physDmgBonus') { let _v = sv(aff.val); d.meleeDmg += _v; d.rangedDmg += _v; }
         else if (aff.key === 'physDmgPct') { let _v = sv(aff.val); d.meleeDmgPct += _v; d.rangedDmgPct += _v; }
