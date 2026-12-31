@@ -2174,7 +2174,7 @@ const ANT_HELPER_DESC = {
     precision: '主玩家額外獲得指定傭兵 5% 等級的額外命中（最高 +20）',
     destroy: '主玩家額外獲得指定傭兵 5% 的近距離傷害、遠距離傷害、魔法傷害、額外魔法點數（每項最高 +20）'
 };
-function antharasHelperSlots() { let h = player.antharasHelpers || {}; return Object.keys(h).map(k => h[k] && String(h[k].slot)).filter(Boolean); }
+function antharasHelperSlots() { return []; }   // 🐉 助戰者系統已移除，不再鎖定任何存檔位傭兵招募
 function _antReadSlotStats(slotN) {   // 輕量讀取存檔位角色能力快照（不建 ally 物件·不動存檔·同模式限定）
     try {
         let raw = _saveUnwrap(_lzGet('lineage_idle_save_' + String(slotN))).payload;

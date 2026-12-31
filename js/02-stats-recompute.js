@@ -1675,8 +1675,9 @@ d.mr += (baseMr + bonusMr);
         let _sbB = spellbladeMeleeBonus(p._spellbladeTier);
         d.meleeDmg += _sbB; d.meleeHit += _sbB;
     }
-    // 🐉 助戰者系統已移除：清空舊存檔可能殘留之 _antHelperDr，不再套用助戰增益
+    // 🐉 助戰者系統已移除：清空舊存檔可能殘留之 _antHelperDr 與 antharasHelpers，不再套用助戰增益或鎖定傭兵招募
     p._antHelperDr = 0;
+    if (p.antharasHelpers) delete p.antharasHelpers;
     // 🐉 v3.9 四大龍／融合魔眼與林德拜爾盔甲觸發增益（js/04 觸發·js/03 _tickExpireFields 到期重算）
     {
         let _eyeD = (p.eq && p.eq.eye) ? DB.items[p.eq.eye.id] : null;
