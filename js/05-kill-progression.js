@@ -1747,6 +1747,8 @@ function settleDeadMobs() {
     if (state._wyvernKingSpawn && typeof aqwkSpawnPendingWyvernKing === 'function') {
         aqwkSpawnPendingWyvernKing();
     }
+    // 🥚 階段 3：神話蜥蜴龍蛋擊殺孵化推進（於擊殺獎勵與魔物結算全數完成後執行，避免中途提交殘態）
+    if (typeof petEggIncubateOnKill === 'function') petEggIncubateOnKill(mob);
 }
 // 🔧 魔獸軍王之室：擊敗巴蘭卡後的傳送（目的地同「回村/回城」按鈕：攻城獲勝→獲勝城池城堡，否則→上一個待過的安全區·無紀錄回起始村）
 function kbVictoryTeleport() {

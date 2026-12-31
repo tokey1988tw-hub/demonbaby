@@ -212,6 +212,9 @@ function setPetLeader(uidv) {
         });
     }
     player.petLeaderUid = String(tgt.uid);
+    player._lizardDoomStacks = 0;
+    player._lizardCalamityUntil = 0;
+    player._lizardCurseIcd = 0;
     if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">👑【寵物領隊】</span>已指定 <b>${tgt.form}</b>（Lv.${tgt.lv}）為領隊（寵物專精下全隊僚寵將自動共享牠的寵物武器與護甲）。`);
     try { renderSquadPanel(); } catch (e) {}
     try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
@@ -232,8 +235,12 @@ function _petEquipScore(inst, slot) {
     let d = DB.items[inst.id];
     if (!d) return -1;
     let en = (typeof capEn === 'function') ? capEn(inst.en || 0, d) : (inst.en || 0);
-    if (slot === 'wpn') return (d.petDmg || 0) * 3 + (d.petHit || 0) * 2 + en * 5 + (d.petBleed ? 12 : 0);
-    return (d.petAc || 0) * 3 + en * 3 + (d.petMr || 0) + (d.petInt || 0) * 2 + (d.petWis || 0) * 2 + ((d.petDmgReduce || 0) * 100);
+    if (slot === 'wpn') {
+        return (d.petDmg || 0) * 3 + (d.petHit || 0) * 2 + en * 5
+            + (d.petBleed ? 12 : 0) + (d.petHardPen || 0) * 3 + Math.round((d.petVampBonus || 0) * 400);
+    }
+    return (d.petAc || 0) * 3 + en * 3 + (d.petMr || 0) + (d.petInt || 0) * 2 + (d.petWis || 0) * 2
+        + ((d.petDmgReduce || 0) * 100) + (d.petAbnResBonus || 0) * 2;
 }
 function getEffectivePetEquip(p, slot) {
     let own = (p && p.eq && p.eq[slot]) || null;
@@ -244,6 +251,332 @@ function getEffectivePetEquip(p, slot) {
     if (!leadEq) return own;
     if (!own) return leadEq;
     return _petEquipScore(leadEq, slot) >= _petEquipScore(own, slot) ? leadEq : own;
+}
+// 🧬 階段 3：32 格「血統傳承牧場」（5 大血統 Lv.0~Lv.5，重複寵轉化為血統印記；簽章共用桶＋記憶體快取＋永久 consumedUids 防多視窗重刷）
+const PET_BLOODLINE_LV_THRESHOLDS = Object.freeze([0, 2, 5, 9, 14, 20]);
+const PET_BLOODLINE_MAX_MARKS = 20;
+const PET_DISRUPT_DMG_BY_LV = Object.freeze([6, 7, 8, 8, 9, 10]);   // 🦝 平衡校準：Lv.0~5 每層異常 +6%~+10%（3 層 +18%~+30% 進 +290% 加算總頂，保留王族優勢）
+let _petBlCache = null;
+let _petBlCacheKey = '';
+function invalidatePetBloodlineCache() { _petBlCache = null; _petBlCacheKey = ''; }
+function _petBloodlineBucketKey() {
+    return (typeof _petBucketKey === 'function') ? (_petBucketKey() + '_bl') : '';
+}
+function normalizePetBloodlineMarks(raw) {
+    let out = {};
+    for (let bk of Object.keys(PET_BLOODLINE_DEFS)) {
+        let v = raw && typeof raw === 'object' ? Math.floor(Number(raw[bk]) || 0) : 0;
+        out[bk] = Math.min(PET_BLOODLINE_MAX_MARKS, Math.max(0, v));
+    }
+    return out;
+}
+function _petBloodlineReadBucket() {
+    let empty = { marks: normalizePetBloodlineMarks(null), consumed: {} };
+    try {
+        let k = _petBloodlineBucketKey();
+        if (!k || typeof _lzGet !== 'function') return empty;
+        let raw = _lzGet(k);
+        if (!raw) return empty;
+        let payload = raw;
+        if (typeof _saveUnwrap === 'function') {
+            let un = _saveUnwrap(raw);
+            if (un && un.signed && !un.ok) return empty;
+            if (un && un.payload) payload = un.payload;
+        }
+        let parsed = JSON.parse(payload);
+        if (!parsed || typeof parsed !== 'object') return empty;
+        let rawMarks = (parsed.v >= 2 && parsed.marks && typeof parsed.marks === 'object') ? parsed.marks : parsed;
+        let rawCons = (parsed.v >= 2 && parsed.consumed && typeof parsed.consumed === 'object') ? parsed.consumed : {};
+        let consumed = {};
+        for (let u of Object.keys(rawCons)) { if (rawCons[u]) consumed[String(u)] = 1; }
+        return { marks: normalizePetBloodlineMarks(rawMarks), consumed };
+    } catch (e) { return empty; }
+}
+function _petBloodlineCached() {
+    let k = _petBloodlineBucketKey();
+    if (!_petBlCache || _petBlCacheKey !== k) {
+        _petBlCache = _petBloodlineReadBucket();
+        _petBlCacheKey = k;
+    }
+    return _petBlCache;
+}
+function _petBloodlineSaveBucket(marksObj, extraConsumedUid) {
+    try {
+        let k = _petBloodlineBucketKey();
+        if (!k || typeof _lzSet !== 'function') return false;
+        let cur = _petBloodlineReadBucket();
+        let mergedMarks = {};
+        for (let bk of Object.keys(PET_BLOODLINE_DEFS)) {
+            mergedMarks[bk] = Math.min(PET_BLOODLINE_MAX_MARKS, Math.max(0, Math.floor(Number(cur.marks[bk]) || 0), Math.floor(Number(marksObj && marksObj[bk]) || 0)));
+        }
+        let mergedCons = Object.assign({}, cur.consumed);
+        if (extraConsumedUid) mergedCons[String(extraConsumedUid)] = 1;
+        let jsonStr = JSON.stringify({ v: 2, marks: mergedMarks, consumed: mergedCons });
+        let wrapped = (typeof _saveWrap === 'function') ? _saveWrap(jsonStr) : jsonStr;
+        let ok = _lzSet(k, wrapped);
+        if (ok !== false) {
+            _petBlCache = { marks: mergedMarks, consumed: mergedCons };
+            _petBlCacheKey = k;
+            return true;
+        }
+        return false;
+    } catch (e) { return false; }
+}
+function getAllPetBloodlineMarks() {
+    let bMarks = _petBloodlineCached().marks;
+    let pRaw = (typeof player !== 'undefined' && player && player.petBloodlineMarks && typeof player.petBloodlineMarks === 'object') ? player.petBloodlineMarks : null;
+    let out = {};
+    for (let bk of Object.keys(PET_BLOODLINE_DEFS)) {
+        let pv = pRaw ? Math.floor(Number(pRaw[bk]) || 0) : 0;
+        let bv = Math.floor(Number(bMarks[bk]) || 0);
+        out[bk] = Math.min(PET_BLOODLINE_MAX_MARKS, Math.max(0, pv, bv));
+    }
+    return out;
+}
+function syncPetBloodlineMarks(p) {
+    if (!p) return;
+    invalidatePetBloodlineCache();
+    let merged = getAllPetBloodlineMarks();
+    p.petBloodlineMarks = merged;
+    if (Object.values(merged).some(v => v > 0)) _petBloodlineSaveBucket(merged);
+}
+function getPetBloodlineMarks(key) {
+    if (!PET_BLOODLINE_DEFS[key]) return 0;
+    let pMarks = (typeof player !== 'undefined' && player && player.petBloodlineMarks && Number(player.petBloodlineMarks[key])) || 0;
+    let bMarks = Number(_petBloodlineCached().marks[key]) || 0;
+    return Math.min(PET_BLOODLINE_MAX_MARKS, Math.max(0, Math.floor(Math.max(pMarks, bMarks))));
+}
+function getPetBloodlineLevel(key) {
+    let m = getPetBloodlineMarks(key);
+    let lv = 0;
+    for (let i = 1; i < PET_BLOODLINE_LV_THRESHOLDS.length; i++) {
+        if (m >= PET_BLOODLINE_LV_THRESHOLDS[i]) lv = i;
+    }
+    return lv;
+}
+function getPetBloodlineDesc(key, lv) {
+    let L = Math.max(0, Math.min(5, Math.floor(Number(lv) || 0)));
+    if (key === 'iron_guard') return `主人受單體傷時由血量 ≥20% 的存活鐵壁寵分攤 ${12 + L}% 傷害（不限領隊）`;
+    if (key === 'armor_break') return `物理命中使敵 4 秒內物理 DR −25% 並獲得 +${10 + L * 2} 主動硬皮穿透`;
+    if (key === 'tactical_disrupt') return `敵人每種異常使寵物 +${PET_DISRUPT_DMG_BY_LV[L] || 6}% 傷害（上限 3 層，進 +290% 總頂）並獲得 +${3 + Math.floor(L / 2)} 主動硬皮穿透`;
+    if (key === 'elem_splash') return `寵物普攻 ${25 + L * 3}% 機率濺射最多 3 名鄰近敵人（45% 傷害）`;
+    if (key === 'dragon_blood') return `全隊寵物攻速 +${10 + L}%（進 60% 硬頂）、命中 +${6 + L * 2}`;
+    return (PET_BLOODLINE_DEFS[key] && PET_BLOODLINE_DEFS[key].desc) || '';
+}
+function petInheritBloodlineValue(p) {
+    if (!p || !PET_BOOK[p.form]) return 1;
+    let def = PET_BOOK[p.form];
+    let isMythicLizard = !!(def.goldenAtk || def.goldenMagic);
+    let base = ((def.tier || 0) >= 1 || isMythicLizard) ? 3 : 1;
+    return base + ((p.lv || 1) >= 30 ? 1 : 0);
+}
+function petInheritBloodline(uidv) {   // 第一段：彈出牧場傳承確認（鎖定／出戰／滿級／已傳承皆受保護）
+    let p = _petFindFresh(uidv); if (!p) return;
+    if (_petRejectForeignMutation(p)) return;
+    if (p.locked) { logSys(`<span class="text-amber-300">${petDisplayName(p)} 已鎖定，無法用於血統傳承。</span>`); return; }
+    let owner = _petCurrentOwnerKey();
+    if (owner && String(p.outOwner || '') === owner) {
+        logSys(`<span class="text-amber-300">${petDisplayName(p)} 目前出戰中，請先點「收回」再進行血統傳承。</span>`);
+        return;
+    }
+    invalidatePetBloodlineCache();
+    if (_petBloodlineCached().consumed[String(p.uid)]) {
+        logSys(`<span class="text-amber-300">${petDisplayName(p)} 已完成過血統傳承，無法重複傳承。</span>`);
+        return;
+    }
+    let blKey = getPetBloodlineKey(p.form);
+    if (getPetBloodlineMarks(blKey) >= PET_BLOODLINE_MAX_MARKS) {
+        let blDef = PET_BLOODLINE_DEFS[blKey];
+        logSys(`<span class="text-amber-300">${blDef.icon}【${blDef.name}】已達滿級 Lv.5（${PET_BLOODLINE_MAX_MARKS}/${PET_BLOODLINE_MAX_MARKS} 印記），無須再傳承。</span>`);
+        return;
+    }
+    let _d = document.getElementById('interaction-content');
+    if (_d) renderPetStorageNPC(_d, 'inherit:' + uidv);
+}
+function petInheritBloodlineConfirm(uidv, yes) {
+    let _d = document.getElementById('interaction-content');
+    if (!yes) { if (_d) renderPetStorageNPC(_d); return; }
+    let p = _petFindFresh(uidv); if (!p) { if (_d) renderPetStorageNPC(_d); return; }
+    if (_petRejectForeignMutation(p)) { if (_d) renderPetStorageNPC(_d); return; }
+    if (p.locked) { logSys(`<span class="text-amber-300">${petDisplayName(p)} 已鎖定，無法用於血統傳承。</span>`); if (_d) renderPetStorageNPC(_d); return; }
+    let owner = _petCurrentOwnerKey();
+    if (owner && String(p.outOwner || '') === owner) {
+        logSys(`<span class="text-amber-300">${petDisplayName(p)} 出戰中，請先收回再進行血統傳承。</span>`);
+        if (_d) renderPetStorageNPC(_d);
+        return;
+    }
+    invalidatePetBloodlineCache();
+    if (_petBloodlineCached().consumed[String(uidv)]) {
+        logSys(`<span class="text-amber-300">${petDisplayName(p)} 已完成過血統傳承，無法重複使用。</span>`);
+        if (_d) renderPetStorageNPC(_d);
+        return;
+    }
+    let blKey = getPetBloodlineKey(p.form);
+    let allCur = getAllPetBloodlineMarks();
+    let curMarks = allCur[blKey] || 0;
+    if (curMarks >= PET_BLOODLINE_MAX_MARKS) { if (_d) renderPetStorageNPC(_d); return; }
+    let gain = petInheritBloodlineValue(p);
+    let oldLv = getPetBloodlineLevel(blKey);
+    let snap = _petMutationSnapshot();
+    let _prevMarksSnap = player.petBloodlineMarks ? JSON.parse(JSON.stringify(player.petBloodlineMarks)) : null;
+    let _gearBack = [];
+    if (p.eq) { for (let _k of ['wpn', 'arm']) { if (p.eq[_k]) _gearBack.push(p.eq[_k]); } }
+    // P1-1：commit 前先立墓碑防止 saveGame 合併時將該寵復活；若 commit 失敗則完整撤除
+    _petReleasedUids[uidv] = true;
+    _petRoster = petRoster().filter(x => x.uid !== uidv);
+    _gearBack.forEach(g => { let _back = _petGearUnpack(g); if (!invMergeBack(_back)) player.inv.push(_back); });
+    let nextMarks = Math.min(PET_BLOODLINE_MAX_MARKS, curMarks + gain);
+    allCur[blKey] = nextMarks;
+    player.petBloodlineMarks = allCur;
+    petMarkDirty();
+    if (!_petCommitMutation(snap)) {
+        delete _petReleasedUids[uidv];
+        if (_prevMarksSnap) player.petBloodlineMarks = _prevMarksSnap;
+        else delete player.petBloodlineMarks;
+        if (_d) renderPetStorageNPC(_d);
+        return;
+    }
+    try { petRosterSave(); } catch (e) {}
+    _petBloodlineSaveBucket(player.petBloodlineMarks, uidv);
+    let newLv = getPetBloodlineLevel(blKey);
+    let blDef = PET_BLOODLINE_DEFS[blKey];
+    if (_gearBack.length) {
+        logSys(`<span class="text-amber-200">牠身上的 ${_gearBack.map(g => (DB.items[g.id] ? DB.items[g.id].n : g.id) + ((g.en || 0) > 0 ? '+' + g.en : '')).join('、')} 已退回背包。</span>`);
+    }
+    logSys(`<span class="text-emerald-300 font-bold">🧬【血統傳承】</span>${petDisplayName(p)}（Lv.${p.lv}）化為 ${blDef.icon} <b>${blDef.name}</b> 印記 +${gain}（${nextMarks}/${PET_BLOODLINE_MAX_MARKS}${newLv > oldLv ? ` → 升至 <span class="text-amber-300">Lv.${newLv}</span>！` : `・Lv.${newLv}`}）。`);
+    try { renderSquadPanel(); } catch (e) {}
+    if (_d) renderPetStorageNPC(_d);
+}
+// 🥚 階段 3：四屬神話蜥蜴龍蛋碎片保底（50 片合成→擊殺 300 隻孵化）＋ 規則型領隊特性
+const PET_DRAGON_EGG_FRAG_COST = 50;
+const PET_DRAGON_EGG_HATCH_KILLS = 300;
+const PET_DRAGON_EGG_DEFS = Object.freeze([
+    { fragId: 'item_egg_frag_doom',     pet: '厄運蜥蜴', icon: '🔥', color: '#fb923c', elem: '火' },
+    { fragId: 'item_egg_frag_calamity', pet: '災厄蜥蜴', icon: '🪨', color: '#fbbf24', elem: '地' },
+    { fragId: 'item_egg_frag_ruin',     pet: '破滅蜥蜴', icon: '🌪️', color: '#34d399', elem: '風' },
+    { fragId: 'item_egg_frag_curse',    pet: '詛咒蜥蜴', icon: '❄️', color: '#38bdf8', elem: '水' }
+]);
+const PET_LIZARD_LEADER_TRAITS = Object.freeze({
+    '厄運蜥蜴': { key: 'doom_crit',        icon: '🔥', name: '厄運疊爆', desc: '全隊寵物每累積 5 次物理命中，領隊下次物理攻擊必定爆擊' },
+    '災厄蜥蜴': { key: 'calamity_counter', icon: '🪨', name: '災厄反震', desc: '鐵壁分攤或領隊受擊觸發 4 秒反震（全隊寵物 +8 DR、+10% 傷進加算總頂）' },
+    '破滅蜥蜴': { key: 'ruin_pierce',      icon: '🌪️', name: '破滅穿甲', desc: '全隊寵物物理攻擊對具硬皮目標額外獲得 +10 主動硬皮穿透' },
+    '詛咒蜥蜴': { key: 'curse_spread',     icon: '❄️', name: '詛咒蔓延', desc: '領隊物理命中帶異常目標 35% 機率隨機將 1 種減益擴散至 2 名非建築他怪並延長主目標異常（3s 冷卻）' }
+});
+function normalizePetEggIncubator(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    let def = PET_DRAGON_EGG_DEFS.find(e => e.pet === raw.pet);
+    if (!def) return null;
+    let k = Math.floor(Number(raw.kills) || 0);
+    return {
+        pet: def.pet,
+        fragId: def.fragId,
+        kills: Math.min(PET_DRAGON_EGG_HATCH_KILLS, Math.max(0, k)),
+        need: PET_DRAGON_EGG_HATCH_KILLS
+    };
+}
+function getActiveLizardLeaderTrait(outs) {
+    if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return null;
+    if (typeof isCommandRebinding === 'function' && isCommandRebinding(player)) return null;
+    let leader = getPetLeader(outs);
+    if (!leader || leader._downed || (leader.hp || 0) <= 0) return null;
+    return PET_LIZARD_LEADER_TRAITS[leader.form] || null;
+}
+function _petCountInvById(itemId) {
+    if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return 0;
+    return player.inv.filter(i => i && i.id === itemId && !i.lock && (i.cnt || 0) > 0).reduce((s, i) => s + (i.cnt || 0), 0);
+}
+function _petConsumeInvById(itemId, need) {
+    let left = need;
+    for (let i = 0; i < player.inv.length && left > 0; i++) {
+        let it = player.inv[i];
+        if (!it || it.id !== itemId || it.lock || !(it.cnt > 0)) continue;
+        let take = Math.min(it.cnt, left);
+        it.cnt -= take;
+        left -= take;
+    }
+    player.inv = player.inv.filter(i => i && (i.cnt == null || i.cnt > 0));
+    return left === 0;
+}
+function petStartEggById(fragId) {
+    if (typeof player === 'undefined' || !player) return false;
+    let def = PET_DRAGON_EGG_DEFS.find(x => x.fragId === fragId);
+    if (!def) return false;
+    if (player.petEggIncubator && player.petEggIncubator.pet) {
+        let inc = player.petEggIncubator;
+        logSys(`<span class="text-amber-300">孵化槽中已有【${inc.pet}】（${inc.kills || 0}/${inc.need || PET_DRAGON_EGG_HATCH_KILLS}），請先完成孵化或領取。</span>`);
+        return false;
+    }
+    let have = _petCountInvById(fragId);
+    let itemName = (typeof DB !== 'undefined' && DB.items && DB.items[fragId] && DB.items[fragId].n) || fragId;
+    if (have < PET_DRAGON_EGG_FRAG_COST) {
+        logSys(`<span class="text-amber-300">${itemName} 未鎖定數量不足（目前 ${have}/${PET_DRAGON_EGG_FRAG_COST} 片，集滿 ${PET_DRAGON_EGG_FRAG_COST} 片即可啟動孵化槽）。</span>`);
+        return false;
+    }
+    if (!_petConsumeInvById(fragId, PET_DRAGON_EGG_FRAG_COST)) return false;
+    player.petEggIncubator = { pet: def.pet, fragId: fragId, kills: 0, need: PET_DRAGON_EGG_HATCH_KILLS };
+    logSys(`<span class="text-amber-300 font-bold">🥚【神話龍蛋啟動】</span>消耗 ${itemName} ×${PET_DRAGON_EGG_FRAG_COST}，開始孵化 <b>${def.icon} ${def.pet}</b>（擊殺 ${PET_DRAGON_EGG_HATCH_KILLS} 隻非建築魔物即可自動孵化）！`);
+    try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
+    try { if (typeof renderTabs === 'function') renderTabs(); } catch (e) {}
+    try { if (typeof renderSquadPanel === 'function') renderSquadPanel(); } catch (e) {}
+    let _d = (typeof document !== 'undefined') ? document.getElementById('interaction-content') : null;
+    if (_d && _d.querySelector('[data-petui]')) renderPetStorageNPC(_d);
+    try { let m = document.getElementById('item-modal'); if (m && !m.classList.contains('hidden') && typeof closeModal === 'function') closeModal(); } catch (e) {}
+    return true;
+}
+function petUseEggFragment(item) {
+    if (!item || !item.id) return false;
+    return petStartEggById(item.id);
+}
+function petClaimIncubatedEgg() {
+    if (typeof player === 'undefined' || !player || !player.petEggIncubator) return false;
+    let inc = player.petEggIncubator;
+    let def = PET_DRAGON_EGG_DEFS.find(e => e.pet === inc.pet);
+    if (!def) { player.petEggIncubator = null; return false; }
+    if ((inc.kills || 0) < (inc.need || PET_DRAGON_EGG_HATCH_KILLS)) {
+        logSys(`<span class="text-amber-300">龍蛋尚在孵化中（${inc.kills || 0}/${inc.need || PET_DRAGON_EGG_HATCH_KILLS} 擊殺）。</span>`);
+        return false;
+    }
+    try { if (typeof _petRosterResync === 'function') _petRosterResync(); } catch (e) {}
+    if (petRoster().length >= PET_STORAGE_MAX) {
+        logSys(`<span class="text-red-400">寵物保管已滿（${PET_STORAGE_MAX}/${PET_STORAGE_MAX}），請先放生或血統傳承 1 隻寵物後再領取！</span>`);
+        return false;
+    }
+    let snap = _petMutationSnapshot();
+    let petName = def.pet;
+    let added = petStoreAdd(petName, null, true);
+    player.petEggIncubator = null;
+    if (!added || !_petCommitMutation(snap)) {
+        player.petEggIncubator = inc;
+        return false;
+    }
+    logSys(`<span class="text-amber-300 font-bold">🥚✨【龍蛋孵化成功】</span><b>${petName}</b>（Lv.${added.lv}）破殼而出，已送入 32 格血統牧場！`);
+    try { if (typeof renderSquadPanel === 'function') renderSquadPanel(); } catch (e) {}
+    let _d = (typeof document !== 'undefined') ? document.getElementById('interaction-content') : null;
+    if (_d && _d.querySelector('[data-petui]')) renderPetStorageNPC(_d);
+    return true;
+}
+function petEggIncubateOnKill(mob) {
+    if (!mob || mob.race === '建築' || typeof player === 'undefined' || !player || !player.petEggIncubator) return;
+    let inc = player.petEggIncubator;
+    let need = Math.max(1, Number(inc.need) || PET_DRAGON_EGG_HATCH_KILLS);
+    if ((inc.kills || 0) < need) {
+        inc.kills = Math.min(need, (inc.kills || 0) + 1);
+        if (inc.kills < need && inc.kills % 50 === 0) {
+            logSys(`<span class="text-amber-200">🥚【龍蛋孵化進度】${inc.pet}：${inc.kills}/${need} 擊殺。</span>`);
+        }
+    }
+    if (inc.kills >= need) {
+        let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+        if (inc._claimRetryUntil && nowT < inc._claimRetryUntil && (inc._claimRetryUntil - nowT) <= 100) return;
+        if (petRoster().length < PET_STORAGE_MAX) {
+            if (!petClaimIncubatedEgg()) {
+                inc._claimRetryUntil = nowT + 100;   // P1-7：提交失敗時冷卻 10 秒防每次擊殺重試洗版
+            }
+        } else if (!inc._fullNotified) {
+            inc._fullNotified = true;
+            logSys(`<span class="text-amber-300 font-bold">🥚【龍蛋孵化就緒】</span>${inc.pet} 已達 ${need}/${need} 擊殺！因寵物保管已滿（${PET_STORAGE_MAX}/${PET_STORAGE_MAX}），請清出空位後至寵物保管所領取。`);
+        }
+    }
 }
 function getActivePetBloodlines(outs) {
     if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return [];
@@ -279,7 +612,7 @@ function _countMobDebuffsForPet(m) {
     if (Array.isArray(m.bleeds) && m.bleeds.length > 0) cnt++;
     return Math.min(3, cnt);
 }
-// 🐻 鐵壁護衛血統：寵物專精下，主人受到單體傷害時由血量>=20%的存活鐵壁寵分攤最高 12%（P1-7：依坦寵實際可承受量反推分攤量，不蒸發傷害、不令坦寵暴斃）
+// 🐻 鐵壁護衛血統（Lv.0~5：12%~17%）：寵物專精下，主人受到單體傷害時由血量>=20%的存活鐵壁寵分攤（P1-7：依坦寵實際可承受量反推分攤量，不蒸發傷害、不令坦寵暴斃）
 function petIronGuardShareDamage(rawDmg, isAoe) {
     if (isAoe || !(rawDmg > 1)) return rawDmg;
     if (typeof getCommandMode !== 'function' || typeof player === 'undefined' || !player || getCommandMode(player) !== 'pet') return rawDmg;
@@ -294,14 +627,22 @@ function petIronGuardShareDamage(rawDmg, isAoe) {
         }
     }
     if (!guard) return rawDmg;
+    let ironLv = getPetBloodlineLevel('iron_guard');
+    let sharePts = 12 + ironLv;   // Lv.0: 12% → Lv.5: 17%（整數運算防浮點誤差）
     let _extraRed = (petMasteryOn() ? 0.50 : 0) + Math.max(0, 1 - petArmorDmgReduceMult(guard));
     let _baseTakenM = (typeof calcCompanionTakenMult === 'function') ? calcCompanionTakenMult(player, 'pet', _extraRed, false) : 0.75;
     let _takenM = Math.max(0.50, _baseTakenM);   // P1-7：分攤傷害最多享 50% 減傷（避免 12% 換 3% 過廉價）
     let maxShare = Math.floor(Math.max(0, (guard.hp || 1) - 1) / _takenM);
-    let share = Math.min(Math.floor(rawDmg * 0.12), maxShare);
+    let share = Math.min(Math.floor(rawDmg * sharePts / 100), maxShare);
     if (!(share > 0)) return rawDmg;
     let petTake = Math.min(Math.max(0, (guard.hp || 1) - 1), Math.max(1, Math.floor(share * _takenM)));
     guard.hp = Math.max(1, (guard.hp || 1) - petTake);
+    // 🪨 階段 3 災厄蜥蜴領隊特性【災厄反震】：鐵壁分攤觸發 4 秒反震（+8 DR、+10% 傷進加算總頂）
+    let tr = getActiveLizardLeaderTrait(outs);
+    if (tr && tr.key === 'calamity_counter') {
+        let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+        player._lizardCalamityUntil = nowT + 40;
+    }
     return Math.max(1, rawDmg - share);
 }
 function petExpReq(lv) { return Math.max(1, Math.floor(getExpReq(lv) / 10)); }   // 升級需求＝玩家的 1/10（v3.2.71 用戶調整·原 1/4）
@@ -602,6 +943,14 @@ window.addEventListener('beforeunload', () => { if (_petRosterDirty && typeof sa
 window.addEventListener('storage', ev => {
     try {
         if (!ev || !ev.key || typeof player === 'undefined' || !player || !player.cls) return;
+        let blKey = _petBloodlineBucketKey();
+        if (blKey && ev.key === blKey) {
+            invalidatePetBloodlineCache();
+            let _d0 = document.getElementById('interaction-content');
+            if (_d0 && _d0.querySelector('[data-petui]')) { try { renderPetStorageNPC(_d0); } catch (e) {} }
+            try { if (typeof renderSquadPanel === 'function') renderSquadPanel(); } catch (e) {}
+            return;
+        }
         let key = _petBucketKey();
         if (ev.key !== key) return;   // 只認當前模式桶（含別模式/倉庫/圖鑑桶一律略過）
         let cur = _petRosterRead(key);
@@ -771,7 +1120,11 @@ function petDeployToggle(uidv) {
     let before = JSON.parse(JSON.stringify(petRoster()));
     let slot = String(currentSlot), owner = _petCurrentOwnerKey(), isOut = !!owner && String(p.outOwner || '') === owner;
     if (!isOut && _petRejectForeignMutation(p)) return;   // 不再允許直接從另一個正在掛網的角色身上接手寵物
-    if (isOut) { p.outOwner = null; p.outSlot = null; p.outV = _petNowStamp(); p.hp = Math.min(Math.max(0, p.hp || 0), Math.max(1, p.mhp || 1)); logSys(`${petDisplayName(p)} 返回了寵物保管。`); }
+    if (isOut) {
+        p.outOwner = null; p.outSlot = null; p.outV = _petNowStamp(); p.hp = Math.min(Math.max(0, p.hp || 0), Math.max(1, p.mhp || 1));
+        if (player) { player._lizardDoomStacks = 0; player._lizardCalamityUntil = 0; player._lizardCurseIcd = 0; }
+        logSys(`${petDisplayName(p)} 返回了寵物保管。`);
+    }
     else {
         let outs = petsOutList();
         if (outs.length >= PET_CARRY_MAX) { logSys(`<span class="text-red-400">最多同時攜帶 ${PET_CARRY_MAX} 隻寵物。</span>`); return; }
@@ -1141,12 +1494,13 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
     _combatSrc = 'pet';
     let _snap = (typeof _dpsSnap === 'function') ? _dpsSnap() : null;
     try {
-        let pg = (typeof petGearBonus === 'function') ? petGearBonus(p) : { dmg: 0, hit: 0 };   // 🦴 v3.2.37 讀該寵物自身的武器（p.eq.wpn）
+        let pg = (typeof petGearBonus === 'function') ? petGearBonus(p) : { dmg: 0, hit: 0, hardPen: 0, vampBonus: 0 };   // 🦴 v3.2.37 讀有效寵物武器（階段 3 含 hardPen / vampBonus）
         let cb = petCharmCombatBonus();
         let _ia = (typeof teamIlluAura === 'function') ? teamIlluAura(p, true) : null;   // 🩹 v3.2.67 幻覺攻擊光環（化身+10傷／歐吉+4傷+4命）全隊生效→注入出戰寵物普攻
         let _pst = p._statuses || {};
         let _isPetSpecHit = (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet');
-        let _dragonHit = (_isPetSpecHit && petHasActiveBloodline('dragon_blood')) ? 6 : 0;   // 🐉 黃金龍血統：全隊命中 +6
+        let _dragonLv = _isPetSpecHit ? getPetBloodlineLevel('dragon_blood') : 0;
+        let _dragonHit = (_isPetSpecHit && petHasActiveBloodline('dragon_blood')) ? (6 + _dragonLv * 2) : 0;   // 🐉 黃金龍血統 Lv.0~5：全隊命中 +6~+16
         let rawHit = p.lv + d.hit + cb.hit + pg.hit + _dragonHit + (_ia ? _ia.eh : 0) - target.lv + mobEffAC(target) + (typeof _relicPartnerHit === 'function' ? _relicPartnerHit(p.form) : 0) - (_pst.weaken > 0 ? 2 : 0) - (_pst.disease > 0 ? 4 : 0) - (_pst.blind > 0 ? 6 : 0);
         let hv = stretchHitValue(rawHit);
         let r = roll(1, 20);
@@ -1158,6 +1512,7 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
             let _hasArmorBreak = _isPetSpec && petHasActiveBloodline('armor_break');
             if (_hasArmorBreak) target._petBreakUntil = Math.max(target._petBreakUntil || 0, _nowTickP + 40);   // 🦘 連擊破甲：附加 4 秒破防
             let _breakActive = _isPetSpec && ((typeof cmdMarkActive === 'function') ? cmdMarkActive(target._petBreakUntil, _nowTickP, 45) : ((target._petBreakUntil || 0) > _nowTickP));
+            let _breakPenVal = 10 + (_isPetSpec ? getPetBloodlineLevel('armor_break') * 2 : 0);   // 🦘 Lv.0~5：+10~+20 硬皮穿透
             let _petDrPierce = Math.min(1, (d.drPierce || 0) + (_breakActive ? 0.25 : 0));
             let targetDr = Math.floor((target.dr || 0) * (1 - _petDrPierce));
             let dmg = (heavy ? d.dice : roll(1, d.dice)) + d.flat + cb.dmg + (addDmg || 0) + pg.dmg + (_ia ? _ia.ed : 0) + (_ia ? (_ia.mel || 0) : 0) + (petDevotionGuardOn(p) ? 8 : 0) - targetDr - (_pst.weaken > 0 ? 5 : 0);   // 🏺 v3.6.44 珍愛夥伴的執念：復活後 8 秒額外傷害 +8；🔥 v3.8.3 _ia.mel＝舞躍之火團隊光環近距離傷害+3（寵物普攻＝近距離）
@@ -1166,36 +1521,59 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
             let _preSpecBase = dmg;
             let _petW = 1;
             let _hasDisrupt = _isPetSpec && petHasActiveBloodline('tactical_disrupt');
+            let _disruptLv = _hasDisrupt ? getPetBloodlineLevel('tactical_disrupt') : 0;
+            let _disruptPerDmg = PET_DISRUPT_DMG_BY_LV[_disruptLv] || 6;   // 🦝 Lv.0~5：每層 +6%~+10%（3 層 +18%~+30% 進 +290% 總頂）
+            let _disruptPerPen = 3 + Math.floor(_disruptLv / 2);    // 🦝 Lv.0~5：每層 +3~+5 主動穿透（3 層最多 +15）
+            let _gearHardPen = Number(pg.hardPen) || 0;
+            let _gearVamp = Number(pg.vampBonus) || 0;
+            let _lizTrait = _isPetSpec ? getActiveLizardLeaderTrait() : null;
+            let _curLeader = _isPetSpec ? getPetLeader() : null;
+            let _isLeaderUnit = !!(_curLeader && String(_curLeader.uid) === String(p.uid));
+            let _calamityDom = (_lizTrait && _lizTrait.key === 'calamity_counter' && ((typeof cmdMarkActive === 'function') ? cmdMarkActive(player._lizardCalamityUntil, _nowTickP, 45) : ((player._lizardCalamityUntil || 0) > _nowTickP))) ? 10 : 0;
+            let _ruinPen = (_lizTrait && _lizTrait.key === 'ruin_pierce' && ((target.hardSkin || target.hardSkinMax || 0) > 0)) ? 10 : 0;
+            let _doomForceCrit = false;
+            if (_lizTrait && _lizTrait.key === 'doom_crit') {
+                player._lizardDoomStacks = Math.min(5, (player._lizardDoomStacks || 0) + 1);
+                if (_isLeaderUnit && player._lizardDoomStacks >= 5) {
+                    player._lizardDoomStacks = 0;
+                    _doomForceCrit = true;
+                }
+            }
             if (_isPetSpec && typeof calcCommandCompanionDmg === 'function') {
                 let _baseMult = (d.attackMult || 1) * ((d.damageMult || 1) / (petMasteryDmgMult() || 1));   // 夥伴精通 +50% 已收斂進統御加算池，避免重複乘
-                // 👑 階段 2：改走 1 領隊(55%)＋3 僚寵(各 15%) 權重分攤＋🦝戰術干擾（進統御加算總頂＋每層 +3 主動硬皮穿透）
+                // 👑 階段 2+3：1 領隊(55%)＋3 僚寵(各 15%)＋牧場血統等級＋四屬神話蜥蜴領隊特性（皆嚴格遵守 +290% 加算總頂）
                 _petW = getPetSpecWeight(p);
                 _preSpecBase = Math.max(1, Math.floor(dmg * _baseMult));
                 let _debuffCnt = _hasDisrupt ? _countMobDebuffsForPet(target) : 0;
-                let _disruptPct = _debuffCnt * 8;
-                let _disruptPen = _debuffCnt * 3;
+                let _disruptPct = _debuffCnt * _disruptPerDmg;
+                let _disruptPen = _debuffCnt * _disruptPerPen;
                 let _cmdRes = calcCommandCompanionDmg(_preSpecBase, player, target, 'pet', _petW, {
                     baseItv: d.atkItv,
                     isMagic: false,
-                    extraDomAddPct: _disruptPct
+                    extraDomAddPct: _disruptPct + _calamityDom,
+                    forceCrit: _doomForceCrit
                 });
                 dmg = _cmdRes.dmg;
                 _specCrit = _cmdRes.crit;
                 if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
-                    dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: (_breakActive ? 10 : 0) + _disruptPen }).dmg;
+                    dmg = applyHardSkinToDmg(dmg, target, {
+                        persistentPen: getSummonPetHardPen(player),
+                        activePen: (_breakActive ? _breakPenVal : 0) + _disruptPen + _ruinPen + _gearHardPen
+                    }).dmg;
                 }
                 dmg += traumaPhysicalBonus(target);
                 if (typeof applyCompanionFinalIncomingDmg === 'function') {
                     dmg = applyCompanionFinalIncomingDmg(target, dmg, player, !skName, 'none');
                 }
-                if (_cmdRes.transfer && _cmdRes.transfer.ownerVampPct > 0 && dmg > 0 && !p._downed) {
+                let _totVamp = ((_cmdRes.transfer && _cmdRes.transfer.ownerVampPct) || 0) + _gearVamp;
+                if (_totVamp > 0 && dmg > 0 && !p._downed) {
                     let _vCap = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
-                    let _vh = Math.min(_vCap, Math.max(1, Math.floor(dmg * _cmdRes.transfer.ownerVampPct)));
+                    let _vh = Math.min(_vCap, Math.max(1, Math.floor(dmg * _totVamp)));
                     p.hp = Math.min(petMhpEff(p), p.hp + _vh);
                 }
             } else {
                 if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
-                    dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: 0 }).dmg;
+                    dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: _gearHardPen }).dmg;
                 }
                 dmg += traumaPhysicalBonus(target);
                 let atkMult = (d.damageMult || 1) * (d.attackMult || 1) * (1 + (((player && player.d && player.d.overChaPetDmgPct) || 0) / 100));   // 🎯 補接 101~500 魅力超越紅利
@@ -1206,17 +1584,74 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                     }
                 }
                 dmg = Math.max(1, (d.attackMult || 1) > 1 ? Math.ceil(dmg * atkMult) : Math.floor(dmg * atkMult));   // 🦎 蜥蜴普攻以同級黃金龍為底再套角色倍率；其餘寵物維持原取整
+                if (_gearVamp > 0 && dmg > 0 && !p._downed) {
+                    let _vCapA = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
+                    let _vhA = Math.min(_vCapA, Math.max(1, Math.floor(dmg * _gearVamp)));
+                    p.hp = Math.min(petMhpEff(p), p.hp + _vhA);
+                }
             }
             if (skName && typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));
             markBossPhysicalHit(target);
             target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, skName ? 'magic' : 'melee'); target.justHit = 'none'; mobWake(target);   // 🌅 巨大骷髏：寵物普攻＝近距離、寵物技能＝魔法
             let _effWpn = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
             let _pw = _effWpn ? DB.items[_effWpn.id] : null;
-            if (_pw && _pw.petBleed && target.curHp > 0 && typeof applyBleed === 'function') applyBleed(target, dmg, 5, 'pet');   // 🏺 遺物 仿製小惡魔尖牙套（專精下僚寵亦共用領隊牙套）
+            if (_pw && _pw.petBleed && target.curHp > 0 && typeof applyBleed === 'function') applyBleed(target, dmg, 5, 'pet');   // 🏺 遺物 仿製小惡魔尖牙套／神話席琳噬魂牙套（專精下僚寵亦共用領隊牙套）
             _petAnimAct(p, 'attack', target.uid);
-            logCombat(`寵物 [${p.form}] ${skName ? `<span class="text-pink-300 font-bold">${skName}</span> ` : ''}攻擊 <span class="${getMobColor(target.lv)}">${target.n}</span>，造成 ${dmg}${_specCrit ? '（爆擊！）' : (heavy ? '（重擊）' : '')} 點傷害！`, 'player-special');
-            // 🦊 階段 2 元素濺射血統（P1-5 / P1-9 / V-2）：25% 機率對最多 3 名非建築次目標獨立結算 45% 濺射（不帶主目標 Boss 倍率／不重複扣硬皮）
-            if (_isPetSpec && dmg > 0 && petHasActiveBloodline('elem_splash') && Math.random() < 0.25 && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)) {
+            logCombat(`寵物 [${p.form}] ${skName ? `<span class="text-pink-300 font-bold">${skName}</span> ` : ''}攻擊 <span class="${getMobColor(target.lv)}">${target.n}</span>，造成 ${dmg}${_doomForceCrit ? '（🔥厄運必爆！）' : (_specCrit ? '（爆擊！）' : (heavy ? '（重擊）' : ''))} 點傷害！`, 'player-special');
+            // ❄️ 階段 3 詛咒蜥蜴領隊特性【詛咒蔓延】：領隊物理命中帶異常目標 35% 機率隨機擴散 1 種減益至最多 2 名非建築他怪＋延長主目標異常（不縮短長效異常、不覆蓋較強 DoT；3s 內置冷卻）
+            if (_lizTrait && _lizTrait.key === 'curse_spread' && _isLeaderUnit && target.curHp > 0 && _nowTickP >= (player._lizardCurseIcd || 0) && Math.random() < 0.35) {
+                let stT = target.st || {};
+                let activeKinds = [];
+                if ((stT.slow || 0) > 0) activeKinds.push('slow');
+                if ((stT.weaken || 0) > 0) activeKinds.push('weaken');
+                if ((stT.disease || 0) > 0) activeKinds.push('disease');
+                if ((stT.poison || 0) > 0) activeKinds.push('poison');
+                if (target._burnDot && target._burnDot.left > 0) activeKinds.push('burn');
+                let spreadKind = activeKinds.length ? activeKinds[Math.floor(Math.random() * activeKinds.length)] : null;
+                if (spreadKind) {
+                    player._lizardCurseIcd = _nowTickP + 30;
+                    if (spreadKind === 'burn') {
+                        let curL = target._burnDot.left || 0;
+                        target._burnDot.left = Math.max(curL, Math.min(120, curL + 20));
+                    } else {
+                        let curD = stT[spreadKind] || 0;
+                        stT[spreadKind] = Math.max(curD, Math.min(120, curD + 20));
+                    }
+                    let spreadMobs = (typeof mapState !== 'undefined' && Array.isArray(mapState.mobs))
+                        ? mapState.mobs.filter(m => m && m.uid !== target.uid && m.curHp > 0 && !m._dead && m.race !== '建築').slice(0, 2) : [];
+                    spreadMobs.forEach(m => {
+                        if (spreadKind === 'burn') {
+                            let oldB = m._burnDot;
+                            let nd = target._burnDot.dmg || 15;
+                            let keepOld = !!(oldB && oldB.left > 0 && (oldB.dmg || 0) >= nd);
+                            m._burnDot = keepOld
+                                ? { left: Math.max(oldB.left, 40), dmg: oldB.dmg, tick: oldB.tick || 10, src: oldB.src || 'pet' }
+                                : { left: Math.max((oldB && oldB.left) || 0, 40), dmg: nd, tick: 10, src: 'pet' };
+                        } else {
+                            m.st = m.st || newMobStatus();
+                            m.st[spreadKind] = Math.max(m.st[spreadKind] || 0, 40);
+                            if (spreadKind === 'poison') {
+                                let newUnit = stT.poisonUnit || 15;
+                                let oldDmg = m.st.poisonDmg || 0;
+                                m.st.poisonTick = Math.min(m.st.poisonTick || 999, 10);
+                                m.st.poisonStacks = Math.max(1, m.st.poisonStacks || 0);
+                                m.st.poisonUnit = Math.max(m.st.poisonUnit || 0, newUnit);
+                                let nextDmg = m.st.poisonUnit * m.st.poisonStacks;
+                                if (nextDmg > oldDmg) {
+                                    m.st.poisonDmg = nextDmg;
+                                    if (!(oldDmg > 0)) m.st.poisonSrc = 'pet';
+                                }
+                            }
+                        }
+                    });
+                    if (spreadMobs.length) {
+                        logCombat(`<span class="text-sky-300 font-bold">❄️【詛咒蔓延】</span>將異常擴散至 ${spreadMobs.map(m => m.n).join('、')}！`, 'player-special');
+                    }
+                }
+            }
+            // 🦊 階段 2+3 元素濺射血統（Lv.0~5：25%~40% 機率對最多 3 名非建築次目標獨立結算 45% 濺射）
+            let _splashProb = 0.25 + (_isPetSpec ? getPetBloodlineLevel('elem_splash') * 0.03 : 0);
+            if (_isPetSpec && dmg > 0 && petHasActiveBloodline('elem_splash') && Math.random() < _splashProb && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)) {
                 let others = mapState.mobs.filter(m => m && m.uid !== target.uid && m.curHp > 0 && !m._dead && m.race !== '建築').slice(0, 3);
                 if (others.length) {
                     let sTxts = [];
@@ -1225,16 +1660,20 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                         if (typeof calcCommandCompanionDmg === 'function') {
                             let smDeb = _hasDisrupt ? _countMobDebuffsForPet(m) : 0;
                             let smBrk = (typeof cmdMarkActive === 'function') ? cmdMarkActive(m._petBreakUntil, _nowTickP, 45) : ((m._petBreakUntil || 0) > _nowTickP);
+                            let smRuin = (_lizTrait && _lizTrait.key === 'ruin_pierce' && ((m.hardSkin || m.hardSkinMax || 0) > 0)) ? 10 : 0;
                             sd = calcCommandCompanionDmg(Math.max(1, Math.floor(_preSpecBase * 0.45)), player, m, 'pet', _petW, {
                                 baseItv: d.atkItv,
                                 isMagic: false,
                                 aoeCoef: 0.45,
-                                extraDomAddPct: smDeb * 8,
+                                extraDomAddPct: smDeb * _disruptPerDmg + _calamityDom,
                                 forceCrit: _specCrit,
                                 noCrit: !_specCrit
                             }).dmg;
                             if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
-                                sd = applyHardSkinToDmg(sd, m, { persistentPen: getSummonPetHardPen(player), activePen: (smBrk ? 10 : 0) + smDeb * 3 }).dmg;
+                                sd = applyHardSkinToDmg(sd, m, {
+                                    persistentPen: getSummonPetHardPen(player),
+                                    activePen: (smBrk ? _breakPenVal : 0) + smDeb * _disruptPerPen + smRuin + _gearHardPen
+                                }).dmg;
                             }
                         } else {
                             sd = Math.max(1, Math.floor(dmg * 0.45));
@@ -1321,6 +1760,10 @@ function petCastSkill(p, d, target) {
             let _isPetSpecM = (typeof getCommandMode === 'function' && getCommandMode(player) === 'pet');
             let _petWM = _isPetSpecM ? getPetSpecWeight(p) : 1;
             let _hasDisruptM = _isPetSpecM && petHasActiveBloodline('tactical_disrupt');
+            let _disruptPerM = _hasDisruptM ? (PET_DISRUPT_DMG_BY_LV[getPetBloodlineLevel('tactical_disrupt')] || 6) : 0;
+            let _nowTickM = (typeof state !== 'undefined' && state && state.ticks) || 0;
+            let _lizM = _isPetSpecM ? getActiveLizardLeaderTrait() : null;
+            let _calamityDomM = (_lizM && _lizM.key === 'calamity_counter' && ((typeof cmdMarkActive === 'function') ? cmdMarkActive(player._lizardCalamityUntil, _nowTickM, 45) : ((player._lizardCalamityUntil || 0) > _nowTickM))) ? 10 : 0;
             let _iaMd = (typeof teamIlluAura === 'function' && teamIlluAura(p, true)) ? (teamIlluAura(p, true).md || 0) : 0;   // 🩹 v3.2.67 幻覺攻擊光環（巫妖+2魔傷）全隊生效→注入寵物法術
             targets.forEach(m => {
                 let effMr = (m.st && m.st.mrhalf > 0) ? Math.floor((m.mr || 0) / 2) : (m.mr || 0);
@@ -1331,14 +1774,14 @@ function petCastSkill(p, d, target) {
                 if (_eleF !== 1) dmg = Math.floor(dmg * _eleF);
                 dmg = Math.max(1, dmg - (m.dr || 0));
                 if (_isPetSpecM && typeof calcCommandCompanionDmg === 'function') {
-                    // P0-3 & P1-1 & 階段 2：領隊／僚寵權重＋MR×剋制對齊＋戰術干擾（進加算總頂）
+                    // P0-3 & P1-1 & 階段 2+3：領隊／僚寵權重＋MR×剋制對齊＋牧場血統干擾＋災厄反震（進加算總頂）
                     let _mBase = (d.magicMult || 1) * ((d.damageMult || 1) / (petMasteryDmgMult() || 1));
                     let _mRes = calcCommandCompanionDmg(Math.max(1, Math.floor(dmg * _mBase)), player, m, 'pet', _petWM, {
                         isMagic: true,
                         baseItv: d.castItv || d.atkItv,
                         aoeCoef: sk.aoe ? 0.60 : 1.0,
                         magicMitMult: _mrF * _eleF,
-                        extraDomAddPct: _hasDisruptM ? (_countMobDebuffsForPet(m) * 8) : 0
+                        extraDomAddPct: (_hasDisruptM ? (_countMobDebuffsForPet(m) * _disruptPerM) : 0) + _calamityDomM
                     });
                     dmg = _mRes.dmg;
                 } else {
@@ -1370,8 +1813,19 @@ function _petAfterDamage(m) {
     if (m.curHp <= 0) { let idx = mapState.mobs.findIndex(x => x && x.uid === m.uid); if (idx !== -1) killMob(idx); }
     else { try { renderMobs(); } catch (e) {} }
 }
-// 🦎 v3.6.43 災厄蜥蜴「堅硬」buff：生效中傷害減免 +dr（物理/魔法兩掛點皆吃·runtime 欄位不入桶）
-function petHardenDr(p) { return (p && p._hardenUntil && (state.ticks || 0) < p._hardenUntil) ? (p._hardenDr || 10) : 0; }
+// 🦎 v3.6.43 災厄蜥蜴「堅硬」buff：生效中傷害減免 +dr（物理/魔法兩掛點皆吃·runtime 欄位不入桶）；🪨 階段 3 災厄反震全隊 +8 DR
+function petHardenDr(p) {
+    let nowT = (typeof state !== 'undefined' && state && state.ticks) || 0;
+    let dr = (p && p._hardenUntil && nowT < p._hardenUntil) ? (p._hardenDr || 10) : 0;
+    if (typeof getCommandMode === 'function' && typeof player !== 'undefined' && player && getCommandMode(player) === 'pet') {
+        let _lt = (typeof getActiveLizardLeaderTrait === 'function') ? getActiveLizardLeaderTrait() : null;
+        if (_lt && _lt.key === 'calamity_counter'
+            && ((typeof cmdMarkActive === 'function') ? cmdMarkActive(player._lizardCalamityUntil, nowT, 45) : ((player._lizardCalamityUntil || 0) > nowT))) {
+            dr += 8;
+        }
+    }
+    return dr;
+}
 // 怪物一般攻擊打寵物（js/04 enemyAttackChooseVictim 掛點）
 function enemyAttackPet(mob, p) {
     if (!mob || mob.curHp <= 0 || !p || p._downed || (p.hp || 0) <= 0) return;
@@ -1406,6 +1860,13 @@ function enemyAttackPet(mob, p) {
     dmg = Math.max(1, Math.floor(dmg * riftDamageMult()));
     if (petDevotionGuardOn(p)) dmg = 0;   // 🏺 v3.6.44 珍愛夥伴的執念：復活後 8 秒受到傷害 −100%
     p.hp -= dmg;
+    if (_isPetSpecT && dmg > 0 && p.hp > 0 && typeof getActiveLizardLeaderTrait === 'function') {
+        let _ltC = getActiveLizardLeaderTrait();
+        let _ldC = (typeof getPetLeader === 'function') ? getPetLeader() : null;
+        if (_ltC && _ltC.key === 'calamity_counter' && _ldC && String(_ldC.uid) === String(p.uid)) {
+            player._lizardCalamityUntil = ((typeof state !== 'undefined' && state && state.ticks) || 0) + 40;
+        }
+    }
     _petAnimAct(p, 'hurt');
     if (!p._stunCycle) { p._atkCd = (p._atkCd || 0) + d.stunTicks; p._stunCycle = true; }   // 硬直：延後下次攻擊
     logCombat(`<span class="${getMobColor(mob.lv)}">${mob.n}</span> 攻擊寵物 <span class="text-sky-300 font-bold">${p.form}</span>，造成 ${dmg} 點傷害。`, 'enemy-attack', 'enemy');
@@ -1422,6 +1883,9 @@ function applyMobMagicToPet(mob, sk, p) {
     let _ownerFlatMr = (_isPetSpecM && player && player.d) ? Math.floor((player.d.mr || 0) * 0.5) : 0;
     let _ownerFlatDr = (_isPetSpecM && player && player.d) ? Math.floor((player.d.dr || 0) * 0.5) : 0;
     let _abnResPct = (_isPetSpecM && player && player.d) ? Math.min(60, Math.floor(((player.d.abnormalResist || player.d.stunResist) || 0) * 0.6)) : 0;
+    let _effArmM = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'arm') : (p && p.eq && p.eq.arm);
+    let _armAbnBonus = (_effArmM && DB.items[_effArmM.id] && Number(DB.items[_effArmM.id].petAbnResBonus)) || 0;
+    if (_armAbnBonus > 0) _abnResPct = Math.min(75, _abnResPct + _armAbnBonus);
     let mr = (d.mr || 0) + _ownerFlatMr, nm = '寵物·' + p.form;
     let shMul = ((typeof mobSherineDmgMult === 'function' ? mobSherineDmgMult(mob) : 1) * (typeof egMobOutgoingDmgMult === 'function' ? egMobOutgoingDmgMult(mob) : 1));
     let chance = (base, src) => {
@@ -1462,6 +1926,13 @@ function applyMobMagicToPet(mob, sk, p) {
     dmg = Math.max(1, Math.floor(dmg * riftDamageMult()));
     if (petDevotionGuardOn(p)) dmg = 0;   // 🏺 v3.6.44 珍愛夥伴的執念：復活後 8 秒受到傷害 −100%（魔法亦免）
     p.hp -= dmg; _petAnimAct(p, 'hurt');
+    if (_isPetSpecM && dmg > 0 && p.hp > 0 && typeof getActiveLizardLeaderTrait === 'function') {
+        let _ltM = getActiveLizardLeaderTrait();
+        let _ldM = (typeof getPetLeader === 'function') ? getPetLeader() : null;
+        if (_ltM && _ltM.key === 'calamity_counter' && _ldM && String(_ldM.uid) === String(p.uid)) {
+            player._lizardCalamityUntil = ((typeof state !== 'undefined' && state && state.ticks) || 0) + 40;
+        }
+    }
     if (!p._stunCycle) { p._atkCd = (p._atkCd || 0) + d.stunTicks; p._stunCycle = true; }
     logCombat(`<span class="${getMobColor(mob.lv)}">${mob.n}</span> 施放${sk.skn || '魔法'}，對 ${nm} 造成 ${dmg} 點魔法傷害。`, 'enemy');
     if (sk.vamp || sk.vampFull) { let heal = sk.vampFull ? dmg : roll(sk.vamp[0], sk.vamp[1]); mob.curHp = Math.min(mob.hp, mob.curHp + heal); }
@@ -1606,6 +2077,11 @@ function renderPetStorageNPC(div, confirmUid) {
         let expPct = Math.min(100, Math.floor((p.exp || 0) / petExpReq(p.lv) * 100));
         let isOut = !!_petCurrentOwnerKey() && String(p.outOwner || '') === _petCurrentOwnerKey();
         let otherOut = !!_petOutStateKey(p) && !isOut;
+        let blKey = getPetBloodlineKey(p.form);
+        let blDef = PET_BLOODLINE_DEFS[blKey];
+        let blCur = getPetBloodlineMarks(blKey);
+        let canInherit = !otherOut && !isOut && !p.locked && blCur < PET_BLOODLINE_MAX_MARKS;
+        let inheritGain = petInheritBloodlineValue(p);
         if (confirmUid === p.uid && !p.locked) {
             return `<div class="flex items-center justify-between gap-2 bg-red-950/60 border border-red-700 rounded px-2 py-2 text-sm">
                 <span class="text-red-300 font-bold">確定要放生 ${petDisplayName(p)}（Lv.${p.lv}）嗎？放生後將永遠消失！</span>
@@ -1615,36 +2091,96 @@ function renderPetStorageNPC(div, confirmUid) {
                 </span>
             </div>`;
         }
+        if (confirmUid === ('inherit:' + p.uid) && !p.locked && !isOut && !otherOut) {
+            let nextM = Math.min(PET_BLOODLINE_MAX_MARKS, blCur + inheritGain);
+            let overflow = Math.max(0, blCur + inheritGain - PET_BLOODLINE_MAX_MARKS);
+            let overTxt = overflow > 0 ? `（⚠ 達上限將溢出 ${overflow} 枚）` : '';
+            return `<div class="flex items-center justify-between gap-2 bg-emerald-950/60 border border-emerald-600 rounded px-2 py-2 text-sm">
+                <span class="text-emerald-200 font-bold">確定將 ${petDisplayName(p)}（Lv.${p.lv}）傳承為 ${blDef ? blDef.icon + blDef.name : blKey} 印記 +${inheritGain}（${blCur}→${nextM}/${PET_BLOODLINE_MAX_MARKS}）${overTxt}？身上寵物裝備會退回背包，此寵物將消失。</span>
+                <span class="flex gap-2 shrink-0">
+                    <button onclick="petInheritBloodlineConfirm('${p.uid}',true)" class="btn px-3 py-1 text-xs font-bold" style="background:linear-gradient(135deg,#065f46,#059669);color:#d1fae5;border-color:#10b981;">確定傳承</button>
+                    <button onclick="petInheritBloodlineConfirm('${p.uid}',false)" class="btn px-3 py-1 text-xs font-bold">取消</button>
+                </span>
+            </div>`;
+        }
         return `<div class="flex items-center gap-2 bg-slate-800 border ${isOut ? 'border-emerald-600' : 'border-slate-600'} rounded px-2 py-1.5 text-sm"${otherOut ? ' style="opacity:.5;filter:grayscale(.9);" title="其他角色出戰中，無法選取——請由原角色收回"' : ''}>
-            <button type="button" onclick="petToggleLock('${p.uid}')" ${otherOut ? 'disabled' : ''} class="btn shrink-0" style="width:24px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px;background:${p.locked ? 'linear-gradient(135deg,#713f12,#a16207)' : '#1e293b'};border-color:${p.locked ? '#eab308' : '#475569'};color:${p.locked ? '#fef3c7' : '#94a3b8'};${otherOut ? 'opacity:.4;' : ''}" title="${otherOut ? '其他角色出戰中，無法修改' : (p.locked ? '解除鎖定' : '鎖定寵物並隱藏放生選項')}" aria-label="${p.locked ? '解除鎖定' : '鎖定寵物'}">${p.locked ? '🔒' : '🔓'}</button>
+            <button type="button" onclick="petToggleLock('${p.uid}')" ${otherOut ? 'disabled' : ''} class="btn shrink-0" style="width:24px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px;background:${p.locked ? 'linear-gradient(135deg,#713f12,#a16207)' : '#1e293b'};border-color:${p.locked ? '#eab308' : '#475569'};color:${p.locked ? '#fef3c7' : '#94a3b8'};${otherOut ? 'opacity:.4;' : ''}" title="${otherOut ? '其他角色出戰中，無法修改' : (p.locked ? '解除鎖定' : '鎖定寵物並隱藏放生／傳承選項')}" aria-label="${p.locked ? '解除鎖定' : '鎖定寵物'}">${p.locked ? '🔒' : '🔓'}</button>
             <span class="shrink-0" style="width:44px;height:40px;display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${thumb}" alt="" style="max-width:44px;max-height:40px;image-rendering:pixelated;" onerror="this.style.display='none'"></span>
             <span class="flex-1 min-w-0">
                 <span class="font-bold ${isOut ? 'text-emerald-300' : 'text-white'}">${p.form}</span>
                 <span class="text-amber-300"> Lv.${p.lv}</span>
+                ${blDef ? `<span class="text-xs" style="color:#fde68a;margin-left:3px;" title="${blDef.name} Lv.${getPetBloodlineLevel(blKey)}：${getPetBloodlineDesc(blKey, getPetBloodlineLevel(blKey))}">${blDef.icon}${blDef.short}</span>` : ''}
                 <span class="text-slate-400 text-xs">（${PET_KIND_LABEL[def.kind] || ''}·魅力${need}${isOut ? '·本角色出戰中' : (otherOut ? '·其他角色出戰中' : '')}）</span><br>
                 <span class="text-xs text-slate-300">HP ${p.hp}/${p.mhp}　MP ${p.mp}/${p.mmp + (d.mmpBonus || 0)}　EXP ${expPct}%　攻1D${Math.max(1, Math.round(d.dice * (d.damageMult || 1) * (d.attackMult || 1)))}+${Math.round((d.flat + cb.dmg) * (d.damageMult || 1) * (d.attackMult || 1))} 命中${d.hit + cb.hit} AC${d.ac} 減免${d.dr} ER${d.er} MR${d.mr}</span>
             </span>
-            <span class="flex gap-1 shrink-0 flex-wrap justify-end" style="max-width:210px">
+            <span class="flex gap-1 shrink-0 flex-wrap justify-end" style="max-width:255px">
                 ${!otherOut && canEvo && p.lv >= 30 ? `<button onclick="petEvolve('${p.uid}')" class="btn px-2 py-1 text-xs font-bold" style="background:linear-gradient(135deg,#713f12,#ca8a04);color:#fef9c3;border-color:#eab308;" title="進化：${_evoTip}（兩種果實都有可選擇）">進化</button>` : ''}
                 <button onclick="petGearOpen('${p.uid}','wpn')" ${otherOut ? 'disabled' : ''} class="btn px-2 py-1 text-xs font-bold" style="border-color:${p.eq && p.eq.wpn ? '#f59e0b' : '#475569'};color:${p.eq && p.eq.wpn ? '#fcd34d' : '#94a3b8'};${otherOut ? 'opacity:.4;' : ''}" title="${p.eq && p.eq.wpn && DB.items[p.eq.wpn.id] ? DB.items[p.eq.wpn.id].n + ((p.eq.wpn.en || 0) > 0 ? '+' + p.eq.wpn.en : '') : '未裝備寵物武器'}">武器</button>
                 <button onclick="petGearOpen('${p.uid}','arm')" ${otherOut ? 'disabled' : ''} class="btn px-2 py-1 text-xs font-bold" style="border-color:${p.eq && p.eq.arm ? '#f59e0b' : '#475569'};color:${p.eq && p.eq.arm ? '#fcd34d' : '#94a3b8'};${otherOut ? 'opacity:.4;' : ''}" title="${p.eq && p.eq.arm && DB.items[p.eq.arm.id] ? DB.items[p.eq.arm.id].n + ((p.eq.arm.en || 0) > 0 ? '+' + p.eq.arm.en : '') : '未裝備寵物防具'}">防具</button>
                 <button onclick="petDeployToggle('${p.uid}')" ${otherOut ? 'disabled' : ''} class="btn px-2 py-1 text-xs font-bold" style="background:linear-gradient(135deg,${isOut ? '#374151,#4b5563' : (otherOut ? '#334155,#475569' : '#065f46,#059669')});color:${isOut ? '#e5e7eb' : (otherOut ? '#94a3b8' : '#a7f3d0')};border-color:${isOut ? '#6b7280' : (otherOut ? '#64748b' : '#10b981')};${otherOut ? 'opacity:.65;' : ''}">${isOut ? '收回' : (otherOut ? '使用中' : '出戰')}</button>
+                ${canInherit ? `<button onclick="petInheritBloodline('${p.uid}')" class="btn px-2 py-1 text-xs font-bold" style="background:linear-gradient(135deg,#0f766e,#0d9488);color:#ccfbf1;border-color:#14b8a6;" title="轉化為 ${blDef ? blDef.name : blKey} 印記 +${inheritGain}（身上裝備自動退回背包）">🧬 傳承</button>` : ''}
                 ${otherOut || p.locked ? '' : `<button onclick="petRelease('${p.uid}')" class="btn px-2 py-1 text-xs font-bold" style="background:linear-gradient(135deg,#7f1d1d,#991b1b);color:#fecaca;border-color:#b91c1c;">放生</button>`}
             </span>
         </div>`;
     }).join('');
     let evoCnt = player.inv.filter(i => i.id === 'item_evo_fruit').reduce((s, i) => s + (i.cnt || 0), 0);
     let vicCnt = player.inv.filter(i => i.id === 'item_victory_fruit').reduce((s, i) => s + (i.cnt || 0), 0);
+    // 🧬 血統傳承牧場進度條（5 大血統 Lv.0~Lv.5）
+    let ranchStripHtml = Object.keys(PET_BLOODLINE_DEFS).map(bk => {
+        let b = PET_BLOODLINE_DEFS[bk];
+        let curM = getPetBloodlineMarks(bk);
+        let lv = getPetBloodlineLevel(bk);
+        let isMax = curM >= PET_BLOODLINE_MAX_MARKS;
+        let tipDesc = getPetBloodlineDesc(bk, lv);
+        return `<span title="${b.name} Lv.${lv}（${curM}/${PET_BLOODLINE_MAX_MARKS} 印記）— ${tipDesc}" style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:4px;background:${isMax ? 'rgba(180,83,9,0.35)' : 'rgba(15,23,42,0.75)'};border:1px solid ${isMax ? '#f59e0b' : (lv > 0 ? '#14b8a6' : '#334155')};font-size:11px;color:${isMax ? '#fde68a' : '#e2e8f0'};">${b.icon}<b>${b.short}</b> <span style="color:${lv > 0 ? '#5eead4' : '#94a3b8'};">Lv.${lv}</span> <span style="color:#94a3b8;font-size:10px;">(${curM}/${PET_BLOODLINE_MAX_MARKS})</span></span>`;
+    }).join('');
+    // 🥚 神話龍蛋孵化槽
+    let eggInc = (player && player.petEggIncubator && player.petEggIncubator.pet) ? player.petEggIncubator : null;
+    let eggBoxHtml = '';
+    if (eggInc) {
+        let need = Math.max(1, Math.floor(Number(eggInc.need) || PET_DRAGON_EGG_HATCH_KILLS));
+        let curK = Math.min(need, Math.max(0, Math.floor(Number(eggInc.kills) || 0)));
+        let pct = Math.round((curK / need) * 100);
+        let ready = curK >= need;
+        let defE = PET_DRAGON_EGG_DEFS.find(x => x.pet === eggInc.pet) || { icon: '🥚', color: '#fbbf24' };
+        let safePet = String(eggInc.pet || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        eggBoxHtml = `<div class="bg-slate-900/70 border ${ready ? 'border-emerald-500' : 'border-amber-700/70'} rounded p-2 text-xs flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span style="color:${defE.color};font-weight:700;">🥚 神話龍蛋孵化槽：${defE.icon} ${safePet}（${curK}/${need} 擊殺・${pct}%）</span>
+                ${ready ? `<button type="button" onclick="petClaimIncubatedEgg()" class="btn px-2.5 py-1 text-xs font-bold" style="background:linear-gradient(135deg,#065f46,#059669);color:#d1fae5;border-color:#10b981;">🥚 領取孵化龍寵</button>` : `<span class="text-slate-400">擊殺任意非建築魔物自動推進（不含離線掛機）</span>`}
+            </div>
+            <div class="bar-bg" style="height:8px;background:#1e293b;border:1px solid #475569;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#d97706,#10b981);"></div></div>
+        </div>`;
+    } else {
+        let fragChips = PET_DRAGON_EGG_DEFS.map(dE => {
+            let have = _petCountInvById(dE.fragId);
+            let canStart = have >= PET_DRAGON_EGG_FRAG_COST;
+            return `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:4px;background:rgba(15,23,42,0.75);border:1px solid ${canStart ? '#f59e0b' : '#334155'};font-size:11px;">
+                <span style="color:${dE.color};font-weight:700;">${dE.icon}${dE.pet}</span>
+                <span style="color:${canStart ? '#fde68a' : '#94a3b8'};">${have}/${PET_DRAGON_EGG_FRAG_COST}</span>
+                ${canStart ? `<button type="button" onclick="petStartEggById('${dE.fragId}')" class="btn px-1.5 py-0.5 text-xs font-bold" style="background:linear-gradient(135deg,#92400e,#d97706);color:#fef3c7;border-color:#fbbf24;font-size:10px;">合成孵化</button>` : ''}
+            </span>`;
+        }).join('');
+        eggBoxHtml = `<div class="bg-slate-900/70 border border-slate-700 rounded p-2 text-xs flex flex-col gap-1.5">
+            <div class="text-amber-300 font-bold">🥚 四屬神話龍蛋保底孵化槽 <span class="text-slate-400 font-normal">（集滿 ${PET_DRAGON_EGG_FRAG_COST} 片未鎖定碎片啟動 → 擊殺 ${PET_DRAGON_EGG_HATCH_KILLS} 隻非建築魔物自動孵化）</span></div>
+            <div class="flex items-center gap-1.5 flex-wrap">${fragChips}</div>
+        </div>`;
+    }
     div.innerHTML = `
     <div class="flex flex-col gap-3 p-1" data-petui="1">
-        <div class="text-slate-300 text-sm leading-relaxed">${hostName}：我幫你照顧捕獲的寵物。<b class="text-amber-300">最多保管 ${PET_STORAGE_MAX} 隻，同一模式的角色共通</b>。其他角色出戰中的寵物會顯示「使用中」，<b class="text-amber-200">必須先由原角色收回，不能直接轉移</b>。使用誘捕道具後擊殺對應的動物即可捕獲；點「出戰」讓寵物加入隊伍（最多 ${PET_CARRY_MAX} 隻·依寵物需求消耗魅力）。<b class="text-amber-300">只有「一般型態」的寵物（Lv30 以上）可進化，且有兩條路</b>：用「進化果實」→對應的高等型態，或用「勝利果實」→黃金龍；兩種果實都帶在身上時，進化前可自行選擇要走哪條路。高等型態與黃金龍都是最終型態、不會再進化——身上沒有果實可是不能進化的喔。</div>
+        <div class="text-slate-300 text-sm leading-relaxed">${hostName}：我幫你照顧捕獲的寵物。<b class="text-amber-300">最多保管 ${PET_STORAGE_MAX} 隻，同一模式的角色共通</b>（其他角色出戰中需由原角色收回）。一般型態 Lv30 以上可用「進化果實→高等型態」或「勝利果實→黃金龍」；未鎖定且未出戰的重複寵物可點「<b class="text-teal-300">🧬 傳承</b>」強化牧場血統（Lv.0→Lv.5），集滿 50 片龍蛋碎片亦可在此啟動孵化槽。</div>
         <div class="flex items-center gap-4 bg-slate-800/60 border border-slate-600 rounded p-3 text-sm flex-wrap">
             <span>保管：<span class="text-amber-300 font-bold">${list.length}/${PET_STORAGE_MAX}</span></span>
             <span>出戰：<span class="text-emerald-300 font-bold">${petsOutList().length}/${PET_CARRY_MAX}</span></span>
             <span>魅力：<span class="${petChaUsed() > cha ? 'text-red-400' : 'text-green-400'} font-bold">${petChaUsed()}/${cha}</span></span>
             <span>進化果實×<span class="text-amber-300 font-bold">${evoCnt}</span>　勝利果實×<span class="text-amber-300 font-bold">${vicCnt}</span></span>
         </div>
-        <div class="flex flex-col gap-1 overflow-y-auto pr-1" data-pet-storage-list="1" style="max-height:380px">${rows || '<div class="text-slate-500 text-sm text-center py-6">保管箱空空如也——去使用誘捕道具捕捉寵物吧！</div>'}</div>
+        <div class="bg-slate-900/70 border border-teal-800/70 rounded p-2 text-xs flex flex-col gap-1.5">
+            <div class="text-teal-300 font-bold">🧬 血統傳承牧場 <span class="text-slate-400 font-normal">（同模式共通・Lv.1~5 門檻 2/5/9/14/20 印記）</span></div>
+            <div class="flex items-center gap-1.5 flex-wrap">${ranchStripHtml}</div>
+        </div>
+        ${eggBoxHtml}
+        <div class="flex flex-col gap-1 overflow-y-auto pr-1" data-pet-storage-list="1" style="max-height:360px">${rows || '<div class="text-slate-500 text-sm text-center py-6">保管箱空空如也——去使用誘捕道具捕捉寵物吧！</div>'}</div>
     </div>`;
     _petStorageRestoreScroll(div, scrollState);
 }

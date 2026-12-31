@@ -1618,9 +1618,14 @@ function petGearBonus(p) {
     _scanPA(player); (player.allies || []).forEach(function (a) { if (a && !a._downed && !a._benched) _scanPA(a); });
     let inst = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
     let d = inst ? DB.items[inst.id] : null;
-    if(!inst || !d) return { dmg:_allDmg, hit:_collHit + _allHit };
-    let en = capEn(inst.en || 0, d);   // 上限 +5
-    return { dmg: (d.petDmg || 0) + en + _allDmg, hit: (d.petHit || 0) + en + _collHit + _allHit };
+    if(!inst || !d) return { dmg:_allDmg, hit:_collHit + _allHit, hardPen: 0, vampBonus: 0 };
+    let en = capEn(inst.en || 0, d);
+    return {
+        dmg: (d.petDmg || 0) + en + _allDmg,
+        hit: (d.petHit || 0) + en + _collHit + _allHit,
+        hardPen: Number(d.petHardPen) || 0,
+        vampBonus: Number(d.petVampBonus) || 0
+    };
 }
 // 🐾 召喚物裝備加成（喚獸師的訓練鞭 summonDmg/summonHit）：掃 owner(玩家或傭兵) 全部裝備欄加總，餵給 summonAttack 的命中/傷害。
 function summonGearBonus(owner) {
@@ -2243,6 +2248,31 @@ Object.assign(ITEM_WEIGHTS, {"迷宮惡魔的瞥視":130,"盔甲內襯鎖鏈衣"
 Object.assign(ITEM_WEIGHTS, {"高崙的生命印記":5,"無數鋸齒的邪惡利牙":30,"克特之盾":150,"隨從的護身斗篷":10,"灰燼巨獸的束鏈":50,"烈焰焚燒的巴風特盔甲":30,"司祭的無眼頭飾":20,"司祭的斷指護手":10,"司祭的鎖喉頸圈":5,"司祭的腐爛長袍":30,"司祭的殘破草鞋":15,"專精劍術的魔劍士之刀":40,"受困幽魂的淚滴":5,"真‧屠龍劍":150,"烈焰的死亡騎士之劍":150});   // 🏺 遺物重量（依名稱·v3.7.52 +15 件·規格書指定值）
 [['底比斯 尼荷斯(藍)','relic_sky_god_avatar'],['死亡的司祭(思克巴)','relic_necro_book']]
     .forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+// 🥚 階段 3：四屬神話蜥蜴龍蛋碎片保底掉落（50 片合成擊殺孵化槽，擊殺 300 隻自動孵化）
+[
+    ['巴拉卡斯','item_egg_frag_doom',20],['被侵蝕的瘋狂巴拉卡斯','item_egg_frag_doom',35],['飛龍','item_egg_frag_doom',1.5],['遺忘之島飛龍','item_egg_frag_doom',3],
+    ['安塔瑞斯','item_egg_frag_calamity',20],['被侵蝕的瘋狂安塔瑞斯','item_egg_frag_calamity',35],['邪惡蜥蜴','item_egg_frag_calamity',1.5],['遺忘之島邪惡蜥蜴','item_egg_frag_calamity',3],
+    ['林德拜爾','item_egg_frag_ruin',20],['被侵蝕的瘋狂林德拜爾','item_egg_frag_ruin',35],['雷鳴飛龍王','item_egg_frag_ruin',6],['哈爾巴斯的爪牙隊長','item_egg_frag_ruin',2],
+    ['法利昂','item_egg_frag_curse',20],['被侵蝕的瘋狂法利昂','item_egg_frag_curse',35],['骨龍','item_egg_frag_curse',2.5],['奧拉奇里亞的形象','item_egg_frag_curse',4]
+].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2]]));
+// 🦴 階段 3：傳說／神話寵物裝備掉落（固定特效，不另開重鑄池；領隊穿 1 套、3 僚寵共享）
+[
+    ['安塔瑞斯','pet_fang_legend_dragon',2.0],['法利昂','pet_fang_legend_dragon',2.0],['林德拜爾','pet_fang_legend_dragon',2.0],['巴拉卡斯','pet_fang_legend_dragon',2.0],
+    ['安塔瑞斯','pet_arm_legend_scale',2.0],['法利昂','pet_arm_legend_scale',2.0],['林德拜爾','pet_arm_legend_scale',2.0],['巴拉卡斯','pet_arm_legend_scale',2.0],
+    ['被侵蝕的瘋狂安塔瑞斯','pet_fang_legend_dragon',3.5],['被侵蝕的瘋狂法利昂','pet_fang_legend_dragon',3.5],['被侵蝕的瘋狂林德拜爾','pet_fang_legend_dragon',3.5],['被侵蝕的瘋狂巴拉卡斯','pet_fang_legend_dragon',3.5],
+    ['被侵蝕的瘋狂安塔瑞斯','pet_arm_legend_scale',3.5],['被侵蝕的瘋狂法利昂','pet_arm_legend_scale',3.5],['被侵蝕的瘋狂林德拜爾','pet_arm_legend_scale',3.5],['被侵蝕的瘋狂巴拉卡斯','pet_arm_legend_scale',3.5],
+    ['邪惡的鐮刀死神','pet_fang_legend_dragon',3.0],['邪惡的鐮刀死神','pet_arm_legend_scale',3.0],
+    ['吉爾塔斯','pet_fang_mythic_shilen',0.5],['吉爾塔斯','pet_arm_mythic_aegis',0.5],
+    ['毀滅的闇龍・哈爾巴斯','pet_fang_mythic_shilen',0.5],['毀滅的闇龍・哈爾巴斯','pet_arm_mythic_aegis',0.5],
+    ['狂亂的光龍・奧拉奇里亞','pet_fang_mythic_shilen',0.5],['狂亂的光龍・奧拉奇里亞','pet_arm_mythic_aegis',0.5],
+    ['邪惡的鐮刀死神','pet_fang_mythic_shilen',0.35],['邪惡的鐮刀死神','pet_arm_mythic_aegis',0.35],
+    ['被侵蝕的瘋狂安塔瑞斯','pet_arm_mythic_aegis',0.3],['被侵蝕的瘋狂法利昂','pet_arm_mythic_aegis',0.3],
+    ['被侵蝕的瘋狂林德拜爾','pet_fang_mythic_shilen',0.3],['被侵蝕的瘋狂巴拉卡斯','pet_fang_mythic_shilen',0.3]
+].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2]]));
+Object.assign(ITEM_WEIGHTS, {
+    "厄運龍蛋碎片": 0, "災厄龍蛋碎片": 0, "破滅龍蛋碎片": 0, "詛咒龍蛋碎片": 0,
+    "龍牙狂襲套": 15, "席琳噬魂牙套": 15, "四龍鱗片寵甲": 25, "太初星界寵鎧": 25
+});
 Object.assign(ITEM_WEIGHTS, {"天空之神的化身":50,"死靈之書":10});   // 🏺 v3.8.12 遺物第二十四批重量
 [['混沌的司祭(飛翼)','relic_wing_chaos_blades'],['象牙塔果凍怪','relic_corrosive_jelly_skin'],['巴列斯','relic_goat_demon_feet'],['暗黑思克巴女皇','relic_succubus_queen_kiss'],['傲慢的潔尼斯女王','relic_spider_queen_footprints']]
     .forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));

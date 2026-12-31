@@ -822,6 +822,12 @@ function useItem(u, silent = false) {
         if (typeof petUseCursedEgg === 'function') petUseCursedEgg(item, _eggPet.pet, `<span class="text-purple-300 font-bold">蛋殼在${_eggPet.aura}的氣息中碎裂……</span>`);
         return;
     }
+    // 🥚 階段 3：四屬神話蜥蜴龍蛋碎片（集滿 50 片放入擊殺孵化槽）
+    if (d.eff === 'eggfrag') {
+        if (silent) return;
+        if (typeof petUseEggFragment === 'function') petUseEggFragment(item);
+        return;
+    }
 
     // 🏛️ 上鎖的歐西里斯寶箱：開啟選擇數量，每開 1 個消耗 1 顆 龜裂之核，依機率獲得底比斯寶物
     if (d.eff === 'osiris_box') {

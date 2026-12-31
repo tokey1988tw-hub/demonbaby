@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.65.23-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.65.24-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -1967,6 +1967,16 @@ const DB = {
         "pet_arm_cross":    { n: "寵物十字盔甲",   type: "arm", slot: "petarm", req: "all", safe: 0, maxEn: 5, p: 25000, c: "text-white", petAc: 13,                                    d: "胸口鑄有十字徽記的重護甲。", gachaWeight: 0 },
         "pet_arm_chain":    { n: "寵物鏈甲",       type: "arm", slot: "petarm", req: "all", safe: 0, maxEn: 5, p: 45000, c: "text-white", petAc: 20,                                    d: "細密鎖環編成的全身鏈甲。", gachaWeight: 0 },
         "pet_arm_mithril":  { n: "寵物米索莉盔甲", type: "arm", slot: "petarm", req: "all", safe: 0, maxEn: 5, p: 75000, c: "text-white", petAc: 12, petMr: 10, petInt: 1, petWis: 1, d: "米索莉鍛造的名匠護甲，輕盈而蘊含魔力。", gachaWeight: 0 },
+        // ===== 🐉 階段 3：傳說／神話寵物裝備（固定特效，不另開重鑄池；寵物專精下 1 領隊穿戴、3 僚寵共享）=====
+        "pet_fang_legend_dragon": { n: "龍牙狂襲套",   type: "acc", slot: "petwpn", legend: true, req: "all", safe: 0, maxEn: 5, p: 250000, c: "text-amber-300", petDmg: 8,  petHit: 8,  petHardPen: 8,  d: "【傳說寵武】以四龍利齒鍛造的狂襲牙套，大幅強化寵物撕咬與破甲能力（固定特效，不參與重鑄；寵物專精下全隊共享）。", gachaWeight: 0 },
+        "pet_fang_mythic_shilen": { n: "席琳噬魂牙套", type: "acc", slot: "petwpn", mythic: true, req: "all", safe: 0, maxEn: 7, p: 800000, c: "c-mythic",       petDmg: 14, petHit: 14, petBleed: true, petHardPen: 15, petVampBonus: 0.02, d: "【神話寵武】凝結席琳噬魂之力的終局寵物利齒，兼具出血、高硬皮穿透與吸血（需神話強化卷軸，上限 +7；固定特效，不參與重鑄）。", gachaWeight: 0 },
+        "pet_arm_legend_scale":   { n: "四龍鱗片寵甲", type: "arm", slot: "petarm", legend: true, req: "all", safe: 0, maxEn: 5, p: 250000, c: "text-amber-300", petAc: 22, petMr: 25, petInt: 3, petWis: 3, petDmgReduce: 0.12, d: "【傳說寵甲】綴滿四龍古鱗的寵物重甲，提供高防禦、魔防與 12% 受傷減免（固定特效，不參與重鑄；寵物專精下全隊共享）。", gachaWeight: 0 },
+        "pet_arm_mythic_aegis":   { n: "太初星界寵鎧", type: "arm", slot: "petarm", mythic: true, req: "all", safe: 0, maxEn: 7, p: 800000, c: "c-mythic",       petAc: 30, petMr: 40, petInt: 6, petWis: 6, petDmgReduce: 0.22, petAbnResBonus: 15, d: "【神話寵鎧】以星界太初秘銀鍛造的終局寵物神鎧，提供 22% 受傷減免（受總減傷 75% 硬頂控管）與異常抗性 +15%（需神話強化卷軸，上限 +7）。", gachaWeight: 0 },
+        // ===== 🥚 階段 3：四屬神話蜥蜴龍蛋碎片（集滿 50 片即可啟動擊殺孵化器，擊殺 300 隻怪免費孵化入 32 格血統牧場）=====
+        "item_egg_frag_doom":     { n: "厄運龍蛋碎片", type: "etc", eff: "eggfrag", fragPet: "厄運蜥蜴", req: "all", p: 5000, c: "text-orange-300", gachaWeight: 0, d: "散發炙熱火炎與厄運氣息的龍蛋碎片。收集 50 片使用即可放入孵化槽，擊殺 300 隻野外魔物自動孵化【厄運蜥蜴】。" },
+        "item_egg_frag_calamity": { n: "災厄龍蛋碎片", type: "etc", eff: "eggfrag", fragPet: "災厄蜥蜴", req: "all", p: 5000, c: "text-amber-300",  gachaWeight: 0, d: "蘊含厚重大地與災厄之力的龍蛋碎片。收集 50 片使用即可放入孵化槽，擊殺 300 隻野外魔物自動孵化【災厄蜥蜴】。" },
+        "item_egg_frag_ruin":     { n: "破滅龍蛋碎片", type: "etc", eff: "eggfrag", fragPet: "破滅蜥蜴", req: "all", p: 5000, c: "text-emerald-300", gachaWeight: 0, d: "纏繞疾風與破滅鋒芒的龍蛋碎片。收集 50 片使用即可放入孵化槽，擊殺 300 隻野外魔物自動孵化【破滅蜥蜴】。" },
+        "item_egg_frag_curse":    { n: "詛咒龍蛋碎片", type: "etc", eff: "eggfrag", fragPet: "詛咒蜥蜴", req: "all", p: 5000, c: "text-sky-300",     gachaWeight: 0, d: "凝結寒霜與詛咒魔力的龍蛋碎片。收集 50 片使用即可放入孵化槽，擊殺 300 隻野外魔物自動孵化【詛咒蜥蜴】。" },
         // 🪆 魔法娃娃（slot:doll·全職業·裝備後滑鼠游標變成 assets/doll/<物品名稱>.png；亦帶屬性加成）。dollTier=階級(1~6)；袋子開出/合成取得（價格0·無法強化·不可賣）。
         // 特殊效果引擎欄位：procBonusDmg{rate,dmg}=攻擊機率額外傷害、procPoisonRate=攻擊機率中毒、procSkill+procRateBase=攻擊機率觸發技能、procDmgReduce{rate,amount}=受傷機率減免、abnormalResist=機率抵抗異常、freezeResist/stunResist=抵抗(100=免疫)、immParalyze/immSlow/immPoison=免疫、expBonus/goldBonus=經驗/金錢%、potionBonus=藥水恢復%、weightCap=負重、er/magicHit/extraMp/mdmg=ER/魔法命中/額外魔點/固定魔傷。
         // ===== 🦴 席琳遺骸（v3.1.68）：套裝效果新載體 =====
