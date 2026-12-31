@@ -174,6 +174,9 @@ function setCommandMode(nextMode) {
     player._cmdGaugeBypWinGain = 0;
     player._cmdSkillReadyTick = 0;
     player._cmdSkillExecuting = false;
+    player._lizardDoomStacks = 0;
+    player._lizardCalamityUntil = 0;
+    player._lizardCurseIcd = 0;
     // 切換時清空場上既有玩家召喚實體與玩家死靈骷髏（徹底防快照與互斥殘留，保留傭兵骷髏）
     if (Array.isArray(player.summonsV2) && player.summonsV2.length) player.summonsV2 = [];
     if (player.summon && (m === 'pet' || player.summon.skId !== 'sk_charm')) player.summon = null;
@@ -342,7 +345,9 @@ function getCommandTransferStats(p, targetKind) {
     let bossDmgPct = Math.min(150, Math.max(0, Number(d.reforgeBossDmgPct) || 0));
     let critRate = Math.min(70, Math.max(0, Number(d._cmdCritRate != null ? d._cmdCritRate : Math.max(d.meleeCrit || 0, d.rangedCrit || 0, d.magicCrit || 0))));
     let critDmg = Math.max(0, Number(d._cmdCritDmg != null ? d._cmdCritDmg : Math.max(d.meleeCritDmg || 0, d.rangedCritDmg || 0, d.magicCritDmg || 0)));
-    let dragonHaste = (targetKind === 'pet' && typeof petHasActiveBloodline === 'function' && petHasActiveBloodline('dragon_blood')) ? 10 : 0;
+    let dragonHaste = (targetKind === 'pet' && typeof petHasActiveBloodline === 'function' && petHasActiveBloodline('dragon_blood'))
+        ? (10 + (typeof getPetBloodlineLevel === 'function' ? getPetBloodlineLevel('dragon_blood') : 0))
+        : 0;
     let hastePct = Math.min(60, Math.max(0, Number(d._cmdHastePct != null ? d._cmdHastePct : (d.atkSpdPct || 0)) + dragonHaste));
     let wpnEnMult = (p.eq && p.eq.wpn && typeof wpnEnFinalMult === 'function') ? Math.max(1, Number(wpnEnFinalMult(p.eq.wpn)) || 1) : 1;
     // 終局隨從基礎力量基準：僅綁定等級 × 等效魅力 × 武器強化倍率（不吃 STR/DEX/INT，杜絕主流白嫖）

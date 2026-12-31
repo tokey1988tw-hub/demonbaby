@@ -2559,6 +2559,16 @@ function saveStateJson(opts) {
     delete savedPlayer._cmdSkillReadyTick;
     delete savedPlayer._cmdSkillExecuting;
     delete savedPlayer._petLeaderSwitchCd;
+    delete savedPlayer._lizardDoomStacks;
+    delete savedPlayer._lizardCalamityUntil;
+    delete savedPlayer._lizardCurseIcd;
+    if (typeof getAllPetBloodlineMarks === 'function') {
+        let _allBl = getAllPetBloodlineMarks();
+        if (_allBl && Object.values(_allBl).some(v => v > 0)) savedPlayer.petBloodlineMarks = _allBl;
+    }
+    if (savedPlayer.petEggIncubator && typeof normalizePetEggIncubator === 'function') {
+        savedPlayer.petEggIncubator = normalizePetEggIncubator(savedPlayer.petEggIncubator);
+    }
     let savedMap;
     if (opts && opts.safeDeathRevive) {
         // 🛡️ v4.63.1 (N-5)：死亡結算後只將「安全區存活版」寫入存檔副本，絕不改動記憶體中的死亡狀態（仍保留原地復活／祈求復活按鈕）
@@ -3062,6 +3072,14 @@ function loadGame() {
         player._cmdSkillReadyTick = 0;
         player._cmdSkillExecuting = false;
         player._petLeaderSwitchCd = 0;
+        player._lizardDoomStacks = 0;
+        player._lizardCalamityUntil = 0;
+        player._lizardCurseIcd = 0;
+        if (typeof invalidatePetBloodlineCache === 'function') invalidatePetBloodlineCache();
+        if (typeof syncPetBloodlineMarks === 'function') syncPetBloodlineMarks(player);
+        if (typeof normalizePetEggIncubator === 'function') {
+            player.petEggIncubator = player.petEggIncubator ? normalizePetEggIncubator(player.petEggIncubator) : null;
+        }
         if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
             mapState.mobs.forEach(m => {
                 if (!m) return;

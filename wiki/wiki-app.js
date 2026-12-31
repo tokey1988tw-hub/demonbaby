@@ -1883,13 +1883,69 @@
         </table></div>`;
     } else {
       const gs = (typeof _PET_G !== 'undefined' && _PET_G) ? Object.entries(_PET_G) : [];
+      const blDefs = (typeof PET_BLOODLINE_DEFS !== 'undefined' && PET_BLOODLINE_DEFS) ? Object.values(PET_BLOODLINE_DEFS) : [];
+      const lizTraits = (typeof PET_LIZARD_LEADER_TRAITS !== 'undefined' && PET_LIZARD_LEADER_TRAITS) ? Object.entries(PET_LIZARD_LEADER_TRAITS) : [];
+      const petGearIds = ['pet_fang_legend_dragon', 'pet_fang_mythic_shilen', 'pet_arm_legend_scale', 'pet_arm_mythic_aegis'];
+      const petGears = petGearIds.map(id => (DB && DB.items && DB.items[id]) ? [id, DB.items[id]] : null).filter(Boolean);
       body = `
-        <div class="w-card w-guide-sec">
+        <div class="w-card w-card-purple w-guide-sec">
+          <h3>👑 統御專精系統（召喚專精 ＆ 寵物專精）</h3>
+          <ul>
+            <li><b>三態開關</b>：於隊伍面板自由切換 <b>⚔️ 協戰模式</b>（預設，本體 100% 輸出）、<b>🧙 召喚專精</b>（法師／妖精專屬）或 <b>🐾 寵物專精</b>（全職業可選）。安全區即時切換，野外切換有 10 秒契約重整冷卻。</li>
+            <li><b>能力轉譯與硬頂</b>：開啟專精時本體直傷 <b>×0.50</b>，本體攻擊重鑄詞綴、爆擊與攻速（上限 60%）轉移給隨從；統御加算總上限 <b>+290%</b>（3.9×），全來源總減傷硬頂 <b>75%</b>（最低承傷 25%），倒地 <b>8／16／24 秒</b>免費重組不燒復活卷軸。</li>
+            <li><b>召喚專精・自動號令（3 大契約技）</b>：本體命中／擊殺累積號令值至 100 自動觸發——獸王系<b>【影裂】</b>（範圍斬擊＋破甲 4s）、死靈系<b>【屍骸輪迴】</b>（引爆骷髏＋8 秒免費補招）、精靈系<b>【同調射擊】</b>（屬性連發共鳴）。</li>
+            <li><b>寵物專精・1 領隊 3 僚寵</b>：出戰上限 4 隻（領隊 55% 權重、僚寵合計 45%），全隊僚寵自動共享領隊的寵物武器與護甲（與自身裝備取高者）；王族開啟寵物專精時「夥伴精通」+50% 進加算池，傭兵魅力倍率鎖 100 CHA。</li>
+          </ul>
+        </div>
+        <div class="w-card w-card-gold w-guide-sec" style="margin-top:12px;">
+          <h3>🧬 32 格血統傳承牧場（Lv.0 → Lv.5）</h3>
+          <ul>
+            <li>於寵物保管所可將<b>未鎖定且未出戰</b>的重複寵物轉化為對應血統印記（一般型態 +1、進化／神話蜥蜴 +3，Lv.30 以上額外 +1；身上裝備自動退回背包，同模式角色共通）。</li>
+            <li>升級門檻：Lv.1（2 枚）／Lv.2（5 枚）／Lv.3（9 枚）／Lv.4（14 枚）／<b>Lv.5 滿級（20 枚）</b>。</li>
+          </ul>
+          ${blDefs.length ? `<div class="w-table-wrap" style="margin-top:8px;"><table class="w-table">
+            <thead><tr><th>血統</th><th>代表寵物</th><th>基礎效果（Lv.0）</th><th>牧場滿級成長（Lv.5）</th></tr></thead>
+            <tbody>${blDefs.map(b => {
+              const lv5Note = b.key === 'dragon_blood' ? '命中 +16、攻速 +15%（仍守 60% 總頂）'
+                : b.key === 'iron_guard' ? '存活且血量 ≥20% 鐵壁寵代承 17% 單體傷害（不限領隊）'
+                : b.key === 'armor_break' ? '破甲 25% DR＋20 主動硬皮穿透'
+                : b.key === 'tactical_disrupt' ? '每層異常 +10% 傷（3 層 +30% 進 +290% 頂）＋5 主動硬皮穿透'
+                : '普攻 40% 機率濺射最多 3 名鄰近敵人（45% 傷害）';
+              return `<tr><td><b>${b.icon} ${esc(b.name)}</b></td><td>${esc(b.short)}系</td><td>${esc(b.desc)}</td><td style="color:#fde68a;">${esc(lv5Note)}</td></tr>`;
+            }).join('')}</tbody>
+          </table></div>` : ''}
+        </div>
+        <div class="w-card w-guide-sec" style="margin-top:12px;">
+          <h3>🥚 四屬神話蜥蜴龍蛋保底 ＆ 領隊特性</h3>
+          <ul>
+            <li>除既有極稀有完整龍蛋（0.01%）外，四大龍、被侵蝕四大龍與對應精英皆掉落<b>四屬神話龍蛋碎片</b>；集滿 <b>50 片</b>即可於背包或寵物保管所啟動孵化槽，擊殺 <b>300 隻</b>非建築魔物（不含離線掛機）自動孵化（32 格滿時保留於孵化槽待清位後領取）。</li>
+            <li>神話蜥蜴擔任<b>寵物專精存活領隊</b>時啟用專屬規則型領隊特性（嚴守 +290% 加算頂與 75% 減傷頂）：</li>
+          </ul>
+          ${lizTraits.length ? `<div class="w-table-wrap" style="margin-top:8px;"><table class="w-table">
+            <thead><tr><th>神話蜥蜴</th><th>領隊特性</th><th>效果說明</th></tr></thead>
+            <tbody>${lizTraits.map(([petName, t]) => `<tr><td><b>${t.icon} ${esc(petName)}</b></td><td><b>${esc(t.name)}</b></td><td>${esc(t.desc)}</td></tr>`).join('')}</tbody>
+          </table></div>` : ''}
+        </div>
+        ${petGears.length ? `<div class="w-card w-guide-sec" style="margin-top:12px;">
+          <h3>⚔️ 傳說／神話寵物裝備（領隊 1 套全隊共享・不開重鑄池）</h3>
+          <div class="w-table-wrap" style="margin-top:8px;"><table class="w-table">
+            <thead><tr><th>裝備名稱</th><th>階級／上限</th><th>主要屬性與特效</th><th>主要掉落來源</th></tr></thead>
+            <tbody>${petGears.map(([id, it]) => {
+              const tierStr = it.mythic ? '<span class="w-badge w-b-mythic">神話 (+' + (it.maxEn || 7) + ')</span>' : '<span class="w-badge w-b-gold">傳說 (+' + (it.maxEn || 5) + ')</span>';
+              const srcStr = id === 'pet_fang_legend_dragon' ? '四大龍／被侵蝕四大龍／邪惡的鐮刀死神'
+                : id === 'pet_arm_legend_scale' ? '四大龍／被侵蝕四大龍／邪惡的鐮刀死神'
+                : id === 'pet_fang_mythic_shilen' ? '吉爾塔斯／毀滅的闇龍・哈爾巴斯／狂亂的光龍・奧拉奇里亞／邪惡的鐮刀死神／被侵蝕林德拜爾＆巴拉卡斯'
+                : '吉爾塔斯／毀滅的闇龍・哈爾巴斯／狂亂的光龍・奧拉奇里亞／邪惡的鐮刀死神／被侵蝕安塔瑞斯＆法利昂';
+              return `<tr><td><b>${esc(it.n)}</b></td><td>${tierStr}</td><td>${esc(it.d || '')}</td><td style="font-size:12px;color:#cbd5e1;">${esc(srcStr)}</td></tr>`;
+            }).join('')}</tbody>
+          </table></div>
+        </div>` : ''}
+        <div class="w-card w-guide-sec" style="margin-top:12px;">
           <h3>📊 寵物戰鬥成長係數</h3>
           <ul>
             <li>組隊狩獵經驗不拆分：每隻未倒地出戰寵物皆獲得完整玩家份額（不受玩家 Lv.100 封頂影響）。</li>
             <li>王族「統御光環」會依存活傭兵＋寵物數量疊加額外輸出（最高 8 層）。</li>
-            <li>寵物達到 <b>Lv.30</b> 以上即可使用「勝利果實」進化為高等型態（繼承進化前體質並大幅提升攻速與成長）。</li>
+            <li>寵物達到 <b>Lv.30</b> 以上即可使用「進化果實／勝利果實」進化為高等型態或黃金龍（繼承進化前體質並大幅提升攻速與成長）。</li>
           </ul>
           <div class="w-table-wrap" style="margin-top:10px;"><table class="w-table">
             <thead><tr><th>成長型態</th><th>初始攻擊</th><th>每級攻擊成長</th><th>每級技能成長</th><th>每級命中成長</th></tr></thead>

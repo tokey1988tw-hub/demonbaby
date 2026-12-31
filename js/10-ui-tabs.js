@@ -2218,23 +2218,28 @@ function buildItemDescHTML(item) {
         if(d.rangedDmg) desc += ` / 遠距離傷害: ${formatBonus(d.rangedDmg)}`;
         if(d.meleeDmgPct)  desc += ` / 近距離傷害: ${formatBonus(d.meleeDmgPct)}%`;
         if(d.rangedDmgPct) desc += ` / 遠距離傷害: ${formatBonus(d.rangedDmgPct)}%`;
-        // 🦴 寵物武器（之牙）：依強化等級(+N，上限+5)動態顯示該寵物加成（每強化+1 → 傷害+1、命中+1）
-        if(d.petDmg || d.petHit) {
+        // 🦴 寵物武器（之牙）：依強化等級(+N，上限依 enhanceCap)動態顯示該寵物加成（每強化+1 → 傷害+1、命中+1）
+        if(d.petDmg || d.petHit || d.petHardPen || d.petVampBonus) {
             let en = capEn(item.en, d);
+            let _cap = (typeof enhanceCap === 'function') ? enhanceCap(d) : (d.maxEn || 5);
             let _pd = (d.petDmg || 0) + en, _ph = (d.petHit || 0) + en, _parts = [];
             if(_pd > 0) _parts.push('額外傷害 +' + _pd);
             if(_ph > 0) _parts.push('額外命中 +' + _ph);
-            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 +1，上限 +5）。</span>`;
+            if(d.petHardPen) _parts.push('硬皮穿透 +' + d.petHardPen);
+            if(d.petVampBonus) _parts.push('寵物吸血 +' + Math.round(d.petVampBonus * 100) + '%');
+            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 傷害/命中 +1，上限 +${_cap}）。</span>`;
         }
-        // 🛡️ v3.2.37 寵物防具：依強化等級(+N，上限+5)動態顯示該寵物加成（每強化+1 → 防禦再-1）
-        if(d.petAc || d.petMr || d.petInt || d.petWis) {
+        // 🛡️ v3.2.37 寵物防具：依強化等級(+N，上限依 enhanceCap)動態顯示該寵物加成（每強化+1 → 防禦再-1）
+        if(d.petAc || d.petMr || d.petInt || d.petWis || d.petAbnResBonus) {
             let en = capEn(item.en, d);
+            let _cap = (typeof enhanceCap === 'function') ? enhanceCap(d) : (d.maxEn || 5);
             let _parts = [];
             if(d.petAc) _parts.push('防禦 -' + ((d.petAc || 0) + en));
             if(d.petMr) _parts.push('魔法防禦 +' + d.petMr);
             if(d.petInt) _parts.push('智力 +' + d.petInt + '（技能傷害 +' + d.petInt + '）');
             if(d.petWis) _parts.push('精神 +' + d.petWis + '（MP上限 +' + (d.petWis * 5) + '·MP恢復 +' + d.petWis + '）');
-            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 防禦再 -1，上限 +5）。</span>`;
+            if(d.petAbnResBonus) _parts.push('異常抗性 +' + d.petAbnResBonus + '%');
+            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 防禦再 -1，上限 +${_cap}）。</span>`;
         }
         // 🛡️ 臂甲：依強化值動態顯示門檻特效現值＋每強化HP（🏺 遺物臂甲 noEnhance：跳過強化相關文字，特效寫在 d:）
         if(d.armguard && !d.noEnhance) {
@@ -4495,13 +4500,17 @@ function renderSquadPanel() {
     let _cmdArch = (_cmdMode === 'summon' && typeof getSummonArchetype === 'function') ? getSummonArchetype(player) : '';
     let _petBloodlines = (_cmdMode === 'pet' && typeof getActivePetBloodlines === 'function') ? getActivePetBloodlines(_pets) : [];
     let _petLeadUid = (_cmdMode === 'pet' && player && player.petLeaderUid) ? String(player.petLeaderUid) : '';
-    let _showCmdBar = !!(player && player.cls && (_canSumCmd || _pets.length > 0 || _cmdMode !== 'assist'));
+    let _petLizTrait = (_cmdMode === 'pet' && typeof getActiveLizardLeaderTrait === 'function') ? getActiveLizardLeaderTrait(_pets) : null;
+    let _petEggInc = (player && player.petEggIncubator && player.petEggIncubator.pet) ? player.petEggIncubator : null;
+    let _petBlSig = _petBloodlines.map(b => b.key + ':' + (typeof getPetBloodlineLevel === 'function' ? getPetBloodlineLevel(b.key) : 0)).join(',');
+    let _petEggSig = _petEggInc ? (_petEggInc.pet + ':' + Math.floor((_petEggInc.kills || 0) / 10) + '/' + (_petEggInc.need || 300) + ':' + ((_petEggInc.kills || 0) >= (_petEggInc.need || 300) ? 1 : 0)) : '';
+    let _showCmdBar = !!(player && player.cls && (_canSumCmd || _pets.length > 0 || _cmdMode !== 'assist' || _petEggInc));
     if (!allies.length && !_pets.length && !_summonVisible && !_guards.length && !_showCmdBar) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
     let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
     // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構與專精模式，寵物／召喚物／護衛血條與號令條改就地更新
     let sigTeam = _sigAllies
-        + '||CM:' + _cmdMode + ':' + (_canSumCmd ? 1 : 0) + ':' + (_cmdStatusTxt ? 1 : 0) + ':' + _cmdArch + ':' + _petLeadUid + ':' + _petBloodlines.map(b => b.key).join(',')
+        + '||CM:' + _cmdMode + ':' + (_canSumCmd ? 1 : 0) + ':' + (_cmdStatusTxt ? 1 : 0) + ':' + _cmdArch + ':' + _petLeadUid + ':' + _petBlSig + ':' + (_petLizTrait ? _petLizTrait.key : '') + ':' + _petEggSig
         + '||P:' + _pets.map(p => p.uid + ':' + p.form + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + (p.potPct || 0)).join('|')
         + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')
         + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');
@@ -4549,11 +4558,25 @@ function renderSquadPanel() {
                 </div>`;
             } else if (_cmdMode === 'pet') {
                 let _blHtml = _petBloodlines.length
-                    ? _petBloodlines.map(b => `<span title="${b.name}：${b.desc}" style="display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border-radius:4px;background:rgba(180,83,9,0.28);border:1px solid #b45309;color:#fde68a;font-size:10px;font-weight:700;">${b.icon}${b.short}</span>`).join('')
+                    ? _petBloodlines.map(b => {
+                        let _lv = (typeof getPetBloodlineLevel === 'function') ? getPetBloodlineLevel(b.key) : 0;
+                        let _lvTxt = _lv > 0 ? ` Lv.${_lv}` : '';
+                        let _desc = (typeof getPetBloodlineDesc === 'function') ? getPetBloodlineDesc(b.key, _lv) : b.desc;
+                        return `<span title="${b.name}${_lvTxt}：${_desc}" style="display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border-radius:4px;background:rgba(180,83,9,0.28);border:1px solid ${_lv > 0 ? '#f59e0b' : '#b45309'};color:#fde68a;font-size:10px;font-weight:700;">${b.icon}${b.short}${_lvTxt}</span>`;
+                    }).join('')
                     : '<span style="color:#64748b;font-size:10px;">尚未出戰寵物（出戰後啟用 1 領隊 3 僚寵共享與血統羈絆）</span>';
+                let _lizHtml = _petLizTrait
+                    ? `<div style="margin-top:3px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;"><span title="${_petLizTrait.desc}" style="display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:4px;background:rgba(124,58,237,0.26);border:1px solid #a855f7;color:#e9d5ff;font-size:10px;font-weight:700;">${_petLizTrait.icon} 領隊特性：${_petLizTrait.name}</span></div>`
+                    : '';
                 _cmdExtraHtml = `<div style="margin-top:5px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                     <span style="font-size:10px;color:#fbbf24;font-weight:700;">血統羈絆：</span>${_blHtml}
-                </div>`;
+                </div>${_lizHtml}`;
+            }
+            if (_petEggInc) {
+                let _eNeed = Math.max(1, Math.floor(Number(_petEggInc.need) || 300));
+                let _eCur = Math.min(_eNeed, Math.max(0, Math.floor(Number(_petEggInc.kills) || 0)));
+                let _ePet = String(_petEggInc.pet || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+                _cmdExtraHtml += `<div style="margin-top:4px;font-size:10px;color:${_eCur >= _eNeed ? '#86efac' : '#fde68a'};">🥚 龍蛋孵化：<b>${_ePet}</b> (${_eCur}/${_eNeed})${_eCur >= _eNeed ? '【可至寵物保管所領取】' : ''}</div>`;
             }
             _cmdBarHtml = `<div style="background:rgba(15,23,42,0.82);border:1px solid ${_cmdMode === 'summon' ? '#a855f7' : (_cmdMode === 'pet' ? '#f59e0b' : '#334155')};border-radius:6px;padding:6px;margin-bottom:6px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
