@@ -1,5 +1,5 @@
 // ============================================================
-// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 3.0（神話開端 v4.65.19）
+// js/33-reforge-system.js — 💰 奇岩黑市重鑄所 4.0（神話開端 v4.65.20）
 //   • 七階品階：一般(白)→罕見(綠)→稀有(藍)→英雄(紫)→傳說(金)→神話(紅)→創世(炫金)
 //   • 品階×祝福槽位與檔位限制：普通1槽T1｜罕見～稀有1/2槽T2｜英雄～傳說2/3槽T3｜神話3/4槽T4（內衣暫豁免）
 //   • 雙軌鎖定倍率：金幣 ×1/2/4/8、材料與創世能量 ×1/2/3/4；10抽保底綁定裝備UID＋檔位
@@ -212,105 +212,105 @@ const REFORGE_WEAPON_FOCUS_META = {
   melee:  { label: '⚔️ 物理近戰', desc: '只抽近戰物理＋共通詞綴（排除魔導與純遠程）', color: '#f97316' },
   ranged: { label: '🏹 遠程射手', desc: '只抽遠程物理＋共通詞綴（排除魔導與純近戰）', color: '#38bdf8' },
   magic:  { label: '🔮 魔導法術', desc: '只抽魔導法術＋共通詞綴（絕不歪出物理詞綴）', color: '#c084fc' },
-  all:    { label: '🌌 全系自由', desc: '開放全部 16 種武器詞綴（適合雙修魔劍流派）', color: '#fde047' }
+  all:    { label: '🌌 全系自由', desc: '開放全部 17 種武器詞綴（適合雙修魔劍流派）', color: '#fde047' }
 };
 
-// 💎 v4.4 神話時代全詞綴池（武器 16 種／防具 9 種／飾品 8 種，全數具備 7 階數值）
+// 💎 重鑄 4.0 第一階段全詞綴池（武器 17 種／防具 9 種／飾品 8 種＝共 34 種；依實際 8 防具＋8 飾品校準，搭 DR-Stack 全身軟衰減）
 const REFORGE_AFFIX_POOLS = {
   weapon: [
     // === 物理系（近戰／遠程共通與專精） ===
     {
       key: 'physDmgBonus', name: '💥 巨力狂瀾', type: 'weapon', focus: 'phys',
-      white:   { val: 8,   text: '物理傷害 +8' },
-      green:   { val: 16,  text: '物理傷害 +16' },
-      blue:    { val: 30,  text: '物理傷害 +30' },
-      purple:  { val: 65,  text: '物理傷害 +65' },
-      gold:    { val: 140, text: '物理傷害 +140' },
-      mythic:  { val: 280, text: '物理傷害 +280' },
-      genesis: { val: 450, text: '物理傷害 +450' }
+      white:   { val: 10,  text: '物理傷害 +10' },
+      green:   { val: 20,  text: '物理傷害 +20' },
+      blue:    { val: 38,  text: '物理傷害 +38' },
+      purple:  { val: 75,  text: '物理傷害 +75' },
+      gold:    { val: 150, text: '物理傷害 +150' },
+      mythic:  { val: 300, text: '物理傷害 +300' },
+      genesis: { val: 480, text: '物理傷害 +480' }
     },
     {
       key: 'physDmgPct', name: '🔥 物理終極增幅', type: 'weapon', focus: 'phys',
-      white:   { val: 5,   text: '物理總傷害 +5%' },
-      green:   { val: 10,  text: '物理總傷害 +10%' },
-      blue:    { val: 18,  text: '物理總傷害 +18%' },
-      purple:  { val: 38,  text: '物理總傷害 +38%' },
-      gold:    { val: 75,  text: '物理總傷害 +75%' },
-      mythic:  { val: 130, text: '物理總傷害 +130%' },
-      genesis: { val: 200, text: '物理總傷害 +200%' }
+      white:   { val: 5,   text: '物理最終傷害 +5%（獨立乘區）' },
+      green:   { val: 10,  text: '物理最終傷害 +10%（獨立乘區）' },
+      blue:    { val: 18,  text: '物理最終傷害 +18%（獨立乘區）' },
+      purple:  { val: 35,  text: '物理最終傷害 +35%（獨立乘區）' },
+      gold:    { val: 65,  text: '物理最終傷害 +65%（獨立乘區）' },
+      mythic:  { val: 105, text: '物理最終傷害 +105%（獨立乘區）' },
+      genesis: { val: 150, text: '物理最終傷害 +150%（獨立乘區）' }
     },
     {
       key: 'strScaleDmg', name: '👑 力拔山河', type: 'weapon', focus: 'melee',
-      white:   { coef: 0.2,  text: '附加 [力量 × 0.2] 近戰傷害' },
-      green:   { coef: 0.35, text: '附加 [力量 × 0.35] 近戰傷害' },
-      blue:    { coef: 0.7,  text: '附加 [力量 × 0.7] 近戰傷害' },
-      purple:  { coef: 1.3,  text: '附加 [力量 × 1.3] 近戰傷害' },
-      gold:    { coef: 2.2,  text: '附加 [力量 × 2.2] 近戰傷害' },
-      mythic:  { coef: 3.6,  text: '附加 [力量 × 3.6] 近戰傷害' },
-      genesis: { coef: 5.2,  text: '附加 [力量 × 5.2] 近戰傷害' }
+      white:   { coef: 0.2,  text: '附加 [分段力量 × 0.2] 近戰傷害（推演至 500）' },
+      green:   { coef: 0.35, text: '附加 [分段力量 × 0.35] 近戰傷害（推演至 500）' },
+      blue:    { coef: 0.7,  text: '附加 [分段力量 × 0.7] 近戰傷害（推演至 500）' },
+      purple:  { coef: 1.3,  text: '附加 [分段力量 × 1.3] 近戰傷害（推演至 500）' },
+      gold:    { coef: 2.2,  text: '附加 [分段力量 × 2.2] 近戰傷害（推演至 500）' },
+      mythic:  { coef: 3.6,  text: '附加 [分段力量 × 3.6] 近戰傷害（推演至 500）' },
+      genesis: { coef: 5.2,  text: '附加 [分段力量 × 5.2] 近戰傷害（推演至 500）' }
     },
     {
       key: 'dexScaleDmg', name: '🎯 極速穿心', type: 'weapon', focus: 'ranged',
-      white:   { coef: 0.2,  text: '附加 [敏捷 × 0.2] 遠程傷害' },
-      green:   { coef: 0.35, text: '附加 [敏捷 × 0.35] 遠程傷害' },
-      blue:    { coef: 0.7,  text: '附加 [敏捷 × 0.7] 遠程傷害' },
-      purple:  { coef: 1.3,  text: '附加 [敏捷 × 1.3] 遠程傷害' },
-      gold:    { coef: 2.2,  text: '附加 [敏捷 × 2.2] 遠程傷害' },
-      mythic:  { coef: 3.6,  text: '附加 [敏捷 × 3.6] 遠程傷害' },
-      genesis: { coef: 5.2,  text: '附加 [敏捷 × 5.2] 遠程傷害' }
+      white:   { coef: 0.2,  text: '附加 [分段敏捷 × 0.2] 遠程傷害（推演至 500）' },
+      green:   { coef: 0.35, text: '附加 [分段敏捷 × 0.35] 遠程傷害（推演至 500）' },
+      blue:    { coef: 0.7,  text: '附加 [分段敏捷 × 0.7] 遠程傷害（推演至 500）' },
+      purple:  { coef: 1.3,  text: '附加 [分段敏捷 × 1.3] 遠程傷害（推演至 500）' },
+      gold:    { coef: 2.2,  text: '附加 [分段敏捷 × 2.2] 遠程傷害（推演至 500）' },
+      mythic:  { coef: 3.6,  text: '附加 [分段敏捷 × 3.6] 遠程傷害（推演至 500）' },
+      genesis: { coef: 5.2,  text: '附加 [分段敏捷 × 5.2] 遠程傷害（推演至 500）' }
     },
     {
       key: 'physCritRate', name: '💀 屠戮之眼', type: 'weapon', focus: 'phys',
       white:   { val: 3,  text: '物理爆擊率 +3%' },
       green:   { val: 5,  text: '物理爆擊率 +5%' },
       blue:    { val: 8,  text: '物理爆擊率 +8%' },
-      purple:  { val: 14, text: '物理爆擊率 +14%' },
-      gold:    { val: 22, text: '物理爆擊率 +22%' },
-      mythic:  { val: 35, text: '物理爆擊率 +35%' },
-      genesis: { val: 50, text: '物理爆擊率 +50%' }
+      purple:  { val: 12, text: '物理爆擊率 +12%' },
+      gold:    { val: 17, text: '物理爆擊率 +17%' },
+      mythic:  { val: 23, text: '物理爆擊率 +23%' },
+      genesis: { val: 30, text: '物理爆擊率 +30%' }
     },
     {
       key: 'physCritDmg', name: '🩸 崩天裂地', type: 'weapon', focus: 'phys',
       white:   { val: 15,  text: '物理爆擊傷害 +15%' },
       green:   { val: 30,  text: '物理爆擊傷害 +30%' },
       blue:    { val: 55,  text: '物理爆擊傷害 +55%' },
-      purple:  { val: 110, text: '物理爆擊傷害 +110%' },
-      gold:    { val: 200, text: '物理爆擊傷害 +200%' },
-      mythic:  { val: 360, text: '物理爆擊傷害 +360%' },
-      genesis: { val: 550, text: '物理爆擊傷害 +550%' }
+      purple:  { val: 95,  text: '物理爆擊傷害 +95%' },
+      gold:    { val: 160, text: '物理爆擊傷害 +160%' },
+      mythic:  { val: 255, text: '物理爆擊傷害 +255%' },
+      genesis: { val: 380, text: '物理爆擊傷害 +380%' }
     },
     {
       key: 'trueDmgPierce', name: '🗡️ 開天闢地', type: 'weapon', focus: 'phys',
-      white:   { val: 2,  pierce: 4,  val2: 0, text: '常駐硬皮穿透 +4，命中 +2' },
-      green:   { val: 3,  pierce: 7,  val2: 0, text: '常駐硬皮穿透 +7，命中 +3' },
-      blue:    { val: 4,  pierce: 10, val2: 0, text: '常駐硬皮穿透 +10，命中 +4' },
-      purple:  { val: 5,  pierce: 14, val2: 0, text: '常駐硬皮穿透 +14，命中 +5' },
-      gold:    { val: 6,  pierce: 18, val2: 0, text: '常駐硬皮穿透 +18，命中 +6' },
-      mythic:  { val: 8,  pierce: 23, val2: 3, text: '常駐硬皮穿透 +23，命中 +8，最終傷害 +3%' },
-      genesis: { val: 10, pierce: 28, val2: 5, text: '常駐硬皮穿透 +28，命中 +10，最終傷害 +5%' }
+      white:   { val: 2,  pierce: 4,  val2: 0,  text: '常駐硬皮穿透 +4，命中 +2' },
+      green:   { val: 3,  pierce: 7,  val2: 0,  text: '常駐硬皮穿透 +7，命中 +3' },
+      blue:    { val: 4,  pierce: 10, val2: 0,  text: '常駐硬皮穿透 +10，命中 +4' },
+      purple:  { val: 6,  pierce: 14, val2: 0,  text: '常駐硬皮穿透 +14，命中 +6' },
+      gold:    { val: 8,  pierce: 18, val2: 0,  text: '常駐硬皮穿透 +18，命中 +8' },
+      mythic:  { val: 10, pierce: 23, val2: 6,  text: '常駐硬皮穿透 +23，命中 +10，最終傷害 +6%' },
+      genesis: { val: 12, pierce: 28, val2: 10, text: '常駐硬皮穿透 +28，命中 +12，最終傷害 +10%' }
     },
     {
       key: 'sunderStrike', name: '🔨 裂甲碎鋒', type: 'weapon', focus: 'phys',
       white:   { chance: 20, stacks: 1, cap: 4, icdTicks: 15, dmgPct: 2,  text: '命中 20% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +2%' },
       green:   { chance: 25, stacks: 1, cap: 4, icdTicks: 15, dmgPct: 3,  text: '命中 25% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +3%' },
       blue:    { chance: 30, stacks: 1, cap: 4, icdTicks: 13, dmgPct: 4,  text: '命中 30% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +4%' },
-      purple:  { chance: 40, stacks: 1, cap: 4, icdTicks: 12, dmgPct: 5,  text: '命中 40% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +5%' },
-      gold:    { chance: 50, stacks: 1, cap: 4, icdTicks: 10, dmgPct: 7,  text: '命中 50% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +7%' },
-      mythic:  { chance: 60, stacks: 1, cap: 5, icdTicks: 10, dmgPct: 9,  text: '命中 60% 施加 1 層碎甲（上限擴至 5），對碎甲目標物傷 +9%' },
-      genesis: { chance: 60, stacks: 2, cap: 6, icdTicks: 10, dmgPct: 12, text: '命中 60% 施加 2 層碎甲（上限擴至 6），對碎甲目標物傷 +12%' }
+      purple:  { chance: 40, stacks: 1, cap: 4, icdTicks: 12, dmgPct: 6,  text: '命中 40% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +6%' },
+      gold:    { chance: 50, stacks: 1, cap: 4, icdTicks: 10, dmgPct: 8,  text: '命中 50% 施加 1 層碎甲（上限 4），對碎甲目標物傷 +8%' },
+      mythic:  { chance: 60, stacks: 1, cap: 5, icdTicks: 10, dmgPct: 11, text: '命中 60% 施加 1 層碎甲（上限擴至 5），對碎甲目標物傷 +11%' },
+      genesis: { chance: 60, stacks: 2, cap: 6, icdTicks: 10, dmgPct: 15, text: '命中 60% 施加 2 層碎甲（上限擴至 6），對碎甲目標物傷 +15%' }
     },
     {
       key: 'comboRate', name: '🌪️ 狂風連斬', type: 'weapon', focus: 'phys',
-      white:   { val: 4,  val2: 3,  text: '物理爆擊率 +4%，攻擊速度 +3%' },
-      green:   { val: 7,  val2: 5,  text: '物理爆擊率 +7%，攻擊速度 +5%' },
-      blue:    { val: 11, val2: 8,  text: '物理爆擊率 +11%，攻擊速度 +8%' },
-      purple:  { val: 16, val2: 12, text: '物理爆擊率 +16%，攻擊速度 +12%' },
-      gold:    { val: 22, val2: 17, text: '物理爆擊率 +22%，攻擊速度 +17%' },
-      mythic:  { val: 30, val2: 24, text: '物理爆擊率 +30%，攻擊速度 +24%' },
-      genesis: { val: 40, val2: 34, text: '物理爆擊率 +40%，攻擊速度 +34%' }
+      white:   { val: 3,  val2: 3,  text: '物理爆擊率 +3%，攻擊速度 +3%' },
+      green:   { val: 5,  val2: 5,  text: '物理爆擊率 +5%，攻擊速度 +5%' },
+      blue:    { val: 7,  val2: 8,  text: '物理爆擊率 +7%，攻擊速度 +8%' },
+      purple:  { val: 10, val2: 12, text: '物理爆擊率 +10%，攻擊速度 +12%' },
+      gold:    { val: 13, val2: 16, text: '物理爆擊率 +13%，攻擊速度 +16%' },
+      mythic:  { val: 16, val2: 22, text: '物理爆擊率 +16%，攻擊速度 +22%' },
+      genesis: { val: 20, val2: 28, text: '物理爆擊率 +20%，攻擊速度 +28%' }
     },
 
-    // === 魔導法術系（專為法師／幻術士／魔導武器打造，與物理並駕齊驅！） ===
+    // === 魔導法術系（專為法師／幻術士／魔導武器打造，爆發與 AOE 特化） ===
     {
       key: 'magicDmg', name: '🔮 魔導奔流', type: 'weapon', focus: 'magic',
       white:   { val: 4,   text: '魔法傷害 +4' },
@@ -323,53 +323,53 @@ const REFORGE_AFFIX_POOLS = {
     },
     {
       key: 'magicDmgPct', name: '🌌 奧術終極增幅', type: 'weapon', focus: 'magic',
-      white:   { val: 5,   text: '魔法總傷害 +5%' },
-      green:   { val: 10,  text: '魔法總傷害 +10%' },
-      blue:    { val: 18,  text: '魔法總傷害 +18%' },
-      purple:  { val: 38,  text: '魔法總傷害 +38%' },
-      gold:    { val: 75,  text: '魔法總傷害 +75%' },
-      mythic:  { val: 130, text: '魔法總傷害 +130%' },
-      genesis: { val: 200, text: '魔法總傷害 +200%' }
+      white:   { val: 5,   text: '魔法最終傷害 +5%（獨立乘區）' },
+      green:   { val: 10,  text: '魔法最終傷害 +10%（獨立乘區）' },
+      blue:    { val: 16,  text: '魔法最終傷害 +16%（獨立乘區）' },
+      purple:  { val: 30,  text: '魔法最終傷害 +30%（獨立乘區）' },
+      gold:    { val: 55,  text: '魔法最終傷害 +55%（獨立乘區）' },
+      mythic:  { val: 85,  text: '魔法最終傷害 +85%（獨立乘區）' },
+      genesis: { val: 120, text: '魔法最終傷害 +120%（獨立乘區）' }
     },
     {
       key: 'intScaleMagic', name: '🧠 賢者之瞳', type: 'weapon', focus: 'magic',
-      white:   { coef: 0.3, val2: 1,  text: '附加 [智力 × 0.3] 魔傷，SP +1' },
-      green:   { coef: 0.6, val2: 2,  text: '附加 [智力 × 0.6] 魔傷，SP +2' },
-      blue:    { coef: 1.0, val2: 3,  text: '附加 [智力 × 1.0] 魔傷，SP +3' },
-      purple:  { coef: 1.8, val2: 5,  text: '附加 [智力 × 1.8] 魔傷，SP +5' },
-      gold:    { coef: 3.0, val2: 9,  text: '附加 [智力 × 3.0] 魔傷，SP +9' },
-      mythic:  { coef: 4.8, val2: 15, text: '附加 [智力 × 4.8] 魔傷，SP +15' },
-      genesis: { coef: 7.0, val2: 24, text: '附加 [智力 × 7.0] 魔傷，SP +24' }
+      white:   { coef: 0.25, val2: 1,  text: '附加 [分段智力 × 0.25] 魔傷，SP +1' },
+      green:   { coef: 0.5,  val2: 2,  text: '附加 [分段智力 × 0.5] 魔傷，SP +2' },
+      blue:    { coef: 0.85, val2: 3,  text: '附加 [分段智力 × 0.85] 魔傷，SP +3' },
+      purple:  { coef: 1.4,  val2: 5,  text: '附加 [分段智力 × 1.4] 魔傷，SP +5' },
+      gold:    { coef: 2.1,  val2: 8,  text: '附加 [分段智力 × 2.1] 魔傷，SP +8' },
+      mythic:  { coef: 3.0,  val2: 12, text: '附加 [分段智力 × 3.0] 魔傷，SP +12' },
+      genesis: { coef: 4.0,  val2: 18, text: '附加 [分段智力 × 4.0] 魔傷，SP +18' }
     },
     {
       key: 'magicCritRate', name: '⚡ 秘法爆裂', type: 'weapon', focus: 'magic',
       white:   { val: 3,  text: '魔法爆擊率 +3%' },
       green:   { val: 5,  text: '魔法爆擊率 +5%' },
       blue:    { val: 8,  text: '魔法爆擊率 +8%' },
-      purple:  { val: 14, text: '魔法爆擊率 +14%' },
-      gold:    { val: 22, text: '魔法爆擊率 +22%' },
-      mythic:  { val: 35, text: '魔法爆擊率 +35%' },
-      genesis: { val: 50, text: '魔法爆擊率 +50%' }
+      purple:  { val: 12, text: '魔法爆擊率 +12%' },
+      gold:    { val: 16, text: '魔法爆擊率 +16%' },
+      mythic:  { val: 22, text: '魔法爆擊率 +22%' },
+      genesis: { val: 28, text: '魔法爆擊率 +28%' }
     },
     {
       key: 'magicCritDmg', name: '☄️ 星隕審判', type: 'weapon', focus: 'magic',
       white:   { val: 15,  text: '魔法爆擊傷害 +15%' },
       green:   { val: 30,  text: '魔法爆擊傷害 +30%' },
-      blue:    { val: 55,  text: '魔法爆擊傷害 +55%' },
-      purple:  { val: 110, text: '魔法爆擊傷害 +110%' },
-      gold:    { val: 200, text: '魔法爆擊傷害 +200%' },
-      mythic:  { val: 360, text: '魔法爆擊傷害 +360%' },
-      genesis: { val: 550, text: '魔法爆擊傷害 +550%' }
+      blue:    { val: 50,  text: '魔法爆擊傷害 +50%' },
+      purple:  { val: 90,  text: '魔法爆擊傷害 +90%' },
+      gold:    { val: 150, text: '魔法爆擊傷害 +150%' },
+      mythic:  { val: 235, text: '魔法爆擊傷害 +235%' },
+      genesis: { val: 340, text: '魔法爆擊傷害 +340%' }
     },
     {
       key: 'magicPierce', name: '💠 虛空破魔', type: 'weapon', focus: 'magic',
       white:   { val: 3,  pierce: 4,  text: '無視魔抗 +4%，魔法命中 +3' },
       green:   { val: 6,  pierce: 8,  text: '無視魔抗 +8%，魔法命中 +6' },
-      blue:    { val: 10, pierce: 14, text: '無視魔抗 +14%，魔法命中 +10' },
-      purple:  { val: 18, pierce: 22, text: '無視魔抗 +22%，魔法命中 +18' },
-      gold:    { val: 30, pierce: 32, text: '無視魔抗 +32%，魔法命中 +30' },
-      mythic:  { val: 45, pierce: 45, text: '無視魔抗 +45%，魔法命中 +45' },
-      genesis: { val: 65, pierce: 60, text: '無視魔抗 +60%，魔法命中 +65' }
+      blue:    { val: 10, pierce: 13, text: '無視魔抗 +13%，魔法命中 +10' },
+      purple:  { val: 16, pierce: 19, text: '無視魔抗 +19%，魔法命中 +16' },
+      gold:    { val: 25, pierce: 27, text: '無視魔抗 +27%，魔法命中 +25' },
+      mythic:  { val: 36, pierce: 36, text: '無視魔抗 +36%，魔法命中 +36' },
+      genesis: { val: 50, pierce: 45, text: '無視魔抗 +45%，魔法命中 +50' }
     },
 
     // === 全職業共通神話詞綴 ===
@@ -377,21 +377,21 @@ const REFORGE_AFFIX_POOLS = {
       key: 'bossSlayer', name: '👑 弒神威壓', type: 'weapon', focus: 'all',
       white:   { val: 4,  text: '對頭目最終傷害 +4%' },
       green:   { val: 8,  text: '對頭目最終傷害 +8%' },
-      blue:    { val: 14, text: '對頭目最終傷害 +14%' },
-      purple:  { val: 22, text: '對頭目最終傷害 +22%' },
-      gold:    { val: 35, text: '對頭目最終傷害 +35%' },
-      mythic:  { val: 55, text: '對頭目最終傷害 +55%' },
-      genesis: { val: 85, text: '對頭目最終傷害 +85%' }
+      blue:    { val: 13, text: '對頭目最終傷害 +13%' },
+      purple:  { val: 20, text: '對頭目最終傷害 +20%' },
+      gold:    { val: 28, text: '對頭目最終傷害 +28%' },
+      mythic:  { val: 36, text: '對頭目最終傷害 +36%' },
+      genesis: { val: 45, text: '對頭目最終傷害 +45%' }
     },
     {
       key: 'vampPct', name: '🩸 嗜血獠牙', type: 'weapon', focus: 'all',
       white:   { val: 0.5, text: '物理／魔法命中吸血 +0.5%' },
       green:   { val: 1.0, text: '物理／魔法命中吸血 +1.0%' },
-      blue:    { val: 1.8, text: '物理／魔法命中吸血 +1.8%' },
-      purple:  { val: 3.0, text: '物理／魔法命中吸血 +3.0%' },
-      gold:    { val: 4.5, text: '物理／魔法命中吸血 +4.5%' },
-      mythic:  { val: 6.5, text: '物理／魔法命中吸血 +6.5%' },
-      genesis: { val: 9.0, text: '物理／魔法命中吸血 +9.0%' }
+      blue:    { val: 1.6, text: '物理／魔法命中吸血 +1.6%' },
+      purple:  { val: 2.4, text: '物理／魔法命中吸血 +2.4%' },
+      gold:    { val: 3.5, text: '物理／魔法命中吸血 +3.5%' },
+      mythic:  { val: 4.8, text: '物理／魔法命中吸血 +4.8%' },
+      genesis: { val: 6.0, text: '物理／魔法命中吸血 +6.0%' }
     }
   ],
 
@@ -418,43 +418,43 @@ const REFORGE_AFFIX_POOLS = {
     },
     {
       key: 'drPct', name: '💠 神聖壁壘', type: 'armor',
-      white:   { val: 1,  text: '最終承受傷害減少 +1%' },
-      green:   { val: 2,  text: '最終承受傷害減少 +2%' },
-      blue:    { val: 3,  text: '最終承受傷害減少 +3%' },
-      purple:  { val: 5,  text: '最終承受傷害減少 +5%' },
-      gold:    { val: 7,  text: '最終承受傷害減少 +7%' },
-      mythic:  { val: 10, text: '最終承受傷害減少 +10%' },
-      genesis: { val: 15, text: '最終承受傷害減少 +15%' }
+      white:   { val: 1,   text: '最終承受傷害減少 +1%' },
+      green:   { val: 1.5, text: '最終承受傷害減少 +1.5%' },
+      blue:    { val: 2.5, text: '最終承受傷害減少 +2.5%' },
+      purple:  { val: 3.5, text: '最終承受傷害減少 +3.5%' },
+      gold:    { val: 4.5, text: '最終承受傷害減少 +4.5%' },
+      mythic:  { val: 5.5, text: '最終承受傷害減少 +5.5%' },
+      genesis: { val: 6.5, text: '最終承受傷害減少 +6.5%' }
     },
     {
       key: 'magicDr', name: '✨ 抗魔結界', type: 'armor',
-      white:   { val: 3,  val2: 4,   text: '魔防 MR +4，無屬性魔傷減免 +3%' },
-      green:   { val: 5,  val2: 8,   text: '魔防 MR +8，無屬性魔傷減免 +5%' },
-      blue:    { val: 8,  val2: 15,  text: '魔防 MR +15，無屬性魔傷減免 +8%' },
-      purple:  { val: 12, val2: 25,  text: '魔防 MR +25，無屬性魔傷減免 +12%' },
-      gold:    { val: 18, val2: 40,  text: '魔防 MR +40，無屬性魔傷減免 +18%' },
-      mythic:  { val: 26, val2: 65,  text: '魔防 MR +65，無屬性魔傷減免 +26%' },
-      genesis: { val: 36, val2: 100, text: '魔防 MR +100，無屬性魔傷減免 +36%' }
+      white:   { val: 2,  val2: 4,  text: '魔防 MR +4，無屬性魔傷減免 +2%' },
+      green:   { val: 3,  val2: 8,  text: '魔防 MR +8，無屬性魔傷減免 +3%' },
+      blue:    { val: 5,  val2: 15, text: '魔防 MR +15，無屬性魔傷減免 +5%' },
+      purple:  { val: 7,  val2: 25, text: '魔防 MR +25，無屬性魔傷減免 +7%' },
+      gold:    { val: 9,  val2: 40, text: '魔防 MR +40，無屬性魔傷減免 +9%' },
+      mythic:  { val: 11, val2: 62, text: '魔防 MR +62，無屬性魔傷減免 +11%' },
+      genesis: { val: 14, val2: 90, text: '魔防 MR +90，無屬性魔傷減免 +14%' }
     },
     {
       key: 'allElemRes', name: '🌈 元素庇護', type: 'armor',
       white:   { val: 3,  text: '地／水／火／風四屬性抗性全 +3' },
-      green:   { val: 6,  text: '地／水／火／風四屬性抗性全 +6' },
-      blue:    { val: 11, text: '地／水／火／風四屬性抗性全 +11' },
-      purple:  { val: 18, text: '地／水／火／風四屬性抗性全 +18' },
-      gold:    { val: 28, text: '地／水／火／風四屬性抗性全 +28' },
-      mythic:  { val: 42, text: '地／水／火／風四屬性抗性全 +42' },
-      genesis: { val: 60, text: '地／水／火／風四屬性抗性全 +60' }
+      green:   { val: 5,  text: '地／水／火／風四屬性抗性全 +5' },
+      blue:    { val: 8,  text: '地／水／火／風四屬性抗性全 +8' },
+      purple:  { val: 12, text: '地／水／火／風四屬性抗性全 +12' },
+      gold:    { val: 16, text: '地／水／火／風四屬性抗性全 +16' },
+      mythic:  { val: 20, text: '地／水／火／風四屬性抗性全 +20' },
+      genesis: { val: 24, text: '地／水／火／風四屬性抗性全 +24' }
     },
     {
       key: 'er', name: '💨 幻影迷蹤', type: 'armor',
-      white:   { val: 2,  text: '閃避率 ER +2%' },
-      green:   { val: 4,  text: '閃避率 ER +4%' },
-      blue:    { val: 7,  text: '閃避率 ER +7%' },
-      purple:  { val: 11, text: '閃避率 ER +11%' },
-      gold:    { val: 16, text: '閃避率 ER +16%' },
-      mythic:  { val: 24, text: '閃避率 ER +24%' },
-      genesis: { val: 35, text: '閃避率 ER +35%' }
+      white:   { val: 1.5, text: '閃避率 ER +1.5%' },
+      green:   { val: 2.5, text: '閃避率 ER +2.5%' },
+      blue:    { val: 3.5, text: '閃避率 ER +3.5%' },
+      purple:  { val: 5,   text: '閃避率 ER +5%' },
+      gold:    { val: 6,   text: '閃避率 ER +6%' },
+      mythic:  { val: 7.5, text: '閃避率 ER +7.5%' },
+      genesis: { val: 9,   text: '閃避率 ER +9%' }
     },
     {
       key: 'mhp', name: '💖 氣血蓬勃', type: 'armor',
@@ -468,56 +468,56 @@ const REFORGE_AFFIX_POOLS = {
     },
     {
       key: 'stunResist', name: '🗿 磐石意志', type: 'armor',
-      white:   { val: 3,  text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+3%' },
-      green:   { val: 6,  text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+6%' },
-      blue:    { val: 10, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+10%' },
-      purple:  { val: 16, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+16%' },
-      gold:    { val: 24, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+24%' },
-      mythic:  { val: 35, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+35%' },
-      genesis: { val: 50, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+50%' }
+      white:   { val: 2,   text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+2%' },
+      green:   { val: 3.5, text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+3.5%' },
+      blue:    { val: 5,   text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+5%' },
+      purple:  { val: 7,   text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+7%' },
+      gold:    { val: 9,   text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+9%' },
+      mythic:  { val: 11,  text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+11%' },
+      genesis: { val: 13,  text: '全異常抗性（暈眩/凍結/麻痺/沉睡）+13%' }
     },
     {
       key: 'hasteFlow', name: '⚡ 神速律動', type: 'armor',
       white:   { val: 2,  val2: 1,  text: '攻擊速度 +2%，移動速度 +1%' },
       green:   { val: 4,  val2: 2,  text: '攻擊速度 +4%，移動速度 +2%' },
-      blue:    { val: 7,  val2: 3,  text: '攻擊速度 +7%，移動速度 +3%' },
-      purple:  { val: 11, val2: 5,  text: '攻擊速度 +11%，移動速度 +5%' },
-      gold:    { val: 16, val2: 7,  text: '攻擊速度 +16%，移動速度 +7%' },
-      mythic:  { val: 24, val2: 10, text: '攻擊速度 +24%，移動速度 +10%' },
-      genesis: { val: 35, val2: 15, text: '攻擊速度 +35%，移動速度 +15%' }
+      blue:    { val: 6,  val2: 3,  text: '攻擊速度 +6%，移動速度 +3%' },
+      purple:  { val: 9,  val2: 4,  text: '攻擊速度 +9%，移動速度 +4%' },
+      gold:    { val: 12, val2: 6,  text: '攻擊速度 +12%，移動速度 +6%' },
+      mythic:  { val: 15, val2: 8,  text: '攻擊速度 +15%，移動速度 +8%' },
+      genesis: { val: 18, val2: 10, text: '攻擊速度 +18%，移動速度 +10%' }
     }
   ],
 
   accessory: [
     {
       key: 'bossSlayerAcc', name: '👑 霸主制裁', type: 'accessory',
-      white:   { val: 3,  text: '對頭目最終傷害 +3%' },
-      green:   { val: 6,  text: '對頭目最終傷害 +6%' },
-      blue:    { val: 10, text: '對頭目最終傷害 +10%' },
-      purple:  { val: 16, text: '對頭目最終傷害 +16%' },
-      gold:    { val: 25, text: '對頭目最終傷害 +25%' },
-      mythic:  { val: 38, text: '對頭目最終傷害 +38%' },
-      genesis: { val: 55, text: '對頭目最終傷害 +55%' }
+      white:   { val: 2,  text: '對頭目最終傷害 +2%' },
+      green:   { val: 4,  text: '對頭目最終傷害 +4%' },
+      blue:    { val: 6,  text: '對頭目最終傷害 +6%' },
+      purple:  { val: 9,  text: '對頭目最終傷害 +9%' },
+      gold:    { val: 12, text: '對頭目最終傷害 +12%' },
+      mythic:  { val: 16, text: '對頭目最終傷害 +16%' },
+      genesis: { val: 20, text: '對頭目最終傷害 +20%' }
     },
     {
       key: 'allDmgPct', name: '🔥 神話全能增幅', type: 'accessory',
-      white:   { val: 2,  text: '物理與魔法最終傷害 +2%' },
-      green:   { val: 4,  text: '物理與魔法最終傷害 +4%' },
-      blue:    { val: 8,  text: '物理與魔法最終傷害 +8%' },
-      purple:  { val: 14, text: '物理與魔法最終傷害 +14%' },
-      gold:    { val: 22, text: '物理與魔法最終傷害 +22%' },
-      mythic:  { val: 34, text: '物理與魔法最終傷害 +34%' },
-      genesis: { val: 50, text: '物理與魔法最終傷害 +50%' }
+      white:   { val: 2,   text: '物理與魔法最終傷害 +2%' },
+      green:   { val: 3.5, text: '物理與魔法最終傷害 +3.5%' },
+      blue:    { val: 5.5, text: '物理與魔法最終傷害 +5.5%' },
+      purple:  { val: 8,   text: '物理與魔法最終傷害 +8%' },
+      gold:    { val: 11,  text: '物理與魔法最終傷害 +11%' },
+      mythic:  { val: 14,  text: '物理與魔法最終傷害 +14%' },
+      genesis: { val: 18,  text: '物理與魔法最終傷害 +18%' }
     },
     {
       key: 'dualCrit', name: '💎 雙極爆擊', type: 'accessory',
-      white:   { val: 2,  val2: 10,  text: '物／魔爆擊率 +2%，物／魔爆傷 +10%' },
-      green:   { val: 4,  val2: 20,  text: '物／魔爆擊率 +4%，物／魔爆傷 +20%' },
-      blue:    { val: 6,  val2: 35,  text: '物／魔爆擊率 +6%，物／魔爆傷 +35%' },
-      purple:  { val: 10, val2: 60,  text: '物／魔爆擊率 +10%，物／魔爆傷 +60%' },
-      gold:    { val: 15, val2: 100, text: '物／魔爆擊率 +15%，物／魔爆傷 +100%' },
-      mythic:  { val: 22, val2: 160, text: '物／魔爆擊率 +22%，物／魔爆傷 +160%' },
-      genesis: { val: 32, val2: 250, text: '物／魔爆擊率 +32%，物／魔爆傷 +250%' }
+      white:   { val: 1,   val2: 8,  text: '物／魔爆擊率 +1%，物／魔爆傷 +8%' },
+      green:   { val: 2,   val2: 14, text: '物／魔爆擊率 +2%，物／魔爆傷 +14%' },
+      blue:    { val: 3,   val2: 22, text: '物／魔爆擊率 +3%，物／魔爆傷 +22%' },
+      purple:  { val: 4.5, val2: 32, text: '物／魔爆擊率 +4.5%，物／魔爆傷 +32%' },
+      gold:    { val: 6,   val2: 45, text: '物／魔爆擊率 +6%，物／魔爆傷 +45%' },
+      mythic:  { val: 8,   val2: 60, text: '物／魔爆擊率 +8%，物／魔爆傷 +60%' },
+      genesis: { val: 10,  val2: 75, text: '物／魔爆擊率 +10%，物／魔爆傷 +75%' }
     },
     {
       key: 'allStats', name: '🌟 全能神啟', type: 'accessory',
@@ -526,48 +526,48 @@ const REFORGE_AFFIX_POOLS = {
       blue:    { val: 4,  text: '全六維屬性 +4' },
       purple:  { val: 7,  text: '全六維屬性 +7' },
       gold:    { val: 11, text: '全六維屬性 +11' },
-      mythic:  { val: 18, text: '全六維屬性 +18' },
-      genesis: { val: 28, text: '全六維屬性 +28' }
+      mythic:  { val: 16, text: '全六維屬性 +16' },
+      genesis: { val: 22, text: '全六維屬性 +22' }
     },
     {
       key: 'mpFlow', name: '💧 魔源湧動', type: 'accessory',
       white:   { val: 60,   val2: 4,   val3: 0,  text: '最大 MP +60，自然回魔 +4' },
       green:   { val: 140,  val2: 8,   val3: 0,  text: '最大 MP +140，自然回魔 +8' },
       blue:    { val: 280,  val2: 15,  val3: 0,  text: '最大 MP +280，自然回魔 +15' },
-      purple:  { val: 550,  val2: 26,  val3: 4,  text: '最大 MP +550，自然回魔 +26，技能耗魔 -4%' },
-      gold:    { val: 1100, val2: 42,  val3: 7,  text: '最大 MP +1,100，自然回魔 +42，技能耗魔 -7%' },
-      mythic:  { val: 2000, val2: 65,  val3: 11, text: '最大 MP +2,000，自然回魔 +65，技能耗魔 -11%' },
-      genesis: { val: 3500, val2: 100, val3: 18, text: '最大 MP +3,500，自然回魔 +100，技能耗魔 -18%' }
+      purple:  { val: 550,  val2: 26,  val3: 2,  text: '最大 MP +550，自然回魔 +26，技能耗魔 -2%' },
+      gold:    { val: 1100, val2: 42,  val3: 4,  text: '最大 MP +1,100，自然回魔 +42，技能耗魔 -4%' },
+      mythic:  { val: 2000, val2: 65,  val3: 7,  text: '最大 MP +2,000，自然回魔 +65，技能耗魔 -7%' },
+      genesis: { val: 3500, val2: 100, val3: 10, text: '最大 MP +3,500，自然回魔 +100，技能耗魔 -10%' }
     },
     {
       key: 'goldDrop', name: '💰 黃金律法', type: 'accessory',
-      white:   { val: 10,  text: '金幣掉落 +10%' },
-      green:   { val: 20,  text: '金幣掉落 +20%' },
-      blue:    { val: 35,  text: '金幣掉落 +35%' },
-      purple:  { val: 55,  text: '金幣掉落 +55%' },
-      gold:    { val: 80,  text: '金幣掉落 +80%' },
-      mythic:  { val: 120, text: '金幣掉落 +120%' },
-      genesis: { val: 180, text: '金幣掉落 +180%' }
+      white:   { val: 5,  text: '金幣掉落 +5%' },
+      green:   { val: 10, text: '金幣掉落 +10%' },
+      blue:    { val: 16, text: '金幣掉落 +16%' },
+      purple:  { val: 22, text: '金幣掉落 +22%' },
+      gold:    { val: 29, text: '金幣掉落 +29%' },
+      mythic:  { val: 37, text: '金幣掉落 +37%' },
+      genesis: { val: 45, text: '金幣掉落 +45%' }
     },
     {
       key: 'expGain', name: '📜 天道眷顧', type: 'accessory',
-      white:   { val: 5,  text: '經驗值獲得 +5%' },
-      green:   { val: 10, text: '經驗值獲得 +10%' },
-      blue:    { val: 18, text: '經驗值獲得 +18%' },
-      purple:  { val: 28, text: '經驗值獲得 +28%' },
-      gold:    { val: 40, text: '經驗值獲得 +40%' },
-      mythic:  { val: 60, text: '經驗值獲得 +60%' },
-      genesis: { val: 90, text: '經驗值獲得 +90%' }
+      white:   { val: 3,  text: '經驗值獲得 +3%' },
+      green:   { val: 6,  text: '經驗值獲得 +6%' },
+      blue:    { val: 9,  text: '經驗值獲得 +9%' },
+      purple:  { val: 13, text: '經驗值獲得 +13%' },
+      gold:    { val: 17, text: '經驗值獲得 +17%' },
+      mythic:  { val: 21, text: '經驗值獲得 +21%' },
+      genesis: { val: 25, text: '經驗值獲得 +25%' }
     },
     {
       key: 'dropRate', name: '🍀 尋寶秘術', type: 'accessory',
-      white:   { val: 5,   text: '掉寶率提升 +5%' },
-      green:   { val: 10,  text: '掉寶率提升 +10%' },
-      blue:    { val: 18,  text: '掉寶率提升 +18%' },
-      purple:  { val: 30,  text: '掉寶率提升 +30%' },
-      gold:    { val: 45,  text: '掉寶率提升 +45%' },
-      mythic:  { val: 70,  text: '掉寶率提升 +70%' },
-      genesis: { val: 110, text: '掉寶率提升 +110%' }
+      white:   { val: 3,  text: '掉寶率提升 +3%' },
+      green:   { val: 6,  text: '掉寶率提升 +6%' },
+      blue:    { val: 10, text: '掉寶率提升 +10%' },
+      purple:  { val: 14, text: '掉寶率提升 +14%' },
+      gold:    { val: 19, text: '掉寶率提升 +19%' },
+      mythic:  { val: 24, text: '掉寶率提升 +24%' },
+      genesis: { val: 30, text: '掉寶率提升 +30%' }
     }
   ]
 };
@@ -679,6 +679,16 @@ function _clampAffixToMaxTier(aff, maxTierKey) {
   return clamped;
 }
 
+// 📖 單一真相即時查表：以 REFORGE_AFFIX_POOLS 同品階定義解析最新數值與文案（舊存檔免重洗即時套用）
+function resolveCanonicalReforgeAffix(aff) {
+  if (!aff || !aff.key || !aff.tier) return aff;
+  let def = _findAffixDefByKey(aff.key);
+  if (!def || !def[aff.tier]) return aff;
+  let built = _buildAffixObj(def, aff.tier, !!aff.v3New);
+  if (aff._clampedFrom) built._clampedFrom = aff._clampedFrom;
+  return built;
+}
+
 function getReforgeSlotStates(item) {
   let raw = (item && Array.isArray(item.reforgeAffixes)) ? item.reforgeAffixes : [];
   let maxSlots = getReforgeMaxSlots(item);
@@ -713,7 +723,7 @@ function getReforgeSlotStates(item) {
     let active = activeSet.has(idx);
     let sealed = !active;
     let clamped = _reforgeTierRank(aff.tier) > maxAffixRank;
-    let effAff = active ? (clamped ? _clampAffixToMaxTier(aff, maxAffixTier) : aff) : null;
+    let effAff = active ? (clamped ? _clampAffixToMaxTier(aff, maxAffixTier) : resolveCanonicalReforgeAffix(aff)) : null;
     let canDismantle = (sealed || clamped) && !aff.v3New;
     return { idx, aff, active, sealed, clamped, effAff, canDismantle };
   });
@@ -1178,13 +1188,46 @@ function _isAffixLegacyOutdated(aff) {
   if (!def) return false;
   let td = def[aff.tier];
   if (!td) return false;
-  if ((td.val || 0) > (aff.val || 0)) return true;
-  if ((td.val2 || 0) > (aff.val2 || 0)) return true;
-  if ((td.val3 || 0) > (aff.val3 || 0)) return true;
-  if ((td.coef || 0) > (aff.coef || 0)) return true;
-  if ((td.pierce || 0) > (aff.pierce || 0)) return true;
+  if ((td.val || 0) !== (aff.val || 0)) return true;
+  if ((td.val2 || 0) !== (aff.val2 || 0)) return true;
+  if ((td.val3 || 0) !== (aff.val3 || 0)) return true;
+  if ((td.coef || 0) !== (aff.coef || 0)) return true;
+  if ((td.pierce || 0) !== (aff.pierce || 0)) return true;
+  if (td.chance != null && (td.chance || 0) !== (aff.chance || 0)) return true;
+  if (td.stacks != null && (td.stacks || 0) !== (aff.stacks || 0)) return true;
+  if (td.cap != null && (td.cap || 0) !== (aff.cap || 0)) return true;
+  if (td.icdTicks != null && (td.icdTicks || 0) !== (aff.icdTicks || 0)) return true;
+  if (td.dmgPct != null && (td.dmgPct || 0) !== (aff.dmgPct || 0)) return true;
   if (td.text && aff.text !== td.text) return true;
+  if (def.name && aff.name !== def.name) return true;
   return false;
+}
+
+function _getLiveValidReforgePending() {
+  let rawP = _getReforgePendingRaw();
+  if (!rawP || typeof player === 'undefined' || !player) return null;
+  let candidates = [];
+  if (player.eq) {
+    for (let k in player.eq) {
+      if (player.eq[k]) candidates.push(player.eq[k]);
+    }
+  }
+  if (Array.isArray(player.inv)) {
+    for (let it of player.inv) {
+      if (it) candidates.push(it);
+    }
+  }
+  let matched = candidates.some(it => {
+    if ((it.uid || it.id) !== rawP.uid) return false;
+    if (rawP.itemId && rawP.itemId !== it.id) return false;
+    if (rawP.baseSig && rawP.baseSig !== _reforgeItemPendingSig(it)) return false;
+    return true;
+  });
+  if (!matched) {
+    _setReforgePending(null);
+    return null;
+  }
+  return rawP;
 }
 
 function countLegacyReforgeItems() {
@@ -1200,6 +1243,10 @@ function countLegacyReforgeItems() {
 
 function upgradeLegacyReforgeAffixes() {
   if (typeof player === 'undefined' || !player || !player.eq) return 0;
+  if (_getLiveValidReforgePending()) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('請先套用或放棄待確認的重鑄結果，再執行數值同步！');
+    return 0;
+  }
   let upgradedItems = 0, upgradedAffs = 0;
   for (let k in player.eq) {
     let it = player.eq[k];
@@ -1216,6 +1263,11 @@ function upgradeLegacyReforgeAffixes() {
       aff.val3 = td.val3 || 0;
       aff.coef = td.coef || 0;
       aff.pierce = td.pierce || 0;
+      if (td.chance != null) aff.chance = td.chance;
+      if (td.stacks != null) aff.stacks = td.stacks;
+      if (td.cap != null) aff.cap = td.cap;
+      if (td.icdTicks != null) aff.icdTicks = td.icdTicks;
+      if (td.dmgPct != null) aff.dmgPct = td.dmgPct;
       aff.text = td.text;
       touched = true;
       upgradedAffs++;
@@ -1225,7 +1277,7 @@ function upgradeLegacyReforgeAffixes() {
   if (upgradedItems > 0) {
     try { if (typeof playSfx === 'function') playSfx('enchant'); } catch (e) {}
     if (typeof logSys === 'function') {
-      logSys(`<span class="text-amber-300 font-bold">⬆️【神話重鑄同步】</span>已免費將身上 <b>${upgradedItems}</b> 件裝備共 <b>${upgradedAffs}</b> 條舊版詞綴升級為神話時代數值！`);
+      logSys(`<span class="text-amber-300 font-bold">⬆️【重鑄 4.0 數值同步】</span>已免費將身上 <b>${upgradedItems}</b> 件裝備共 <b>${upgradedAffs}</b> 條詞綴文案與數值同步至最新平衡表！`);
     }
     if (typeof calcStats === 'function') calcStats();
     if (typeof updateUI === 'function') updateUI();
@@ -1499,6 +1551,11 @@ function _buildAffixObj(chosen, rolledTier, isV3New) {
     pierce: tierData.pierce || 0,
     text: tierData.text
   };
+  if (tierData.chance != null) obj.chance = tierData.chance;
+  if (tierData.stacks != null) obj.stacks = tierData.stacks;
+  if (tierData.cap != null) obj.cap = tierData.cap;
+  if (tierData.icdTicks != null) obj.icdTicks = tierData.icdTicks;
+  if (tierData.dmgPct != null) obj.dmgPct = tierData.dmgPct;
   if (isV3New) obj.v3New = true;
   return obj;
 }
@@ -2095,8 +2152,8 @@ function renderReforgeMasterUI(targetContainer) {
   if (legacyCnt > 0) {
     html += `
       <div style="margin-bottom:10px;padding:8px 12px;border-radius:6px;background:linear-gradient(90deg,rgba(120,53,15,0.48),rgba(131,24,67,0.38));border:1px solid #f59e0b;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div style="font-size:12px;color:#fef3c7;">✨ 偵測到身上有 <b>${legacyCnt}</b> 件裝備仍為舊版重鑄數值，可免費一鍵升級為神話時代同品階數值！</div>
-        <button onclick="upgradeLegacyReforgeAffixes()" style="padding:5px 12px;border-radius:5px;cursor:pointer;background:linear-gradient(135deg,#f59e0b,#d97706);border:1px solid #fde68a;color:#111827;font-weight:bold;font-size:12px;">⬆️ 免費同步神話數值</button>
+        <div style="font-size:12px;color:#fef3c7;">✨ 偵測到身上有 <b>${legacyCnt}</b> 件裝備含舊版詞綴存檔文字（實戰已即時套用重鑄 4.0 最新平衡），可免費一鍵同步文字顯示！</div>
+        <button onclick="upgradeLegacyReforgeAffixes()" style="padding:5px 12px;border-radius:5px;cursor:pointer;background:linear-gradient(135deg,#f59e0b,#d97706);border:1px solid #fde68a;color:#111827;font-weight:bold;font-size:12px;">⬆️ 免費同步最新詞綴</button>
       </div>
     `;
   }
@@ -2105,7 +2162,8 @@ function renderReforgeMasterUI(targetContainer) {
     <div class="rf-layout">
       <!-- Left Column: Equipment List -->
       <div class="rf-equip-list" style="background:rgba(26,23,34,0.85);border:1px solid #4b5563;border-radius:6px;padding:10px;">
-        <div style="font-size:13px;font-weight:bold;color:#fcd34d;margin-bottom:8px;">選擇重鑄裝備 (${playerGears.length})</div>
+        <div style="font-size:13px;font-weight:bold;color:#fcd34d;margin-bottom:4px;">選擇重鑄裝備 (${playerGears.length})</div>
+        <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:8px;line-height:1.35;background:rgba(15,23,42,0.72);border:1px solid rgba(168,85,247,0.4);border-radius:4px;padding:4px 6px;">⚖️ 全身同名%詞綴軟衰減：第 1～3 條 100%｜4～5 條 70%｜6～7 條 50%｜8+ 條 30%（固定值不衰減）</div>
         <div style="display:flex;flex-direction:column;gap:6px;">
   `;
 
@@ -2244,7 +2302,7 @@ function renderReforgeMasterUI(targetContainer) {
     for (let slot = 0; slot < displaySlotCnt; slot++) {
       let st = slotInfo.states[slot];
       let aff = st && st.aff ? st.aff : null;
-      let effAff = st && st.effAff ? st.effAff : aff;
+      let effAff = st && st.effAff ? st.effAff : (aff ? resolveCanonicalReforgeAffix(aff) : null);
       let isSealed = !!(st && st.sealed);
       let isClamped = !!(st && st.clamped);
       let isLocked = !isSealed && !!_reforgeLockedIndices[slot];
@@ -2305,7 +2363,8 @@ function renderReforgeMasterUI(targetContainer) {
       `;
       let pendingLocks = (pending.lockedIndices && typeof pending.lockedIndices === 'object') ? pending.lockedIndices : _reforgeLockedIndices;
       for (let s = 0; s < pending.newAffixes.length; s++) {
-        let na = pending.newAffixes[s];
+        let rawNa = pending.newAffixes[s];
+        let na = rawNa ? resolveCanonicalReforgeAffix(rawNa) : null;
         let isLk = !!pendingLocks[s];
         let nm = na && REFORGE_TIER_META[na.tier] ? REFORGE_TIER_META[na.tier] : { color: '#4ade80', badge: '', bg: 'rgba(15,13,19,0.85)' };
         html += `
@@ -2333,8 +2392,9 @@ function renderReforgeMasterUI(targetContainer) {
     if (_reforgeShowCodex) {
       let codexPool = _getFilteredAffixPool(selectedType, selectedItem);
       html += `
-        <div style="margin-top:10px;padding:9px;border-radius:6px;background:rgba(15,23,42,0.92);border:1px solid #a855f7;max-height:210px;overflow-y:auto;">
-          <div style="font-size:12px;font-weight:bold;color:#e879f9;margin-bottom:6px;">📖 當前詞綴池一覽（共 ${codexPool.length} 種｜顯示【神話·紅】／【創世·炫金】數值）</div>
+        <div style="margin-top:10px;padding:9px;border-radius:6px;background:rgba(15,23,42,0.92);border:1px solid #a855f7;max-height:240px;overflow-y:auto;">
+          <div style="font-size:12px;font-weight:bold;color:#e879f9;margin-bottom:4px;">📖 當前詞綴池一覽（共 ${codexPool.length} 種｜顯示【神話·紅】／【創世·炫金】數值）</div>
+          <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:6px;line-height:1.45;">⚖️ <b>重鑄 4.0 全身軟衰減</b>：同名百分比詞綴依高至低排序，第 1～3 條 100%｜第 4～5 條 70%｜第 6～7 條 50%｜第 8 條+ 30%（固定值不衰減）；屬性連動詞綴統一採分段推演至 500（1~100 全額／101~300 折半／301~500 四分之一）；物理／魔法終極增幅皆為獨立乘區。</div>
           <div style="display:grid;grid-template-columns:1fr;gap:4px;font-size:11px;">
             ${codexPool.map(p => `
               <div style="padding:4px 7px;border-radius:4px;background:rgba(30,41,59,0.7);border:1px solid #334155;">
@@ -2483,6 +2543,7 @@ if (typeof window !== 'undefined') {
   window.getReforgeMaxAffixTier = getReforgeMaxAffixTier;
   window.getReforgeSlotStates = getReforgeSlotStates;
   window.getEffectiveReforgeAffixes = getEffectiveReforgeAffixes;
+  window.resolveCanonicalReforgeAffix = resolveCanonicalReforgeAffix;
   window.getGenesisEnergy = getGenesisEnergy;
   window.injectGenesisEnergy = injectGenesisEnergy;
   window.canItemBlessRite = canItemBlessRite;

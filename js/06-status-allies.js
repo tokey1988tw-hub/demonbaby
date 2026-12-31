@@ -1262,6 +1262,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         dmg = _allyAtkBuffProcs(ally, dmg, isRanged);   // 🆕 v2.6.9 #1b：攻擊 buff proc（燃燒鬥志/屬性之火/雙重破壞/狂暴/勇猛意志/燃燒擊砍）·狂暴已併入此
         dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率（傭兵物理普攻·與玩家普攻 getPhysicalDmg 一致）
         if (_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.physDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * (1 + _wgAPhys.physDmgPct / 100)));   // ⚔️ v5.1 武器階級傷害倍率（傭兵物理普攻）
+        if (typeof reforgePhysMult === 'function' && d && d.reforgePhysDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * reforgePhysMult(d)));   // 💰 重鑄 4.0：傭兵物理終極增幅獨立乘區（與玩家共用 reforgePhysMult）
         {   // ⚔️ 武器屬性剋制倍率（物理普攻）；不定形的變幻劍對四大屬性一律視為剋制
             let _ecmA = elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e);
             if (((wpn && wpn.counterAllEle) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'counterAllEle'))) && t.e && t.e !== 'none') _ecmA = Math.max(_ecmA, 1.4);
@@ -2005,6 +2006,7 @@ function allyStrikeRoll(ally, t, opts) {
       let _aStatPct = Math.floor(((isRanged ? d.dex : d.str) || 0) / 10) * 10;
       let _aPctMul = 1 + (((isRanged ? d.rangedDmgPct : d.meleeDmgPct) || 0) + _aWpnPct + _aStatPct) / 100;
       if (_aPctMul !== 1) dmg = Math.max(1, Math.floor(dmg * _aPctMul)); }
+    if (typeof reforgePhysMult === 'function' && d && d.reforgePhysDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * reforgePhysMult(d)));   // 💰 重鑄 4.0：傭兵物理終極增幅獨立乘區（連擊/副手/反擊/技能共用）
     if (t && t._earthShatterUntil > state.ticks) dmg = Math.max(1, Math.floor(dmg * 1.20));
     if (ally.cls === 'elf' && ally.elfEle === 'water' && (ally.curHp || 0) >= (ally.mhp || 1) * 0.75) dmg = Math.max(1, Math.floor(dmg * 1.25));
     if (ally.cls === 'dragon' && !isRanged && t && t.weakExpose > 0) {
