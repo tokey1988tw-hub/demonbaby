@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065025,\"version\":\"4.65.25\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.25\",\"manifestSha256\":\"64a538c99754a8da0eb93b078b06b99dd4e79b47395ee41c75c30c53642d5de9\",\"notes\":\"v4.65.25：召喚／寵物流階段 2～3（自動號令、領隊僚寵共享、血統傳承牧場、神話蜥蜴龍蛋保底、4 件傳說/神話寵裝）＋神話武器鍛造鏈全面對齊\"}",
-  "sig": "D6VRDF+Odr1yRq3i2/IOLXo0Mp+nQLsAjZXg0brQg2YxiSll5mIkx1OMrmvdEQyuoOsZBsj/Cv2MPSLbKV2HAg=="
+  "payload": "{\"seq\":4065026,\"version\":\"4.65.26\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.26\",\"manifestSha256\":\"b0ad78bd020d1449f1d99486c8d73fc0d906d6e967d401b8d3934fde47d99c20\",\"notes\":\"v4.65.26：2027 新年限定黑市禮物（1/1～1/3 潘朵拉黑市 0 元領取「新年禮物盒子」，開啟必得【傳說】職業技能自選箱 ×1）\"}",
+  "sig": "TAYGV/+W5Qah4gkba0xNb0j3p5eNuO71BgN9+IJh8SvZhQ7F/bDN3IMDnqotOqF8fU6MiEhhZuMSufD5G6QKDw=="
 }
