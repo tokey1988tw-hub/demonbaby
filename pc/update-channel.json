@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065033,\"version\":\"4.65.33\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.33\",\"manifestSha256\":\"f664aa729110b01de8a649e7b2988c101eac0d75dbee3cd934eb99894086be4e\",\"notes\":\"v4.65.33：修復神話寵武席琳噬魂牙套可強化至+7並補齊缺配方提示\"}",
-  "sig": "5mKafn3B0X3p7xLvHjDqQm7Pb51tWsblW19tGGazl0XJu4ljK3NUWxmys7Rz62DijU4RHBqOovp/4ThsmbTnAg=="
+  "payload": "{\"seq\":4065034,\"version\":\"4.65.34\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.34\",\"manifestSha256\":\"9b4ef53ee0282fe57c3b6bc98ea5310fc256df66ae19c318813161a09bc457c1\",\"notes\":\"v4.65.34：修復鍛造/販賣遺物石蒸發與50%堆疊遺物石突破複製漏洞\"}",
+  "sig": "oQJn5l52M963ne56sV79SFQr7nCfSum0kr5DX/NkC5Iawx+xnDNcIaNzsHWBjzmWnLZZ9QqwLXUw7BwTaoOFCA=="
 }
