@@ -2765,6 +2765,7 @@ function _syncUiConfigToPlayer() {
 }
 
 function saveGame() {
+    if (typeof window !== 'undefined' && window.__fb5RestoreLock) return false;
     if (typeof _itemTransaction !== 'undefined' && _itemTransaction) { _itemTransaction.saveRequested = true; return true; }
     // 死亡狀態不寫檔：避免把 player.dead=true 存進去，導致下次讀檔卡在死亡狀態而不出怪。
     // 一般死亡結算的懲罰固化統一走 saveGameAfterDeath()（只寫安全區存活版快照）。

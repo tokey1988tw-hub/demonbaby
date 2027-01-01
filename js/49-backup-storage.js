@@ -13,20 +13,28 @@
   const QUOTA_BYTES = 5 * 1024 * 1024; // 瀏覽器典型 5MB localStorage 上限
   const WARN_RATIO = 0.75;             // 達 75% (約 3.75MB) 自動警示
 
+  const EXTRA_KEYS = new Set([
+    'lineage_vfx_off',
+    'lineage_vfx_num_off',
+    'inventorySortMode'
+  ]);
   const EXCLUDE_EXACT = new Set([
     'fb5_active_role_sessions_v1',
     'fb5_clan_state_v1_lock',
     'fb5_merc_exp_ledger_lock',
     '__fs_migrated_v1',
-    'lineage_idle_offline_v1_max_seen_ts'
+    'lineage_idle_offline_v1_max_seen_ts',
+    'lineage_idle_item_transaction',
+    'myth_boot_auto_upd_guard'
   ]);
 
   function _isGameStorageKey(k) {
     if (!k || typeof k !== 'string') return false;
     if (EXCLUDE_EXACT.has(k)) return false;
+    if (/^myth_slot_owner_/i.test(k)) return false;
     if (/_lock$/i.test(k)) return false;
     if (/^fb5_repair_backup_/i.test(k)) return false; // 修復暫存快照不打包進備份檔（可在空間工具單獨清理）
-    if (k === 'lineage_wh_grid_v1') return true;
+    if (k === 'lineage_wh_grid_v1' || EXTRA_KEYS.has(k)) return true;
     return /^(lineage_idle_|fb5_|myth_|idle_lineage_|wh_|card|equip_book|misc_book|relic_book|clan|pet)/i.test(k);
   }
 
@@ -123,6 +131,10 @@
   }
 
   function exportFullBackup() {
+    if (typeof _FS !== 'undefined' && _FS) {
+      alert('此安裝版使用獨立檔案儲存，暫不支援瀏覽器全帳號匯出。');
+      return false;
+    }
     const data = collectFullBackupObject();
     if (!data.stats.totalKeys) {
       alert('目前沒有找到任何可備份的遊戲資料。');
@@ -154,7 +166,42 @@
     }
   }
 
+  function _findBadBackupEntry(entries, keys) {
+    for (const k of keys) {
+      const isSlot = /^lineage_idle_save_\d+$/.test(k);
+      const isWh = /^lineage_idle_warehouse(?:_classic)?$/.test(k);
+      if (!isSlot && !isWh) continue;
+      try {
+        let s = entries[k];
+        if (s.startsWith('LZ1:')) {
+          if (typeof LZString === 'undefined' || typeof LZString.decompressFromUTF16 !== 'function') return k;
+          s = LZString.decompressFromUTF16(s.slice(4));
+        }
+        if (!s) return k;
+        if (typeof _saveUnwrap === 'function') {
+          const unwrapped = _saveUnwrap(s);
+          if (unwrapped && unwrapped.signed && !unwrapped.ok) return k;
+          if (unwrapped && typeof unwrapped.payload === 'string') s = unwrapped.payload;
+        }
+        const d = JSON.parse(s);
+        if (!d || typeof d !== 'object') return k;
+        if (isSlot && typeof _validatePortableSave === 'function') _validatePortableSave(d);
+      } catch (e) {
+        return k;
+      }
+    }
+    return null;
+  }
+
   function restoreFullBackupFromJson(rawText) {
+    if (typeof _FS !== 'undefined' && _FS) {
+      return { ok: false, error: '此安裝版使用獨立檔案儲存，暫不支援瀏覽器全帳號還原。' };
+    }
+    try {
+      if (localStorage.getItem('lineage_idle_item_transaction') != null) {
+        return { ok: false, error: '偵測到未完成的物品交易，請先重新載入頁面完成復原後再還原備份。' };
+      }
+    } catch (e) {}
     let parsed;
     try {
       parsed = JSON.parse(rawText);
@@ -168,6 +215,10 @@
     if (!keys.length) {
       return { ok: false, error: '備份檔內沒有有效的遊戲資料條目。' };
     }
+    const badKey = _findBadBackupEntry(parsed.entries, keys);
+    if (badKey) {
+      return { ok: false, error: `備份檔核心資料損毀或校驗未通過（${badKey}），已取消還原，現有存檔完全未變更。` };
+    }
     const slotCnt = keys.filter((k) => /^lineage_idle_save_\d+$/i.test(k)).length;
     const when = parsed.exportedAt ? String(parsed.exportedAt).replace('T', ' ').slice(0, 19) : '未知時間';
     const ok = typeof confirm === 'function'
@@ -178,6 +229,7 @@
     // 完整記憶體快照以支援 100% 失敗回滾
     const beforeMap = new Map();
     const existingGameKeys = [];
+    let mutated = false;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -187,18 +239,31 @@
           beforeMap.set(k, localStorage.getItem(k));
         }
       }
+      if (typeof _lzWorkerRev !== 'undefined' && _lzWorkerRev) {
+        new Set([...existingGameKeys, ...keys]).forEach((k) => { _lzWorkerRev[k] = (_lzWorkerRev[k] || 0) + 1; });
+      }
+      mutated = true;
       // 先清除舊角色／舊資料鍵，避免已刪除角色復活
       for (const k of existingGameKeys) localStorage.removeItem(k);
       for (const k of keys) localStorage.setItem(k, parsed.entries[k]);
+      window.__fb5RestoreLock = true;
       try { if (typeof _lzDecodeCache !== 'undefined' && _lzDecodeCache && _lzDecodeCache.clear) _lzDecodeCache.clear(); } catch (e) {}
       return { ok: true, slotCnt, totalKeys: keys.length };
     } catch (e) {
-      // 寫入失敗（如配額不足）：100% 回滾回原狀
-      try {
-        for (const k of keys) localStorage.removeItem(k);
-        beforeMap.forEach((v, k) => { if (v != null) localStorage.setItem(k, v); });
-      } catch (e2) {}
-      return { ok: false, error: '還原失敗（可能是瀏覽器儲存空間不足），已自動回滾保持原存檔不變：' + (e && e.message ? e.message : String(e)) };
+      // 寫入失敗（如配額不足）：逐鍵嘗試回滾，並誠實回報無法回滾的鍵
+      const failed = [];
+      if (mutated) {
+        for (const k of keys) { try { localStorage.removeItem(k); } catch (e2) {} }
+        beforeMap.forEach((v, k) => {
+          try { if (v != null) localStorage.setItem(k, v); } catch (e2) { failed.push(k); }
+        });
+      }
+      return {
+        ok: false,
+        error: failed.length
+          ? '還原失敗，以下資料未能自動回滾：' + failed.join(', ')
+          : '還原失敗（可能是瀏覽器儲存空間不足），已自動回滾保持原存檔不變：' + (e && e.message ? e.message : String(e))
+      };
     }
   }
 

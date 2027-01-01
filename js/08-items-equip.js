@@ -1499,7 +1499,10 @@ function _shopRefreshWarehouseIfOpen() {
 
 function buyItem(id, qty) {
     if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) { logSys('<span class="text-red-400">找不到此商品資料，無法購買。</span>'); return; }
-    qty = Math.max(1, Math.floor(Number(qty) || 1));   // 數量正規化，至少 1
+    let _rawQty = Number(qty === undefined ? 1 : qty);
+    if (!Number.isFinite(_rawQty) || _rawQty < 1) { logSys('<span class="text-amber-300">請輸入有效的正整數購買數量。</span>'); return; }
+    qty = Math.min(9999, Math.floor(_rawQty));
+    if (!Number.isSafeInteger(qty) || qty < 1) return;
 
     // 箭 / 銀箭：一「份」= 1000，單價固定，qty 代表份數（🚫 v3.2.17 肉已隨舊項圈系統移除）
     let bundle = (id === 'wpn_5')        ? { unit: 100, amount: 1000, n: '箭',   suffix: '根' }
@@ -1507,9 +1510,12 @@ function buyItem(id, qty) {
                : null;
     if (bundle) {
         let cost = shopPrice(bundle.unit) * qty;
+        let totalAmt = bundle.amount * qty;
+        if (!Number.isSafeInteger(cost) || cost < 0 || !Number.isSafeInteger(totalAmt) || totalAmt < 1) return;
         let pay = _shopPayGold(cost);
         if (!pay.ok) { logSys(pay.reason); return; }
-        let _gi = gainItem(id, bundle.amount * qty, true, true);
+        let _gi = null;
+        try { _gi = gainItem(id, totalAmt, true, true); } catch (e) { _gi = null; }
         if (!_gi) {
             _shopRefundGold(pay);
             logSys(`<span class="text-red-400">購買 ${bundle.n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
@@ -1518,7 +1524,7 @@ function buyItem(id, qty) {
             return;
         }
         let whNote = pay.fromWh > 0 ? `（自共同倉庫補扣 ${pay.fromWh.toLocaleString()} 金幣）` : '';
-        logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})${whNote}。`);
+        logSys(`購買了 ${bundle.n} (${totalAmt.toLocaleString()}${bundle.suffix})${whNote}。`);
         if (typeof renderTabs === 'function') renderTabs(true);
         updateUI();
         if (typeof saveGame === 'function') saveGame();
@@ -1529,9 +1535,11 @@ function buyItem(id, qty) {
     // 一般物品：單價 p × 數量
     let p = shopPrice(DB.items[id].p || 0);
     let cost = p * qty;
+    if (!Number.isSafeInteger(cost) || cost < 0) { logSys('<span class="text-amber-300">購買金額超出安全範圍。</span>'); return; }
     let pay = _shopPayGold(cost);
     if (!pay.ok) { logSys(pay.reason); return; }
-    let _gi = gainItem(id, qty, true, true);
+    let _gi = null;
+    try { _gi = gainItem(id, qty, true, true); } catch (e) { _gi = null; }
     if (!_gi) {
         _shopRefundGold(pay);
         logSys(`<span class="text-red-400">購買 ${DB.items[id].n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);

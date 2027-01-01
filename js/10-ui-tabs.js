@@ -3749,16 +3749,16 @@ function autoSellJunk(manual) {   // manual=true → 玩家按「一鍵賣出」
     let toSell = player.inv.filter(i => {
         let d = DB.items[i.id];
         if (i.junk && !i.junkSince) i.junkSince = _now;
-        return i.junk && !i.lock && d && !d.noSell && !(Array.isArray(i.relicStones) && i.relicStones.some(Boolean)) && (manual || (_now - i.junkSince >= _delayMs));
+        return i.junk && !i.lock && d && !d.noSell && !d.noJunk && !(Array.isArray(i.relicStones) && i.relicStones.some(Boolean)) && (manual || (_now - i.junkSince >= _delayMs));
     });
     if (toSell.length === 0) { if (manual) logSys('<span class="text-slate-400">目前沒有標記為廢品的物品可賣出（請先在 武器／防具／道具 分頁用「🗑️ 快速廢品」標記）。</span>'); return; }   // 無廢品→自動靜默、手動給提示
     let totalGold = 0, totalCount = 0;
-    toSell.forEach(i => { let q = Math.min(i.cnt, i._autoSellQty || i.cnt); totalGold += getSellPrice(i) * q; totalCount += q; });
+    toSell.forEach(i => { let _ic = (i.cnt == null ? 1 : Number(i.cnt) || 0); let q = Math.min(_ic, i._autoSellQty || _ic); totalGold += getSellPrice(i) * q; totalCount += q; });
     let _grantSold = toSell.some(i => DB.items[i.id] && DB.items[i.id].grantSkills);
     // ⚠️ uid 精準移除：舊寫法 player.inv.filter(i => i.cnt > 0) 會把「cnt 為 undefined 的舊存檔物品」
     //    連同鎖定件、noSell 任務道具一併靜默刪除，而本函式每 10 秒由 gameLoop 自動跑一次＝無人看管的資料流失。
     let _gone = new Set();
-    toSell.forEach(i => { let q = Math.min(i.cnt, i._autoSellQty || i.cnt); i.cnt -= q; delete i._autoSellQty; if (i.cnt > 0) { i.junk = false; delete i.junkSince; } else _gone.add(i.uid); });
+    toSell.forEach(i => { if (i.cnt == null) i.cnt = 1; let q = Math.min(i.cnt, i._autoSellQty || i.cnt); i.cnt -= q; delete i._autoSellQty; if (i.cnt > 0) { i.junk = false; delete i.junkSince; } else _gone.add(i.uid); });
     if (_gone.size) player.inv = player.inv.filter(i => !_gone.has(i.uid));
     player.gold += totalGold;
     logSys(`<span class="text-amber-300">${manual ? '一鍵賣出' : '系統自動賣出'} ${toSell.length} 件(共 ${totalCount} 個)廢品，獲得 <span class="text-yellow-400 font-bold">${totalGold}</span> 金幣。</span>`);
@@ -4046,6 +4046,10 @@ function sellItem(uid, count, unitPrice) {
     }
     item = player.inv.find(i => i.uid === uid);
     if (!item || item.lock) return;
+    count = Math.floor(Number(count));
+    if (!Number.isSafeInteger(count) || count < 1) return;
+    if (item.cnt == null) item.cnt = 1;
+    unitPrice = getSellPrice(item);
     let _wasGrant = !!(_sd && _sd.grantSkills);   // 賣出授予技能頭盔時需重算
     let sellCount = Math.min(count, item.cnt);
     let totalGot = sellCount * unitPrice;

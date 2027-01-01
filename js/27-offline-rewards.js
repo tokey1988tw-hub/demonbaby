@@ -1879,7 +1879,9 @@
         try { if (typeof renderTabs === 'function') renderTabs(true); } catch (e) {}
         let savedOk = false;
         _offlineInternalSave = true;
-        try { savedOk = _offlineOriginalSaveGame() === true; } finally { _offlineInternalSave = false; }
+        try { savedOk = _offlineOriginalSaveGame() === true; }
+        catch (e) { console.warn('[offline] save failed', e); }
+        finally { _offlineInternalSave = false; }
         _offlineLastBatchSavedOk = savedOk;
         let label = options.label || '離線收益';
         if (!savedOk && typeof logSys === 'function') {
@@ -1934,13 +1936,14 @@
     function _offlineSettleCatchup(elapsedMs, reason) {
         if (_offlineSettling || _offlineLoading || typeof document === 'undefined' || document.hidden) return false;
         if (typeof player === 'undefined' || !player || !player.cls || typeof state === 'undefined' || !state.running) return true;
+        if (player.dead) return true;
         let rawElapsed = Math.max(0, Math.floor(_offlineFinite(elapsedMs, 0)));
         if (rawElapsed < TICK_MS) return true;
         _offlineLastBatchSavedOk = false;
         _offlineSettling = true;
         try {
             let now = _offlineNow();
-            let elapsed = rawElapsed;
+            let elapsed = Math.min(rawElapsed, OFFLINE_MAX_MS);
             let saved = _offlineEnsureState();
             let map = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
             let profile = _offlineProfileForMap(saved, map);

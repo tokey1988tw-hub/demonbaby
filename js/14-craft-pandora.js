@@ -610,6 +610,8 @@ function _keluyaRerenderPreserveScroll() {
     if (newList && prevTop > 0) newList.scrollTop = prevTop;
 }
 
+function _hasStones(it) { return !!it && Array.isArray(it.relicStones) && it.relicStones.some(Boolean); }
+
 function dismantleWeaponByUid(targetUid, qty = 1) {
     if (!targetUid) return false;
     if (!_itemTransaction) {
@@ -645,7 +647,10 @@ function dismantleWeaponByUid(targetUid, qty = 1) {
     let bonusCnt = (it.en || 0) >= 9 ? 1 : 0;   // +9 以上高強化武器每把多返還 1 份精華
     let unitCnt = reward.cnt + bonusCnt;
     let totalCnt = unitCnt * takeCnt;
-    if (takeCnt >= stackCnt) player.inv.splice(idx, 1);
+    if (takeCnt >= stackCnt) {
+        if (typeof rsRecoverStonesOnDestroy === 'function') rsRecoverStonesOnDestroy(it, '分解保石');
+        player.inv = player.inv.filter(i => i.uid !== it.uid);
+    }
     else it.cnt = stackCnt - takeCnt;
     gainItem(reward.id, totalCnt, false, true);
     let rName = (DB.items[reward.id] && DB.items[reward.id].n) || reward.id;
@@ -662,7 +667,7 @@ function dismantleWeaponsByGrade(gradeKey) {
     if (!_itemTransaction) return runItemTransaction('批量武器分解', () => dismantleWeaponsByGrade(gradeKey));
     let meta = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(gradeKey) : null;
     if (!meta || !meta.dismantle) return 0;
-    let cands = getDismantleCandidates().filter(c => c.meta.key === gradeKey && (c.item.en || 0) < 7);
+    let cands = getDismantleCandidates().filter(c => c.meta.key === gradeKey && (c.item.en || 0) < 7 && !_hasStones(c.item));
     if (!cands.length) {
         logSys(`<span class="text-slate-400">背包中沒有可批量分解的未強化（+6 以下）${meta.badge} 武器。</span>`);
         return 0;
@@ -1513,7 +1518,7 @@ function consumeAnyOf(ids, n, minEn) {
     let score = a => (((a.en || 0) * 100) + (a.anc ? 10 : 0) + (a.bless ? 10 : 0) + (a.attr ? 10 : 0) + (a.seteff ? 50 : 0));
     let need = n, _gone = new Set();
     let invStacks = player.inv.filter(i => idSet.has(i.id) && !i.lock && (!_me || (Number(i.en) || 0) >= _me));
-    invStacks.sort((a, b) => score(a) - score(b));
+    invStacks.sort((a, b) => (_hasStones(a) - _hasStones(b)) || (score(a) - score(b)));
     for (let st of invStacks) {
         if (need <= 0) break;
         let d = Math.min(st.cnt || 1, need);
@@ -1522,20 +1527,37 @@ function consumeAnyOf(ids, n, minEn) {
         need -= d;
         if (st.cnt <= 0) _gone.add(st.uid);
     }
-    if (_gone.size) player.inv = player.inv.filter(i => !_gone.has(i.uid));
+    if (_gone.size) {
+        if (typeof rsRecoverStonesOnDestroy === 'function') {
+            for (let st of invStacks) { if (_gone.has(st.uid)) rsRecoverStonesOnDestroy(st, '鍛造保石'); }
+        }
+        player.inv = player.inv.filter(i => !_gone.has(i.uid));
+    }
     if (need > 0) {
         let w = loadWarehouse();
+        if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫資料無法安全讀取，操作已取消。');
+            return;
+        }
         let whStacks = (w.items || []).filter(i => idSet.has(i.id) && !i.lock && (!_me || (Number(i.en) || 0) >= _me));
-        whStacks.sort((a, b) => score(a) - score(b));
+        whStacks.sort((a, b) => (_hasStones(a) - _hasStones(b)) || (score(a) - score(b)));
+        let _whConsumedHosts = [];
         for (let st of whStacks) {
             if (need <= 0) break;
             let d = Math.min(st.cnt || 1, need);
             if (d > 0 && st.bless === true && !st.blessSrc) _craftBlessCount += d;
             st.cnt = (st.cnt || 1) - d;
             need -= d;
+            if (st.cnt <= 0 && _hasStones(st)) _whConsumedHosts.push(st);
         }
         w.items = (w.items || []).filter(i => i.cnt == null || i.cnt > 0);
-        if (!saveWarehouse(w) && _itemTransaction) _itemTransactionAbort('倉庫儲存失敗，操作已取消。');
+        if (!saveWarehouse(w)) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫儲存失敗，操作已取消。');
+            return;
+        }
+        if (_whConsumedHosts.length && typeof rsRecoverStonesOnDestroy === 'function') {
+            for (let host of _whConsumedHosts) rsRecoverStonesOnDestroy(host, '鍛造保石');
+        }
     }
     if (_itemTransaction && need > 0) _itemTransactionAbort('製作材料扣除不足，操作已取消。');
 }

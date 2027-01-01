@@ -1069,6 +1069,7 @@
                     let count = Math.floor(Number(it && it.cnt));
                     if (!Number.isFinite(count) || count < 1) count = it ? 1 : 0;
                     if (!it || it.lock || it.id !== req.id || count < 1 || (typeof isRelicStoneItem === 'function' && isRelicStoneItem(it) && (it.relicStar || 0) > 0)) continue;
+                    if (Array.isArray(it.relicStones) && it.relicStones.some(Boolean)) continue;
                     if (req.en != null && Math.floor(Number(it.en) || 0) !== Math.floor(Number(req.en) || 0)) continue;
                     found = { source: source.name, index: i, item: it, usedKey: usedKey };
                     break;
@@ -1899,6 +1900,20 @@
             if (!_consumeMatchedItems(liveMatch.matches)) {
                 return { commit: false, error: '交付物品時倉庫資料發生變動，請重新開啟黑市確認。' };
             }
+            let _oldTrad = (typeof _tradLootCtx !== 'undefined') ? _tradLootCtx : false;
+            let _granted = null;
+            try {
+                if (typeof _tradLootCtx !== 'undefined') _tradLootCtx = true;
+                _granted = gainItem(live.relicId, 1, true, true, false);
+            } catch (e) {
+                _granted = null;
+            } finally {
+                if (typeof _tradLootCtx !== 'undefined') _tradLootCtx = _oldTrad;
+            }
+            if (!_granted) {
+                _rb();
+                return { commit: false, error: '發放遺物失敗（可能已達持有上限），已退回材料。' };
+            }
             st.boards[slotIndex].contract = null;
             st.boards[slotIndex].cooldownUntil = Date.now() + BOARD_COOLDOWN_MS;
             return { relicId: live.relicId, rollback: _rb };
@@ -1907,15 +1922,6 @@
             _setPandoraNotice('error', result.error || '兌換資料正忙碌，請稍後重試。');
             _rerenderPandora();
             return;
-        }
-        try {
-            let oldTrad = (typeof _tradLootCtx !== 'undefined') ? _tradLootCtx : false;
-            if (typeof _tradLootCtx !== 'undefined') _tradLootCtx = true;
-            try { gainItem(result.relicId, 1, true, true, false); } finally {
-                if (typeof _tradLootCtx !== 'undefined') _tradLootCtx = oldTrad;
-            }
-        } catch (e) {
-            gainItem(result.relicId, 1, true, true, false);
         }
         let d = DB.items[result.relicId];
         _setPandoraNotice('success', `完成遺物布告，獲得${d ? d.n : '遺物'}。第 ${slotIndex + 1} 欄進入 24 小時冷卻。`);

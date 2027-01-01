@@ -596,25 +596,36 @@ function whTxnCommit(w, snap){
     return true;
 }
 // 一鍵存入：背包中「與倉庫現有物品 詞綴+名字+強化值 完全相同」者自動存入（鎖定物品保護、不可存物品略過）
+function _whLoadForTxn() {
+    let w = loadWarehouse();
+    if (!_whLoadOk) { saveWarehouse(w); return null; }
+    return w;
+}
 function whOneClickDeposit(){
     // 🏦 縱深守衛：倉庫只能在安全區使用（浮動視窗曾可被帶進狩獵區；closeNpcInteraction 已補關閉，這裡再擋一層）
     if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) { if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
     let whSigs = new Set(w.items.map(whSig));   // 倉庫現有物品簽章集合
     let deposited = 0, full = false;
-    for(let it of player.inv.slice()){          // 用副本走訪，過程會改動 player.inv
-        if(WH_NO_STORE.includes(it.id)) continue;   // 不可存入
-        if(it.lock) continue;                        // 鎖定物品保護，不自動存入
-        if(!whSigs.has(whSig(it))) continue;         // 倉庫沒有完全相同的 → 跳過
-        let idx = player.inv.findIndex(i => i.uid === it.uid);
-        if(idx < 0) continue;
-        let cur = player.inv[idx];
-        let stack = _whStackFind(w.items, cur);
-        if(!stack && w.items.length >= WH_MAX){ full = true; break; }
-        if(stack){ _whStackAbsorb(stack, cur, cur.cnt); } else { w.items.push(_whClearJunkState(cur)); whSigs.add(whSig(cur)); }
-        player.inv.splice(idx, 1);
-        deposited++;
+    try {
+        for(let it of player.inv.slice()){          // 用副本走訪，過程會改動 player.inv
+            if(WH_NO_STORE.includes(it.id)) continue;   // 不可存入
+            if(it.lock) continue;                        // 鎖定物品保護，不自動存入
+            if(!whSigs.has(whSig(it))) continue;         // 倉庫沒有完全相同的 → 跳過
+            let idx = player.inv.findIndex(i => i.uid === it.uid);
+            if(idx < 0) continue;
+            let cur = player.inv[idx];
+            let stack = _whStackFind(w.items, cur);
+            if(!stack && w.items.length >= WH_MAX){ full = true; break; }
+            if(stack){ _whStackAbsorb(stack, cur, cur.cnt); } else { w.items.push(_whClearJunkState(cur)); whSigs.add(whSig(cur)); }
+            player.inv.splice(idx, 1);
+            deposited++;
+        }
+    } catch (e) {
+        whTxnRestore(_txn);
+        if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">一鍵存入發生異常，已還原背包狀態。</span>');
+        renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return;
     }
     if(!whTxnCommit(w, _txn)){ renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
     renderTabs(true); updateUI();
@@ -634,7 +645,7 @@ function sortWarehouse(){
 function whDeposit(uidv, qty){
     // 🏦 縱深守衛：倉庫只能在安全區使用（浮動視窗曾可被帶進狩獵區；closeNpcInteraction 已補關閉，這裡再擋一層）
     if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) { if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
     let idx = player.inv.findIndex(i => i.uid === uidv);
     if(idx < 0) return;
@@ -644,7 +655,8 @@ function whDeposit(uidv, qty){
     // 🔧 複數物品可選數量：改讀面板「數量」輸入框（取代 prompt）；輸入空或 0 ＝整疊全部
     let total = it.cnt || 1;
     if(qty === undefined){ let _q = _whQtyVal(); qty = (_q > 0) ? _q : total; }
-    qty = Math.max(1, Math.min(total, qty || total));
+    let _qn = Number(qty);
+    qty = (Number.isFinite(_qn) && _qn > 0) ? Math.min(total, Math.max(1, Math.floor(_qn))) : total;
     // 可堆疊(en0未鎖)合併進既有倉庫堆疊不佔新格；否則需有空格
     let stack = _whStackFind(w.items, it);
     if(!stack && w.items.length >= WH_MAX){ logSys(`<span class="text-red-400">倉庫已滿（上限 ${WH_MAX} 格）。</span>`); return; }
@@ -662,7 +674,7 @@ function whDeposit(uidv, qty){
 function whWithdraw(uidv, qty){
     // 🏦 縱深守衛：倉庫只能在安全區使用（浮動視窗曾可被帶進狩獵區；closeNpcInteraction 已補關閉，這裡再擋一層）
     if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) { if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
     let idx = w.items.findIndex(i => i.uid === uidv);
     if(idx < 0) return;
@@ -670,17 +682,18 @@ function whWithdraw(uidv, qty){
     // 🔧 複數物品可選數量：改讀面板「數量」輸入框（取代 prompt·避免手機/GitHub Pages/重複操作時跳出框失效→變成只能一個一個領）；輸入空或 0 ＝整疊全部
     let total = it.cnt || 1;
     if(qty === undefined){ let _q = _whQtyVal(); qty = (_q > 0) ? _q : total; }
-    qty = Math.max(1, Math.min(total, qty || total));
+    let _qn = Number(qty);
+    qty = (Number.isFinite(_qn) && _qn > 0) ? Math.min(total, Math.max(1, Math.floor(_qn))) : total;
     if(qty >= total){          // 全部取出
         w.items.splice(idx, 1);
         if(!it.uid || player.inv.some(x => x.uid === it.uid)) it.uid = uid();
         _whClearJunkState(it);
-        let stack = _whStackFind(player.inv, it);
+        let stack = _whStackFind(player.inv.filter(x => !x.junk), it);
         if(stack) _whStackAbsorb(stack, it, total); else player.inv.push(it);
     } else {                   // 部分取出：倉庫留下剩餘
         it.cnt = total - qty;
         let moved = _whClearJunkState({ ...it, uid: uid(), cnt: qty });
-        let stack = _whStackFind(player.inv, moved);
+        let stack = _whStackFind(player.inv.filter(x => !x.junk), moved);
         if(stack) _whStackAbsorb(stack, moved, qty); else player.inv.push(moved);
     }
     if(!whTxnCommit(w, _txn)){ renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
@@ -697,10 +710,12 @@ function whGold(dir){
     let raw = String(_whGoldInput == null ? '' : _whGoldInput).replace(/[\s,]/g, '').trim();
     let amt = /^\d+$/.test(raw) ? Number(raw) : 0;
     if(!Number.isSafeInteger(amt) || amt <= 0){ if (typeof logSys === 'function') logSys('<span class="text-amber-300">請輸入正整數金幣金額。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
-    if(dir === 'in'){ amt = Math.min(amt, player.gold); player.gold -= amt; w.gold = (w.gold||0) + amt; }
-    else { amt = Math.min(amt, w.gold||0); w.gold -= amt; player.gold += amt; }
+    amt = Math.min(amt, dir === 'in' ? player.gold : (w.gold || 0));
+    if (!(amt > 0)) { if (typeof logSys === 'function') logSys('<span class="text-amber-300">沒有可轉移的金幣。</span>'); return; }
+    if(dir === 'in'){ player.gold -= amt; w.gold = (w.gold||0) + amt; }
+    else { w.gold -= amt; player.gold += amt; }
     if(!whTxnCommit(w, _txn)){ updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
     updateUI();
     renderWarehouseNPC(document.getElementById('interaction-content'));
@@ -753,28 +768,35 @@ function whBatchDeposit() {
         return;
     }
     if (!_whSelInv.size) { logSys('<span class="text-slate-400">請先勾選要存入的背包物品。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
-    let reqQty = _whQtyVal();
+    let _qb = Number(_whQtyVal());
+    let reqQty = (Number.isFinite(_qb) && _qb > 0) ? Math.max(1, Math.floor(_qb)) : 0;
     let moved = 0, skippedFull = 0, skippedNo = 0;
     let selectedUids = Array.from(_whSelInv);
-    for (let uidv of selectedUids) {
-        let idx = player.inv.findIndex(i => i && i.uid === uidv);
-        if (idx < 0) continue;
-        let it = player.inv[idx];
-        if (it.lock || WH_NO_STORE.includes(it.id)) { skippedNo++; continue; }
-        let total = it.cnt || 1;
-        let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
-        let stack = _whStackFind(w.items, it);
-        if (!stack && w.items.length >= WH_MAX) { skippedFull++; continue; }
-        if (qty >= total) {
-            if (stack) _whStackAbsorb(stack, it, total); else w.items.push(_whClearJunkState(it));
-            player.inv.splice(idx, 1);
-        } else {
-            if (stack) _whStackAbsorb(stack, it, qty); else w.items.push(_whClearJunkState({ ...it, uid: uid(), cnt: qty }));
-            it.cnt = total - qty;
+    try {
+        for (let uidv of selectedUids) {
+            let idx = player.inv.findIndex(i => i && i.uid === uidv);
+            if (idx < 0) continue;
+            let it = player.inv[idx];
+            if (it.lock || WH_NO_STORE.includes(it.id)) { skippedNo++; continue; }
+            let total = it.cnt || 1;
+            let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
+            let stack = _whStackFind(w.items, it);
+            if (!stack && w.items.length >= WH_MAX) { skippedFull++; continue; }
+            if (qty >= total) {
+                if (stack) _whStackAbsorb(stack, it, total); else w.items.push(_whClearJunkState(it));
+                player.inv.splice(idx, 1);
+            } else {
+                if (stack) _whStackAbsorb(stack, it, qty); else w.items.push(_whClearJunkState({ ...it, uid: uid(), cnt: qty }));
+                it.cnt = total - qty;
+            }
+            moved++;
         }
-        moved++;
+    } catch (e) {
+        whTxnRestore(_txn);
+        if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">批次存入發生異常，已還原背包狀態。</span>');
+        renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return;
     }
     if (moved <= 0) {
         if (skippedFull > 0) logSys(`<span class="text-red-400">倉庫已滿（上限 ${WH_MAX} 格），未能存入任何物品。</span>`);
@@ -794,32 +816,39 @@ function whBatchWithdraw() {
         return;
     }
     if (!_whSelWh.size) { logSys('<span class="text-slate-400">請先勾選要取出的倉庫物品。</span>'); return; }
-    let w = loadWarehouse();
+    let w = _whLoadForTxn(); if (!w) return;
     let _txn = whTxnSnapshot();
-    let reqQty = _whQtyVal();
+    let _qw = Number(_whQtyVal());
+    let reqQty = (Number.isFinite(_qw) && _qw > 0) ? Math.max(1, Math.floor(_qw)) : 0;
     let moved = 0;
     let movedIds = [];
     let selectedUids = Array.from(_whSelWh);
-    for (let uidv of selectedUids) {
-        let idx = w.items.findIndex(i => i && i.uid === uidv);
-        if (idx < 0) continue;
-        let it = w.items[idx];
-        let total = it.cnt || 1;
-        let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
-        if (qty >= total) {
-            w.items.splice(idx, 1);
-            if (!it.uid || player.inv.some(x => x && x.uid === it.uid)) it.uid = uid();
-            _whClearJunkState(it);
-            let stack = _whStackFind(player.inv, it);
-            if (stack) _whStackAbsorb(stack, it, total); else player.inv.push(it);
-        } else {
-            it.cnt = total - qty;
-            let chunk = _whClearJunkState({ ...it, uid: uid(), cnt: qty });
-            let stack = _whStackFind(player.inv, chunk);
-            if (stack) _whStackAbsorb(stack, chunk, qty); else player.inv.push(chunk);
+    try {
+        for (let uidv of selectedUids) {
+            let idx = w.items.findIndex(i => i && i.uid === uidv);
+            if (idx < 0) continue;
+            let it = w.items[idx];
+            let total = it.cnt || 1;
+            let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
+            if (qty >= total) {
+                w.items.splice(idx, 1);
+                if (!it.uid || player.inv.some(x => x && x.uid === it.uid)) it.uid = uid();
+                _whClearJunkState(it);
+                let stack = _whStackFind(player.inv.filter(x => !x.junk), it);
+                if (stack) _whStackAbsorb(stack, it, total); else player.inv.push(it);
+            } else {
+                it.cnt = total - qty;
+                let chunk = _whClearJunkState({ ...it, uid: uid(), cnt: qty });
+                let stack = _whStackFind(player.inv.filter(x => !x.junk), chunk);
+                if (stack) _whStackAbsorb(stack, chunk, qty); else player.inv.push(chunk);
+            }
+            movedIds.push(it.id);
+            moved++;
         }
-        movedIds.push(it.id);
-        moved++;
+    } catch (e) {
+        whTxnRestore(_txn);
+        if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">批次取出發生異常，已還原背包狀態。</span>');
+        renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return;
     }
     if (moved <= 0) { logSys('<span class="text-slate-400">沒有可取出的勾選物品。</span>'); return; }
     if (!whTxnCommit(w, _txn)) { renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
@@ -1138,6 +1167,9 @@ function trialQtyVal() { let el = document.getElementById('trial-qty'); let v = 
 //    （席琳詞綴 v3.1.68 起改由遺骸系統承載·gainItem 也已不讀 _forceSherineSet）→ 整段連同參數一併刪除，
 //    避免維護者照著這段死碼推論「席琳兌換還在運作」。既有呼叫點多傳的引數 JS 會自動忽略，無相容性問題。
 function trialRun(reqs, rewardId) {
+    if (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function') {
+        return runItemTransaction('試煉兌換', () => trialRun(reqs, rewardId));
+    }
     let norm = reqs.map(r => Array.isArray(r) ? r : [r, 1]);
     let maxN = Math.min.apply(null, norm.map(p => Math.floor(questCountId(p[0]) / (p[1] || 1))));
     if (!isFinite(maxN)) maxN = 0;
@@ -1309,6 +1341,9 @@ function renderIoExchange(div) {
 function doIoExchange(remId) {
     if (player && player.classicMode) return 0;
     if (!SHERINE_REMAINS.some(r => r.id === remId)) return 0;
+    if (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function') {
+        return runItemTransaction('伊奧兌換', () => doIoExchange(remId));
+    }
     let qtyInput = (typeof document !== 'undefined') ? document.getElementById(`io-qty-${remId}`) : null;
     let qty = Math.max(1, parseInt(qtyInput && qtyInput.value) || 1);
     let have = questCountId('sherine_crystal');   // 🔧 含共用倉庫
@@ -1330,6 +1365,9 @@ function doIoExchange(remId) {
 }
 function doIoTargetedExchange(remIdArg, groupArg, qtyArg) {
     if (typeof player === 'undefined' || !player || player.classicMode) return 0;
+    if (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function') {
+        return runItemTransaction('伊奧定向鑄造', () => doIoTargetedExchange(remIdArg, groupArg, qtyArg));
+    }
     let remId = remIdArg || _ioTargetRem;
     let group = groupArg || _ioTargetGroup;
     if (!SHERINE_REMAINS.some(r => r.id === remId)) return 0;
