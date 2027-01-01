@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065027,\"version\":\"4.65.27\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.27\",\"manifestSha256\":\"6152f60faef0577438e8dc055640af20ec32d1df1deb17bb6dc47e6644862f5c\",\"notes\":\"v4.65.27：重製誤植之 3 把劍士單手劍圖示（緋紅決鬥名劍／艾斯帕達聖劍／西洋短劍）＋同步手機版對話框修復版號\"}",
-  "sig": "6eNiEScUEeZhGxSgIejE3LwuECKIbS+dpwdrWBEaYIgyGaFg3CwJTun6g/PQfN6u2X7B+JsLwaRDa1pZJXE7CQ=="
+  "payload": "{\"seq\":4065028,\"version\":\"4.65.28\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.28\",\"manifestSha256\":\"43f05a94168203667de9c7088140687d0bb5eceb4e7b6a2265dceb25b83220be\",\"notes\":\"v4.65.28：緊急修復 settleDeadMobs() 誤傳未定義變數 mob 導致每 tick 報錯與補跑熔斷\"}",
+  "sig": "O4hRnD1ZT6wLskAXNugVlC0Ehtz2ToFbNMqnYRlHUhAUJcoUaczqgcQIVFggRJi0/Fqe2owPenFpxZuFUVuUAg=="
 }
