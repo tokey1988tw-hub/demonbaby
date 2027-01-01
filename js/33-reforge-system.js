@@ -1066,6 +1066,7 @@ function getBlessTransferCandidates(targetItem) {
     if (it.uid === targetItem.uid) return false;
     if (it.bless !== true || it.blessSrc) return false;   // 🔒 僅限天然祝福（rite/transfer 不可當祭品）
     if (Array.isArray(it.relicStones) && it.relicStones.length > 0) return false;   // 🔒 保護已鑲嵌遺物石之裝備
+    if ((_getReforgePendingRaw() || {}).uid === it.uid) return false;   // 🔒 保護尚有待確認重鑄結果之裝備
     if (getItemReforgeType(it) !== tType) return false;
     if (getReforgeGrade(it) !== tGrade) return false;
     return true;
@@ -1667,14 +1668,18 @@ function _reforgePendingHasRare(pending) {
   return false;
 }
 
-function _confirmOverwriteRarePending(currentItemUid) {
+function _confirmOverwriteRarePending(currentItemUid, willWrite) {
   let curPending = _getReforgePendingRaw();
-  if (!curPending || !_reforgePendingHasRare(curPending)) return true;
-  if (typeof confirm !== 'function') return true;
+  if (!curPending) return true;
   let sameItem = curPending.uid === currentItemUid;
+  let isRare = _reforgePendingHasRare(curPending);
+  if (!sameItem && !willWrite) return true;
+  if (sameItem && !isRare) return true;
+  if (typeof confirm !== 'function') return true;
+  let tag = isRare ? '【神話／創世】' : '尚未決定的';
   let msg = sameItem
-    ? '此裝備尚有未套用的【神話／創世】待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？'
-    : '另一件裝備（含已卸下裝備）尚有未套用的【神話／創世】待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？';
+    ? '此裝備尚有未套用的' + tag + '待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？'
+    : '另一件裝備（含已卸下裝備）尚有未套用的' + tag + '待確認重鑄詞綴！\n繼續重鑄將會覆蓋並遺失該次結果，確定要繼續嗎？';
   return !!confirm(msg);
 }
 
@@ -1836,9 +1841,13 @@ function executeReforgingAction() {
     return false;
   }
 
-  let itemUid = item.uid || item.id;
+  let hadUid = !!item.uid;
+  _ensureItemUid(item);
+  let _pdPre = _getReforgePendingRaw();
+  if (!hadUid && _pdPre && _pdPre.uid === item.id && _pdPre.itemId === item.id) _pdPre.uid = item.uid;
+  let itemUid = item.uid;
   let pendingAtClick = _getReforgePendingRaw();
-  if (!_confirmOverwriteRarePending(itemUid)) return false;
+  if (!_confirmOverwriteRarePending(itemUid, !!(item.reforgeAffixes && item.reforgeAffixes.length))) return false;
 
   const _run = () => {
     // 🛡️ 鎖內重驗（M-1）：防止非同步排隊雙擊以過期 pending、鎖定倍率或受限檔位執行
@@ -1885,7 +1894,7 @@ function executeReforgingAction() {
     } else {
       item.reforgeAffixes = cleanAffixes;
       delete item.reforgeActiveSlots;
-      _setReforgePending(null);
+      if ((_getReforgePendingRaw() || {}).uid === itemUid) _setReforgePending(null);
       if (typeof playSfx === 'function') {
         if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
           try { playSfx('enchant'); } catch (e) {}
@@ -1936,9 +1945,13 @@ function executeAutoReforgeAction() {
     return false;
   }
 
-  let itemUid = item.uid || item.id;
+  let hadUid = !!item.uid;
+  _ensureItemUid(item);
+  let _pdPre = _getReforgePendingRaw();
+  if (!hadUid && _pdPre && _pdPre.uid === item.id && _pdPre.itemId === item.id) _pdPre.uid = item.uid;
+  let itemUid = item.uid;
   let pendingAtClick = _getReforgePendingRaw();
-  if (!_confirmOverwriteRarePending(itemUid)) return false;
+  if (!_confirmOverwriteRarePending(itemUid, !!(item.reforgeAffixes && item.reforgeAffixes.length))) return false;
 
   let maxRolls = Math.max(1, Math.min(100, Math.floor(Number(_reforgeAutoMaxRolls) || 20)));
 
@@ -1965,6 +1978,10 @@ function executeAutoReforgeAction() {
       if (_reforgeHitTarget(lastAffixes, targetTier, lastAffixes._lockedPos)) {
         hit = true;
         stopReason = '命中目標品階';
+        break;
+      }
+      if (lastAffixes && lastAffixes._pityTriggered) {
+        stopReason = '觸發保底';
         break;
       }
     }
@@ -1995,7 +2012,7 @@ function executeAutoReforgeAction() {
     } else {
       item.reforgeAffixes = cleanAffixes;
       delete item.reforgeActiveSlots;
-      _setReforgePending(null);
+      if ((_getReforgePendingRaw() || {}).uid === itemUid) _setReforgePending(null);
     }
 
     if (typeof playSfx === 'function') {

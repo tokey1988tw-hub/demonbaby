@@ -241,11 +241,11 @@ function cmdMarkActive(until, now, maxDur) {
     let left = (Number(until) || 0) - (Number(now) || 0);
     return left > 0 && left <= (Number(maxDur) || 60);
 }
-function applyCompanionFinalIncomingDmg(target, dmg, attacker, isMelee, ele) {
+function applyCompanionFinalIncomingDmg(target, dmg, attacker, isMelee, ele, opts) {
     let d = Math.max(1, Math.floor(Number(dmg) || 1));
     if (!target) return d;
     if (typeof egProcessMobIncomingDmg === 'function') {
-        return egProcessMobIncomingDmg(target, d, attacker || (typeof player !== 'undefined' ? player : null), !!isMelee, ele || 'none');
+        return egProcessMobIncomingDmg(target, d, attacker || (typeof player !== 'undefined' ? player : null), !!isMelee, ele || 'none', false, opts);
     }
     if (typeof bossApplyResilienceCap === 'function') {
         return bossApplyResilienceCap(target, d);
@@ -552,7 +552,7 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             let _dmg2 = _tpCfg ? (_tpCfg.val2 || 0) : Math.min(10, Number(aff.val2) || 0);
             d.extraHit += svFlat(_hitV);
             if (item) {
-                let _pts = Math.min(28, Math.round(_penV * rm));
+                let _pts = Math.min(28, Math.round((Number(_penV) || 0) * rm));
                 item.hardSkinPenPts = Math.max(item.hardSkinPenPts || 0, _pts);
                 item.hardSkinIgnorePct = item.hardSkinPenPts / 100;
             }
@@ -688,7 +688,7 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
             d.meleeCrit = _addDec(d.meleeCrit, _cr, 100);
             d.rangedCrit = _addDec(d.rangedCrit, _cr, 100);
             d.magicCrit = _addDec(d.magicCrit, _cr, 100);
-            d.meleeCritDmg += _cd; d.rangedCritDmg += _cd; d.magicCritDmg += _cd;
+            d.meleeCritDmg += _cd; d.rangedCritDmg += _cd; d.magicCritDmg = (d.magicCritDmg || 0) + _cd;
             refOff.mCrit = _addDec(refOff.mCrit, _cr, 100);
             refOff.rCrit = _addDec(refOff.rCrit, _cr, 100);
             refOff.magCrit = _addDec(refOff.magCrit, _cr, 100);

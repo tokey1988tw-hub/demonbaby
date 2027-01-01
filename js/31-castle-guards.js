@@ -305,6 +305,9 @@ function guardAttackOnce(s, d, t) {
         dmg = applyHardSkinToDmg(dmg, t, { persistentPen: getSummonPetHardPen(player), activePen: 0 }).dmg;
     }
     dmg += (typeof traumaPhysicalBonus === 'function') ? traumaPhysicalBonus(t) : 0;
+    if (typeof applyCompanionFinalIncomingDmg === 'function') {
+        dmg = applyCompanionFinalIncomingDmg(t, dmg, player, true, 'none', { isMagic: false, noReflect: true });
+    }
     if (typeof markBossPhysicalHit === 'function') markBossPhysicalHit(t);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);
     logCombat(`<span class="text-cyan-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg}${r === 20 ? '（重擊）' : ''} 點傷害。`, 'player');

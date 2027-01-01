@@ -306,11 +306,18 @@ function useDragonWardPotion(item) {
   const targetKey = 'dragonward_' + d.wardEle;
   const dur = Math.max(60, Math.floor(Number(d.wardDur) || 1800));
   const bonus = Math.max(1, Math.floor(Number(d.wardBonus) || 10));
+  const idx = Array.isArray(player.inv)
+    ? player.inv.findIndex(i => i && i.uid === item.uid && i.id === item.id)
+    : -1;
+  if (idx < 0) return false;
+  item = player.inv[idx];
+  const have = Math.floor(Number(item.cnt == null ? 1 : item.cnt));
+  if (!(have >= 1)) return false;
   // 四龍護佑同時僅能存在一種；同種重複飲用刷新時間
   wardKeys.forEach(k => { player.buffs[k] = 0; });
   player.buffs[targetKey] = dur;
-  item.cnt = (item.cnt || 1) - 1;
-  if (item.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== item.uid);
+  item.cnt = have - 1;
+  if (item.cnt <= 0) player.inv.splice(idx, 1);
   if (typeof logSys === 'function') {
     logSys(`<span class="${d.c || 'text-amber-300'} font-bold">🐉 飲用了【${d.n}】！</span>獲得 ${Math.round(dur / 60)} 分鐘 ${eleLabels[d.wardEle] || '屬性抗性'} +${bonus}（四龍護佑互斥）。`);
   }
@@ -340,7 +347,12 @@ function executeDragonFuelCraft(idx, rawQty) {
   }
   let r = DRAGON_FUEL_RECIPES[idx];
   if (!r || !DB || !DB.items || !DB.items[r.result]) return false;
-  let qty = Math.max(1, Math.min(99, Math.floor(Number(rawQty) || 1)));
+  const _nQty = rawQty === undefined ? 1 : Number(rawQty);
+  if (!Number.isInteger(_nQty) || _nQty < 1) {
+    if (typeof alertSysMsg === 'function') alertSysMsg('請輸入正整數數量。');
+    return false;
+  }
+  let qty = Math.min(99, _nQty);
   let needFuel = (r.fuelCost || 0) * qty;
   let needGold = (r.gold || 0) * qty;
   if (getFurnaceFuel(player) < needFuel) {
@@ -586,7 +598,8 @@ function getFurnaceEssence(p) {
 function addFurnaceFuel(amount, p) {
   let f = ensureFurnaceState(p);
   if (!f) return 0;
-  let add = Math.max(0, Math.floor(Number(amount) || 0));
+  const _an = Number(amount);
+  let add = Number.isFinite(_an) ? Math.max(0, Math.floor(_an)) : 0;
   if (add <= 0) return 0;
   let before = f.fuel;
   f.fuel = Math.min(FURNACE_FUEL_CAP, f.fuel + add);
@@ -692,8 +705,13 @@ function _furnaceTx(label, fn) {
     _furnaceBusy = false;
     if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
   };
+  if (typeof runItemTransaction !== 'function') {
+    if (typeof alertSysMsg === 'function') alertSysMsg('系統尚未就緒。');
+    done();
+    return false;
+  }
   try {
-    const res = (typeof runItemTransaction === 'function') ? runItemTransaction(label, fn) : fn();
+    const res = runItemTransaction(label, fn);
     if (res && typeof res.then === 'function') return res.finally(done);
     done();
     return res;
@@ -886,7 +904,7 @@ function executeFurnaceExchange(itemId) {
     return false;
   }
   // 🛡️ P1-8：「最大」模式或大額兌換二次確認，防止手滑花光所有精粹
-  if (_furnaceExchangeMaxMode && qty > 1 && typeof confirm === 'function') {
+  if (qty > 1 && typeof confirm === 'function') {
     if (!confirm(`確定消耗 ◆ ${totalCost.toLocaleString()} 精粹，一次兌換【${rate.name}】×${qty} 嗎？`)) return false;
   }
 
@@ -949,12 +967,13 @@ function toggleFurnaceItemLock(itemId) {
 function setFurnaceKeepDefault(val) {
   let f = ensureFurnaceState(player);
   if (!f) return;
-  // 🛡️ P1-3：清空輸入框不可自動歸 0（防止意外把保留量清空後全熔）
-  if (val === null || val === undefined || String(val).trim() === '') {
+  // 🛡️ P1-3：清空輸入框或無效數值不可自動歸 0（防止意外把保留量清空後全熔）
+  const _kNum = Number(val);
+  if (val === null || val === undefined || String(val).trim() === '' || !Number.isInteger(_kNum) || _kNum < 0) {
     if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
     return;
   }
-  let n = Math.max(0, Math.min(99999, Math.floor(Number(val) || 0)));
+  let n = Math.min(99999, _kNum);
   f.keepDefault = n;
   if (typeof saveGame === 'function') saveGame();
   if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();

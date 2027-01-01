@@ -148,13 +148,12 @@ function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff, attac
         let prof = getWeaponSunderProfile(_wd, wpnId, suppressEff);
         let appliedSpecial = false;
         if (prof && (prof.chance >= 1 || Math.random() < prof.chance)) {
-            applyMobSunder(target, prof.stacks, {
+            appliedSpecial = applyMobSunder(target, prof.stacks, {
                 sourceKey: _atkKey + ':' + prof.key,
                 actionId: _actId,
                 cap: prof.cap,
                 icdTicks: prof.icdTicks
-            });
-            appliedSpecial = true;
+            }) > 0;
         }
         if (!appliedSpecial && basic && prof && prof.key !== 'basic') {
             applyMobSunder(target, 1, {
@@ -1151,7 +1150,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
         if (ally._lrCallAdvMult > 1) dmg = Math.max(1, Math.floor(dmg * ally._lrCallAdvMult));   // 👑 v6.2 進階呼喚盟友 1.5 倍齊射
         { let _ocAM0 = (typeof allyAspdOverclock === 'function') ? allyAspdOverclock(ally, false) : null; if (_ocAM0 && _ocAM0.magicDmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAM0.magicDmgMult)); }   // ⚡ v4.5 法師傭兵微幅超頻增傷（上限 +12%）
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic');
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic', false, { isMagic: true });
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
         t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = 'magic'; mobWake(t);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'magic', ally);   // 🌑 v3.4.14 血壁空間：法師光箭普攻主擊＝魔法反射（普攻主擊反射·玩家傭兵一致）
@@ -1297,7 +1296,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (wpn && wpn.selfBreakProc && Math.random() < 0.03) { dmg = Math.max(1, Math.floor(dmg * 1.5)); if (!ally.statuses) ally.statuses = {}; ally.statuses.broken = (wpn.selfBreakProc.dur || 5) * 10; }   // 🐍 v3.1.76 特產易碎泥偶（傭兵）：3% 傷害×1.5＋自身壞物術（期間傷害-20%·鏡像玩家 js/04:122）
         if (ally.d && ally.d.instakillFull && t.curHp === t.hp) { let _rif = mapState.mobs.findIndex(m => m && m.uid === t.uid); if (_rif !== -1 && tryInstakill(t, { p: ally.d.instakillFull, tag: null }, `【協力·${ally._allyName}】隱蔽的死亡草葉`, _rif)) return; }   // 🏺 v3.1.76 隱蔽的死亡草葉（傭兵）：命中滿血非BOSS怪機率即死（鏡像玩家 js/04:72）
         markBossPhysicalHit(t);
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !isRanged, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally));
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !isRanged, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), false, { isMagic: false });
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
         t.curHp -= dmg; t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); mobWake(t);
         if (((wpn && wpn.bonespike) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'bonespike'))) && (t._bonespike || 0) > 0 && t.curHp > 0) { let _bs = t._bonespike * 20; t._bonespike = 0; t.curHp -= _bs; t._spellHurt = true; mobWake(t); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【協力·${ally._allyName}·骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓＋💎遺物石（傭兵）：一般攻擊引爆所有骨刺（每層 20 固定傷害）
@@ -1314,7 +1313,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (wpn && wpn.procBurn && t.curHp > 0 && (wpn.procBurn.magicHit ? allyAbnormalMagicHit(ally, t) : (!wpn.procBurn.rate || Math.random() * 100 < wpn.procBurn.rate))) t._burnDot = { left: (wpn.procBurn.dur || 6) * 10, dmg: wpn.procBurn.dmg || 10, tick: (wpn.procBurn.tick || 1) * 10, src: _dpsAllySrc(ally) };   // 🏺 熔岩灼燒的雙拳（傭兵鏡像玩家）：命中附加灼燒 DoT；🎯 DPS 歸該傭兵；🔥 v3.7.54 magicHit 改用該傭兵的等級／魔法命中
         if (wpn && wpn.procPoisonPct && t.curHp > 0 && dmg > 0) { if (!t.st) t.st = newMobStatus(); let _ppd = Math.max(1, Math.floor(dmg * (wpn.procPoisonPct.pct || 50) / 100)); t.st.poison = (wpn.procPoisonPct.dur || 6) * 10; t.st.poisonTick = 10; t.st.poisonStacks = 1; t.st.poisonUnit = _ppd; t.st.poisonDmg = _ppd; t.st.poisonSrc = _dpsAllySrc(ally); }   // 🌅 遺物 毒鵺的黑尾（傭兵鏡像玩家）：命中附加「每秒該次傷害 pct%」中毒（最多 1 層·刷新覆蓋）
         if (wpn && wpn.windbladeProc && t.curHp > 0 && Math.random() * 100 < wpn.windbladeProc) { t.bleeds = t.bleeds || []; t._bleedCap = Math.max(t._bleedCap || 0, 5); while (t.bleeds.length >= t._bleedCap) t.bleeds.shift(); t.bleeds.push({ dmg: 10, ticksLeft: 60 }); t._bleedSrc = _dpsAllySrc(ally); }   // 🏺 v3.6.44 疾風拳刃（傭兵鏡像）：3% 風刃出血（每秒 10 點·6 秒）
-        if (wpn && wpn.hardskinFireProc && t.curHp > 0 && _hsT > 0) { let _hf = Math.max(1, Math.floor(Math.max(1, t.curHp * 0.01) * elementCounterMult('fire', t.e))); t.curHp -= _hf; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, _hf, 'magic'); t.justHit = 'fire'; t._spellHurt = true; }   // 🏺 v3.6.44 業火鍛造鎚（傭兵鏡像）：命中有硬皮敵人→額外剩餘 HP 1% 火魔傷
+        if (wpn && wpn.hardskinFireProc && t.curHp > 0 && _hsT > 0 && !(typeof isSiegeMob === 'function' && isSiegeMob(t))) { let _hfRaw = Math.max(1, t.curHp * 0.01) * elementCounterMult('fire', t.e); let _hf = (typeof resolveProcDmg === 'function') ? resolveProcDmg(t, _hfRaw, ally, 'fire') : Math.max(1, Math.floor(_hfRaw)); if (_hf > 0) { t.curHp -= _hf; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, _hf, 'magic'); t.justHit = 'fire'; t._spellHurt = true; } }   // 🏺 v3.6.44 業火鍛造鎚（傭兵鏡像）：命中有硬皮敵人→額外剩餘 HP 1% 火魔傷（豁免建築並過韌性軟上限）
         if (wpn && wpn.hpOnHit && dmg > 0 && !ally._downed) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + wpn.hpOnHit);   // 🏺 v3.6.44 嗜血騎士的雙刀（傭兵鏡像）：命中恢復 HP
         if (wpn && wpn.hasteStrike && ally.buffs && ally.buffs.haste > 0) { ally.buffs.haste = 0; try { _allyLevelRecompute(ally); } catch (e) {} }   // 🏺 v3.1.76 殺人蜂的尾刺（傭兵）：一般攻擊命中時失去加速狀態（鏡像玩家 js/04:148）
         if (ally._setDragonblood2 && dmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(dmg * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));   // 🐉 v2.6.9 #1b 龍血2/5（傭兵）：造成物理傷害吸血2%（自身HP<50%→6%）·回復戰鬥HP(curHp)
@@ -1543,7 +1542,7 @@ function allyCastMagic(ally, sk) {
         // 🔮 攻擊技能下拉選單可選的一般傷害法術，不觸發幻覺2/5與5/5（鏡像玩家 castSkill）
         if (sk.hpCost && ally._setDragonblood5) totalDmg = Math.max(1, Math.floor(totalDmg * 1.28));   // 🐉 v3.1.78 龍血5/5（傭兵）：HP消耗技傷害+28%（傷害魔法·鏡像玩家 js/07）
         { let _ocAM = (typeof allyAspdOverclock === 'function') ? allyAspdOverclock(ally, false) : null; if (_ocAM && _ocAM.magicDmgMult > 1) totalDmg = Math.max(1, Math.floor(totalDmg * _ocAM.magicDmgMult)); }   // ⚡ v4.5 傭兵法術微幅超頻增傷（上限 +12%）
-        if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, ally, false, (sk && sk.ele) || 'magic');
+        if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, ally, false, (sk && sk.ele) || 'magic', false, { isMagic: true });
         else if (typeof bossApplyResilienceCap === 'function') totalDmg = bossApplyResilienceCap(t, totalDmg);
         t.curHp -= totalDmg;
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, totalDmg);
@@ -1554,7 +1553,7 @@ function allyCastMagic(ally, sk) {
         mobWake(t);
         if (typeof playSpellFx === 'function') { try { playSpellFx(sk.n, t, ally); } catch (e) {} }   // 🎬 傭兵傷害法術：以傭兵 sprite 作為特效施法者
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, totalDmg, 'magic', ally);   // 🌑 v3.4.14 血壁空間：傭兵傷害魔法技能（單體/全體）＝魔法反射（鏡像玩家 js/07 傷害魔法分支）
-        if (sk.lifesteal && totalDmg > 0) { let h = Math.min(totalDmg, (ally.mhp || 0) - (ally.curHp || 0)); if (h > 0) { ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + h); logCombat(`<span class="text-emerald-300 font-bold">【協力·${ally._allyName}】</span>吸取了 ${h} 點生命。`, 'heal', 'mercenary'); } }   // 🩸 v2.6.18 #中：吸血魔法（寒冷戰慄/吸血鬼之吻 lifesteal）回復戰鬥HP(curHp)，比照玩家 castSkill 624；上限本次傷害或缺血較小者
+        if (sk.lifesteal && totalDmg > 0 && !ally._downed) { let h = Math.min(totalDmg, (ally.mhp || 0) - (ally.curHp || 0)); if (h > 0) { ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + h); logCombat(`<span class="text-emerald-300 font-bold">【協力·${ally._allyName}】</span>吸取了 ${h} 點生命。`, 'heal', 'mercenary'); } }   // 🩸 v2.6.18 #中：吸血魔法（寒冷戰慄/吸血鬼之吻 lifesteal）回復戰鬥HP(curHp)，比照玩家 castSkill 624；上限本次傷害或缺血較小者
         // 🔮 白鳥 5/5：傭兵「施放傷害魔法技能」不觸發脆弱（2026-06 用戶要求：只有一般攻擊/基礎普攻才觸發）；基礎普攻(法師光箭/幻術士奇古獸/物理 on-hit)仍於各自路徑套用脆弱
         texts.push(`<span class="${getMobColor(t.lv)}">${t.n}</span> ${totalDmg}${isCrit?'(爆)':''}`);
     });
@@ -1787,14 +1786,16 @@ function allyCastLrActiveSkill(ally, sk) {
             m.justHit = 'normal';
         }
 
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ally, !isMagic, isMagic ? (sk.ele || 'none') : (typeof getWpnEle === 'function' ? getWpnEle(ally.eq ? ally.eq.wpn : null, (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null, ally) : 'none'));
+        let _lrWpn = (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null;
+        let _lrRng = !isMagic && !!(_lrWpn && (_lrWpn.isBow || _lrWpn.ranged));
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ally, !isMagic && !_lrRng, isMagic ? (sk.ele || 'none') : (typeof getWpnEle === 'function' ? getWpnEle(ally.eq ? ally.eq.wpn : null, _lrWpn, ally) : 'none'), false, { isMagic: !!isMagic });
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
         dmg = Math.max(0, Number(dmg) || 0);
         m.curHp -= dmg;
         totalDmg += dmg;
         if (typeof mobWake === 'function') mobWake(m);
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, m, dmg);
-        if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, isMagic ? 'magic' : 'melee', ally);
+        if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, isMagic ? 'magic' : (_lrRng ? 'ranged' : 'melee'), ally);
 
         // 附加各 R 技專屬減益／控制效果（與 43-lineage-r-skills.js 欄位完全一致）
         if (kind === 'mage_frost_comet') {
@@ -2772,9 +2773,9 @@ function allyFencerAct(ally) {
                         : (65 + (ally.lv || 1) * 1.4 + ((d.meleeDmg || 0) + (d.extraDmg || 0)) * 1.5) * (allyHasMastery(ally, 'f_flame') ? 1.45 : 1.0);
                     let _tot = 0;
                     targets.forEach(m => {
-                        if (!m || m.curHp <= 0 || m._dead) return;
+                        if (ally._downed || (ally.curHp || 0) <= 0 || !m || m.curHp <= 0 || m._dead) return;
                         let dmg = Math.max(1, Math.floor(_base * elementCounterMult('fire', m.e) * fragileMult(m) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
-                        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ally, true, 'fire');
+                        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ally, true, 'fire', false, { isMagic: false });
                         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
                         m.curHp -= dmg; m.justHit = 'fire'; _tot += dmg; mobWake(m);
                         if (typeof playSpellFx === 'function') { try { playSpellFx(_fxKey, m, ally); } catch(e){} }
@@ -2783,7 +2784,7 @@ function allyFencerAct(ally) {
                         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, 'melee', ally);
                     });
                     if (sk.fencerAtk === 'espada' && sk.domainDur) { ally.buffs = ally.buffs || {}; ally.buffs.sk_fencer_espada = sk.domainDur; }
-                    if (_tot > 0 && ally.skills && ally.skills.includes('sk_fencer_inf_blood')) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * 0.03)));
+                    if (!ally._downed && _tot > 0 && ally.skills && ally.skills.includes('sk_fencer_inf_blood')) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * 0.03)));
                     logCombat(`<span class="font-bold" style="color:${sk.fencerAtk === 'espada' ? '#c084fc' : '#fb923c'};">【協力·${ally._allyName}·${sk.n}】</span>劍氣橫掃全場，共造成 ${_tot} 點傷害！`, 'player-special');
                     targets.forEach(m => { if (m && m.curHp <= 0 && !m._dead) { let i = mapState.mobs.findIndex(x => x && x.uid === m.uid); if (i !== -1) killMob(i); } });
                     renderMobs();
@@ -2793,7 +2794,7 @@ function allyFencerAct(ally) {
                 ally.mp -= cost; allyManaMasteryRefund(ally, cost);
                 let _hits = sk.hits || 1, _tot = 0;
                 for (let _h = 0; _h < _hits; _h++) {
-                    if (!t || t.curHp <= 0) break;
+                    if (ally._downed || (ally.curHp || 0) <= 0 || !t || t.curHp <= 0) break;
                     let baseRoll = roll(1, t.s === 'L' ? (wpn.dmgL || 8) : (wpn.dmgS || 8)) + (d.meleeDmg || 0) + (d.extraDmg || 0);
                     let _mult = (sk.mult || 1.5) * (allyHasMastery(ally, 'f_blade') ? 1.20 : 1.0);
                     if (sk.execPct && t.mhp > 0 && (t.curHp / t.mhp) < sk.execPct) _mult *= (sk.execBonus || 1.35);
@@ -2808,17 +2809,19 @@ function allyFencerAct(ally) {
                         _hsF = Math.max(1, Math.floor(_hsF * (1 + ally.eq.wpn.sunderAffix.dmgPct / 100)));
                     }
                     let dmg = Math.max(1, Math.floor(_hsF * fragileMult(t) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
-                    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, 'phys');
+                    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, 'none', false, { isMagic: false });
                     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
                     t.curHp -= dmg; t.justHit = 'magic'; _tot += dmg; mobWake(t);
                     if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg);
                     if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'melee', ally);
                 }
                 if (typeof playSpellFx === 'function') { try { playSpellFx(_fxKey, t, ally); } catch(e){} }
-                if (ally.skills && ally.skills.includes('sk_fencer_inf_blood')) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * 0.03)));
-                if (sk.drainHpPct && _tot > 0) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * sk.drainHpPct)));
-                if (sk.drainMp) ally.mp = Math.min(ally.mmp || 0, (ally.mp || 0) + sk.drainMp);
-                if (sk.healMhpPct && ally.mhp > 0) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(ally.mhp * sk.healMhpPct)));
+                if (!ally._downed && (ally.curHp || 0) > 0) {
+                    if (ally.skills && ally.skills.includes('sk_fencer_inf_blood')) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * 0.03)));
+                    if (sk.drainHpPct && _tot > 0) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(_tot * sk.drainHpPct)));
+                    if (sk.drainMp) ally.mp = Math.min(ally.mmp || 0, (ally.mp || 0) + sk.drainMp);
+                    if (sk.healMhpPct && ally.mhp > 0) ally.curHp = Math.min(ally.mhp, (ally.curHp || 0) + Math.max(1, Math.floor(ally.mhp * sk.healMhpPct)));
+                }
                 if (sk.markDur && t.curHp > 0) t._judgementUntil = state.ticks + sk.markDur;
                 if (sk.crackDur && t.curHp > 0) t._crackUntil = state.ticks + sk.crackDur;
                 if (sk.requiemDur && t.curHp > 0) t._requiemUntil = state.ticks + sk.requiemDur;
@@ -3111,7 +3114,7 @@ function allyCastCrush(ally, sk) {
     dmg = Math.max(1, Math.floor(dmg * fragileMult(t) * illuLvMult(ally) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔮 幻術士(傭兵)等級加成 ×(1+等級/50)；🔧 武器強化 +11~+20 最終倍率
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（粉碎能量）
     dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
-    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic');
+    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic', false, { isMagic: true });
     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
     t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); mobWake(t);
     if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, _rng ? 'ranged' : 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵粉碎能量/骷髏毀壞＝技能直擊反射（鏡像玩家 js/07:572 weaponDmg）
@@ -3157,7 +3160,7 @@ function allyCastSlaughter(ally, sk) {
     let _chain = allyHasMastery(ally, 'k_chainblade');
     let times = sk.hits || 3, total = 0, log = [], applied = false;
     for (let h = 0; h < times; h++) {
-        if (t.curHp <= 0) break;
+        if (ally._downed || (ally.curHp || 0) <= 0 || t.curHp <= 0) break;
         let res = allyStrikeRoll(ally, t, {});
         if (!res.hit) { if (typeof vfxMiss === 'function') vfxMiss(t); log.push('Miss'); continue; }
         let dmg = res.dmg;
@@ -3167,7 +3170,7 @@ function allyCastSlaughter(ally, sk) {
         if (ally._setSwordSaint5) dmg = Math.max(1, Math.floor(dmg * 1.15));                // ⚔️ 劍聖 5/5（傭兵）：物理主動技能最終傷害 +15%
         dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（屠宰者每擊）
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally));
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), false, { isMagic: false });
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
         t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); total += dmg; mobWake(t);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵屠宰者每擊＝近距離技能直擊反射（鏡像玩家 js/07 屠宰者）
@@ -3193,7 +3196,7 @@ function allyCastMpDmg(ally, sk) {
     dmg = Math.max(1, Math.floor(magicBaseDamage(dmg, ally.d, 0, true) * magicDamageCoef(ally.d, magicAttrDefense(t, 'none'), sk.tier) * mrMult(Math.max(0, effMr))));   // 🔮 基礎=消耗MP量，套統一公式與幻術專屬階級
     dmg = Math.max(1, Math.floor(dmg * fragileMult(t) * illuLvMult(ally) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔮 幻術士(傭兵)等級加成 ×(1+等級/50)；🔧 武器強化 +11~+20 最終倍率
     dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
-    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic');
+    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic', false, { isMagic: true });
     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
     t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = 'magic'; mobWake(t);
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
@@ -3235,7 +3238,7 @@ function allyDarkCrit(ally, t) {
     // ⚔️ 屬性剋制已由 getPhysicalDmg(line 1389) 套用過、此處不再重複乘（與玩家會心一擊 js/07 一致）
     ally.mp = 0;   // 只消耗 MP（全部），不扣 HP
     dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
-    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !(wpn && (wpn.isBow || wpn.ranged)), (typeof getWpnEle === 'function') ? getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally) : 'none');
+    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !(wpn && (wpn.isBow || wpn.ranged)), (typeof getWpnEle === 'function') ? getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally) : 'none', false, { isMagic: false });
     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
     t.curHp -= dmg; t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); mobWake(t);
     if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, (wpn && (wpn.isBow || wpn.ranged)) ? 'ranged' : 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵會心一擊＝技能直擊反射（鏡像玩家 js/07 darkCrit）

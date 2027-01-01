@@ -408,6 +408,12 @@ function _lrHasOwnedItem(itemId, p, checkEquip, checkDex) {
     if (Array.isArray(p.inv) && p.inv.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
     if (checkDex) {
         if (Array.isArray(p.warehouse) && p.warehouse.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
+        if (typeof loadWarehouse === 'function') {
+            try {
+                let _w = loadWarehouse();
+                if (_w && Array.isArray(_w.items) && _w.items.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
+            } catch (e) {}
+        }
         if (p.miscDex && p.miscDex[itemId]) return true;
     }
     return false;
@@ -582,6 +588,10 @@ function lrSyncPolyState(polyObj) {
     delete polyObj.allowMelee;
     delete polyObj.arrowFxFilter;
     delete polyObj.aura;
+    ['md','mh','rd','rh','ed','eh','mgd','magicHit','sp','hpr','mpr','ac','dr','er','mr',
+     'mcrit','rcrit','magicCrit','mcritDmg','rcritDmg','magicCritDmg','abnormalResist',
+     'eleRes','fireRes','hpPct','hardSkinIgnorePct','spellIgnoreMrPct','dragonDmgPct',
+     'vampPct','fireReflect','spd'].forEach(k => delete polyObj[k]);
     Object.assign(polyObj, found.form);
     if (found.color) polyObj.c = found.color;
     if (keepHero) polyObj._heroScroll = true;

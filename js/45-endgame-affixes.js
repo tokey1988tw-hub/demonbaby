@@ -191,8 +191,9 @@ function egApplyMobDefenseAffixes(target, dmg, opts) {
     if (typeof egSquadApplyIncomingDmg === 'function') dProbe = egSquadApplyIncomingDmg(target, dProbe, o.ele, !!o.isMagic);
     if (egMobHasAffix(target, 'unyielding') && target.curHp <= (target.hp || 1) * 0.35) dProbe = Math.max(1, Math.floor(dProbe * 0.80));
     if (egMobHasAffix(target, 'lord_frenzy') && (target._lordFrenzyStacks || 0) > 0) dProbe = Math.max(1, Math.floor(dProbe * (1 - target._lordFrenzyStacks * 0.05)));
-    if (target._wardMode === 'phys' && !o.isMagic) dProbe = Math.max(1, Math.floor(dProbe * 0.55));
-    if (target._wardMode === 'magic' && o.isMagic) dProbe = Math.max(1, Math.floor(dProbe * 0.55));
+    let _pwMult = target._dragonWardMult || 0.55;
+    if (target._wardMode === 'phys' && !o.isMagic) dProbe = Math.max(1, Math.floor(dProbe * _pwMult));
+    if (target._wardMode === 'magic' && o.isMagic) dProbe = Math.max(1, Math.floor(dProbe * _pwMult));
     return dProbe;
   }
 
@@ -296,12 +297,17 @@ function egApplyMobDefenseAffixes(target, dmg, opts) {
 }
 
 // 統一入口：各傷害結算點取代直接呼叫 bossApplyResilienceCap
-function egProcessMobIncomingDmg(target, dmg, attacker, isMelee, ele, isProbe) {
+function egProcessMobIncomingDmg(target, dmg, attacker, isMelee, ele, isProbe, opts) {
   if (!target || !(dmg > 0)) return 0;
+  let o = opts || {};
+  let isMagic = (typeof o.isMagic === 'boolean')
+    ? o.isMagic
+    : (!isMelee && (ele === 'magic' || ele === 'fire' || ele === 'water' || ele === 'earth' || ele === 'wind' || ele === 'none'));
   let d = egApplyMobDefenseAffixes(target, dmg, {
     attacker: attacker || (typeof player !== 'undefined' ? player : null),
     isMelee: !!isMelee,
-    isMagic: !isMelee && (ele === 'magic' || ele === 'fire' || ele === 'water' || ele === 'earth' || ele === 'wind' || ele === 'none'),
+    isMagic: isMagic,
+    noReflect: !!o.noReflect,
     ele: ele || 'none',
     isProbe: !!isProbe
   });

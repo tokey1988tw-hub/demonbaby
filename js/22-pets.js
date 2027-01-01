@@ -1561,16 +1561,10 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                         activePen: (_breakActive ? _breakPenVal : 0) + _disruptPen + _ruinPen + _gearHardPen
                     }).dmg;
                 }
+                let _specVampPct = 0;
                 dmg += traumaPhysicalBonus(target);
-                if (typeof applyCompanionFinalIncomingDmg === 'function') {
-                    dmg = applyCompanionFinalIncomingDmg(target, dmg, player, !skName, 'none');
-                }
-                let _totVamp = ((_cmdRes.transfer && _cmdRes.transfer.ownerVampPct) || 0) + _gearVamp;
-                if (_totVamp > 0 && dmg > 0 && !p._downed) {
-                    let _vCap = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
-                    let _vh = Math.min(_vCap, Math.max(1, Math.floor(dmg * _totVamp)));
-                    p.hp = Math.min(petMhpEff(p), p.hp + _vh);
-                }
+                _specVampPct = ((_cmdRes.transfer && _cmdRes.transfer.ownerVampPct) || 0) + _gearVamp;
+                p._lastPetVampPct = _specVampPct;
             } else {
                 if (typeof applyHardSkinToDmg === 'function' && typeof getSummonPetHardPen === 'function') {
                     dmg = applyHardSkinToDmg(dmg, target, { persistentPen: getSummonPetHardPen(player), activePen: _gearHardPen }).dmg;
@@ -1584,13 +1578,21 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                     }
                 }
                 dmg = Math.max(1, (d.attackMult || 1) > 1 ? Math.ceil(dmg * atkMult) : Math.floor(dmg * atkMult));   // 🦎 蜥蜴普攻以同級黃金龍為底再套角色倍率；其餘寵物維持原取整
-                if (_gearVamp > 0 && dmg > 0 && !p._downed) {
-                    let _vCapA = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
-                    let _vhA = Math.min(_vCapA, Math.max(1, Math.floor(dmg * _gearVamp)));
-                    p.hp = Math.min(petMhpEff(p), p.hp + _vhA);
-                }
+                p._lastPetVampPct = _gearVamp;
             }
             if (skName && typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));
+            if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                dmg = applyCompanionFinalIncomingDmg(target, dmg, player, !skName, 'none', { isMagic: !!skName, noReflect: true });
+            }
+            {
+                let _finalPetVamp = p._lastPetVampPct || 0;
+                delete p._lastPetVampPct;
+                if (_finalPetVamp > 0 && dmg > 0 && !p._downed) {
+                    let _vCap = Math.max(1, Math.floor(petMhpEff(p) * 0.05));
+                    let _vh = Math.min(_vCap, Math.max(1, Math.floor(dmg * _finalPetVamp)));
+                    p.hp = Math.min(petMhpEff(p), p.hp + _vh);
+                }
+            }
             markBossPhysicalHit(target);
             target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, skName ? 'magic' : 'melee'); target.justHit = 'none'; mobWake(target);   // 🌅 巨大骷髏：寵物普攻＝近距離、寵物技能＝魔法
             let _effWpn = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
@@ -1679,7 +1681,7 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                             sd = Math.max(1, Math.floor(dmg * 0.45));
                         }
                         if (typeof applyCompanionFinalIncomingDmg === 'function') {
-                            sd = applyCompanionFinalIncomingDmg(m, sd, player, false, 'magic');
+                            sd = applyCompanionFinalIncomingDmg(m, sd, player, false, 'magic', { isMagic: true, noReflect: true });
                         }
                         m.curHp -= sd;
                         if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, sd, 'magic');
@@ -1790,8 +1792,8 @@ function petCastSkill(p, d, target) {
                 }
                 if (typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));   // 🏺 馴獸師的訓狗棒：寵物技能×1.5
                 if (sk.n && sk.n.includes('冰錐') && typeof equipSkillDmgMult === 'function') dmg = Math.max(1, Math.floor(dmg * equipSkillDmgMult(DB.skills.sk_ice_spike, 'sk_ice_spike')));   // 🏺 v3.2.35 暴走兔最愛的胡蘿蔔：攜帶的暴走兔/高等暴走兔施放的冰錐也 ×1.5（掃玩家裝備 skillDmgMult.sk_ice_spike·與訓狗棒相乘）
-                if (_isPetSpecM && typeof applyCompanionFinalIncomingDmg === 'function') {
-                    dmg = applyCompanionFinalIncomingDmg(m, dmg, player, false, sk.ele || 'magic');
+                if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                    dmg = applyCompanionFinalIncomingDmg(m, dmg, player, false, sk.ele || 'magic', { isMagic: true, noReflect: true });
                 }
                 m.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, dmg, 'magic'); m.justHit = sk.ele || 'none'; mobWake(m);   // 🌅 巨大骷髏：寵物傷害技能視為魔法
                 let _fz = false;   // 🦎 v3.6.43 詛咒蜥蜴冰雪暴：freezeCh% 機率冰凍 4 秒（頭目免疫冰凍·比照 js/04 BOSS_IMMUNE）

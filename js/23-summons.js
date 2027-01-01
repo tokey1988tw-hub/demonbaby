@@ -680,7 +680,7 @@ function triggerSummonCommandSkill(owner) {
             }
             if (typeof traumaPhysicalBonus === 'function') dmg += traumaPhysicalBonus(primary);
             dmg = (typeof applyCompanionFinalIncomingDmg === 'function')
-                ? applyCompanionFinalIncomingDmg(primary, dmg, owner, true, 'none')
+                ? applyCompanionFinalIncomingDmg(primary, dmg, owner, true, 'none', { isMagic: false, noReflect: true })
                 : Math.max(1, Math.floor(dmg));
             primary._cmdSunderUntil = nowT + 40;
             if (typeof applyMobSunder === 'function') {
@@ -708,7 +708,7 @@ function triggerSummonCommandSkill(owner) {
                     ? calcCommandCompanionDmg(rawM, owner, m, 'summon', 1.0, { baseItv: 16, aoeCoef: 0.65, isMagic: true, magicMitMult: _mit }).dmg
                     : rawM;
                 pd = (typeof applyCompanionFinalIncomingDmg === 'function')
-                    ? applyCompanionFinalIncomingDmg(m, pd, owner, false, 'magic')
+                    ? applyCompanionFinalIncomingDmg(m, pd, owner, false, 'magic', { isMagic: true, noReflect: true })
                     : Math.max(1, Math.floor(pd));
                 m.curHp -= pd;
                 if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic');
@@ -770,7 +770,7 @@ function triggerSummonCommandSkill(owner) {
                     ? calcCommandCompanionDmg(rawS, owner, primary, 'summon', 1.0, { baseItv: 11, isMagic: true, magicMitMult: spMit })
                     : { dmg: rawS, crit: false };
                 let dh = (typeof applyCompanionFinalIncomingDmg === 'function')
-                    ? applyCompanionFinalIncomingDmg(primary, resS.dmg, owner, false, weakEle)
+                    ? applyCompanionFinalIncomingDmg(primary, resS.dmg, owner, false, weakEle, { isMagic: true, noReflect: true })
                     : Math.max(1, Math.floor(resS.dmg));
                 primary.curHp -= dh;
                 totalDmg += dh;
@@ -951,8 +951,8 @@ function summonV2AttackOnce(s, d, t, owner) {
         if (_rsSumShare.shareCrit > 0 && Math.random() * 100 < _rsSumShare.shareCrit) _sm *= (1 + Math.max(25, _rsSumShare.shareCritDmg) / 100);
         dmg = Math.max(1, Math.floor(dmg * _sm));
     }
-    if (_isSumSpec && typeof applyCompanionFinalIncomingDmg === 'function') {
-        dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, true, 'none');
+    if (typeof applyCompanionFinalIncomingDmg === 'function') {
+        dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, true, 'none', { isMagic: false, noReflect: true });
     }
     markBossPhysicalHit(t);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);   // 🌅 巨大骷髏：召喚物一般攻擊視為近距離
@@ -996,8 +996,8 @@ function summonV2AttackOnce(s, d, t, owner) {
                         }).dmg;
                     }
                     pd = Math.max(1, Math.floor(pd * _ownerDmgMult));
-                    if (_isSumSpec && typeof applyCompanionFinalIncomingDmg === 'function') {
-                        pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, pr.ele || 'magic');
+                    if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                        pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, pr.ele || 'magic', { isMagic: true, noReflect: true });
                     }
                     m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = (pr.ele && pr.ele !== 'none') ? pr.ele : 'magic'; mobWake(m);   // 🌅 巨大骷髏：召喚物技能視為魔法
                     texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
@@ -1058,9 +1058,9 @@ function spiritAttackOnce(s, t, owner) {
         let _spRes = calcCommandCompanionDmg(dmg, owner, t, 'summon', _spW, { isMagic: true, baseItv: spec.aspd || 16, magicMitMult: _spMit, extraDomAddPct: _spSunder });
         dmg = _spRes.dmg;
         _spCrit = _spRes.crit;
-        if (typeof applyCompanionFinalIncomingDmg === 'function') {
-            dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, false, s.ele || 'magic');
-        }
+    }
+    if (typeof applyCompanionFinalIncomingDmg === 'function') {
+        dmg = applyCompanionFinalIncomingDmg(t, dmg, owner, false, s.ele || 'magic', { isMagic: true, noReflect: true });
     }
     t.justHit = (s.ele && s.ele !== 'none') ? s.ele : 'magic';
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); mobWake(t);   // 🌅 巨大骷髏：屬性精靈一般攻擊視為近距離
@@ -1081,9 +1081,9 @@ function spiritAttackOnce(s, t, owner) {
                 let _spMitM = (typeof mrMult === 'function' ? mrMult(_spMrM) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1) * (typeof elementCounterMult === 'function' ? elementCounterMult(s.ele, m.e) : 1);
                 let _spSunderM = ((typeof cmdMarkActive === 'function') ? cmdMarkActive(m._cmdSunderUntil, _nowTickSp, 45) : ((m._cmdSunderUntil || 0) > _nowTickSp)) ? 20 : 0;
                 pd = calcCommandCompanionDmg(pd, owner, m, 'summon', _spW, { isMagic: true, baseItv: spec.aspd || 16, aoeCoef: 0.55, magicMitMult: _spMitM, extraDomAddPct: _spSunderM }).dmg;
-                if (typeof applyCompanionFinalIncomingDmg === 'function') {
-                    pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, s.ele || 'magic');
-                }
+            }
+            if (typeof applyCompanionFinalIncomingDmg === 'function') {
+                pd = applyCompanionFinalIncomingDmg(m, pd, owner, false, s.ele || 'magic', { isMagic: true, noReflect: true });
             }
             m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = s.ele; mobWake(m);   // 🌅 巨大骷髏：精靈王範圍技能視為魔法
             texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);

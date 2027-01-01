@@ -802,12 +802,12 @@ function playerAttack() {
         if (wpn && wpn.immParalyzeBonusDmg && (target.boss || target.immParalyze || target.immStun)) result.dmg += wpn.immParalyzeBonusDmg;   // 🏺 屍毒之針：對免疫麻痺（頭目/免疫）目標額外固定傷害 +N
         if (wpn && wpn.slowScaleDmg) result.dmg += Math.max(0, Math.floor((((player.d && player.d.aspd) || 0) - 0.10) / 0.05));   // 🏺 v3.6.44 大地碎裂劍：攻速極限 0.10 秒為基準·攻擊間隔每慢 0.05 秒近傷 +1
         if (_ocMain && _ocMain.dmgMult > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _ocMain.dmgMult));   // ⚡ v4.65.8 極速超頻（方案 A）：溢出攻速轉普攻最終傷害倍率（上限 +70%）
-        if (player._polyDragonDmgPct > 0 && (target.race || '') === '龍') result.dmg = Math.max(1, Math.floor(result.dmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.15 【傳說】屠龍者變身：對龍族最終傷害加成
+        if (player._polyDragonDmgPct > 0 && (typeof isDragonMob === 'function' ? isDragonMob(target) : (target.race || '') === '龍')) result.dmg = Math.max(1, Math.floor(result.dmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.15 【傳說】屠龍者變身：對龍族最終傷害加成
         var _dmgBeforeMainMult = result.dmg;   // 🏺 v3.6.44 艾爾摩尖頭槍：穿透波及傷害以「主目標加成前」為基準
         { let _rsPMain = (typeof rsGetPierceConfig === 'function') ? rsGetPierceConfig(player) : null; let _pmm = Math.max((wpn && wpn.pierceMainMult) || 1, (_rsPMain && _rsPMain.mainMult) || 1); if (_pmm > 1) result.dmg = Math.max(1, Math.floor(result.dmg * _pmm)); }   // 🏺 v3.6.44+v4.65 艾爾摩尖頭槍／遺物石：一般攻擊主目標傷害 ×N
         let _wasFullHp = (target.curHp === target.hp);   // ⚡ v6.0 暗影之足：追擊者 滿血首擊判定
         let _mEle = (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none';
-        if (typeof egProcessMobIncomingDmg === 'function') result.dmg = egProcessMobIncomingDmg(target, result.dmg, player, !result.ranged, _mEle);
+        if (typeof egProcessMobIncomingDmg === 'function') result.dmg = egProcessMobIncomingDmg(target, result.dmg, player, !result.ranged, _mEle, false, { isMagic: false });
         else if (typeof bossApplyResilienceCap === 'function') result.dmg = bossApplyResilienceCap(target, result.dmg);
         target.curHp -= result.dmg;
         if (result.dmg > 0 && typeof onCommandOwnerHit === 'function') onCommandOwnerHit(target, 'phys');   // ⚡ 召喚專精：主人普攻命中累積號令值（每秒上限 20）
@@ -833,7 +833,7 @@ function playerAttack() {
         if (wpn && wpn.procBurn && target.curHp > 0 && (wpn.procBurn.magicHit ? abnormalMagicHit(target) : (!wpn.procBurn.rate || Math.random() * 100 < wpn.procBurn.rate))) target._burnDot = { left: (wpn.procBurn.dur || 6) * 10, dmg: wpn.procBurn.dmg || 10, tick: (wpn.procBurn.tick || 1) * 10 };   // 🏺 熔岩灼燒的雙拳：命中附加灼燒 DoT（每秒 dmg 火傷、持續 dur 秒·刷新）；🔥 v3.7.52 magicHit:true（烈焰死騎劍）＝改走魔法命中公式判定
         if (wpn && wpn.procPoisonPct && target.curHp > 0 && result.dmg > 0) { if (!target.st) target.st = newMobStatus(); let _ppd = Math.max(1, Math.floor(result.dmg * (wpn.procPoisonPct.pct || 50) / 100)); target.st.poison = (wpn.procPoisonPct.dur || 6) * 10; target.st.poisonTick = 10; target.st.poisonStacks = 1; target.st.poisonUnit = _ppd; target.st.poisonDmg = _ppd; target.st.poisonSrc = 'player'; }   // 🌅 遺物 毒鵺的黑尾：命中附加「每秒該次傷害 pct%」中毒（最多 1 層·dur 秒·刷新覆蓋）
         if (wpn && wpn.windbladeProc && target.curHp > 0 && Math.random() * 100 < wpn.windbladeProc) { target.bleeds = target.bleeds || []; target._bleedCap = Math.max(target._bleedCap || 0, 5); while (target.bleeds.length >= target._bleedCap) target.bleeds.shift(); target.bleeds.push({ dmg: 10, ticksLeft: 60 }); target._bleedSrc = 'player'; logCombat(`<span class="font-bold text-emerald-300">【風刃】</span>疾風割裂目標，陷入出血（每秒 10 點·6 秒）。`, 'player-special'); }   // 🏺 v3.6.44 疾風拳刃：3% 觸發風刃出血
-        if (wpn && wpn.hardskinFireProc && target.curHp > 0 && _mainHardSkin > 0) { let _hf = Math.max(1, Math.floor(Math.max(1, target.curHp * 0.01) * elementCounterMult('fire', target.e))); target.curHp -= _hf; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _hf, 'magic'); target.justHit = 'fire'; target._spellHurt = true; logCombat(`<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #dc2626;">【業火】</span>業火灼穿硬皮，額外造成 ${_hf} 點火屬性魔法傷害。`, 'player-special'); if (target.curHp <= 0) { let _hfIdx = mapState.mobs.findIndex(x => x && x.uid === target.uid); if (_hfIdx !== -1) killMob(_hfIdx); } }   // 🏺 v3.6.44 業火鍛造鎚：命中有硬皮的敵人→額外目標剩餘 HP 1% 火魔傷
+        if (wpn && wpn.hardskinFireProc && target.curHp > 0 && _mainHardSkin > 0 && !(typeof isSiegeMob === 'function' && isSiegeMob(target))) { let _hfRaw = Math.max(1, target.curHp * 0.01) * elementCounterMult('fire', target.e); let _hf = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, _hfRaw, player, 'fire') : Math.max(1, Math.floor(_hfRaw)); if (_hf > 0) { target.curHp -= _hf; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _hf, 'magic'); target.justHit = 'fire'; target._spellHurt = true; logCombat(`<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #dc2626;">【業火】</span>業火灼穿硬皮，額外造成 ${_hf} 點火屬性魔法傷害。`, 'player-special'); if (target.curHp <= 0) { let _hfIdx = mapState.mobs.findIndex(x => x && x.uid === target.uid); if (_hfIdx !== -1) killMob(_hfIdx); } } }   // 🏺 v3.6.44 業火鍛造鎚：命中有硬皮的敵人→額外目標剩餘 HP 1% 火魔傷（豁免建築並過韌性軟上限）
         if (wpn && wpn.hpOnHit && result.dmg > 0) player.hp = Math.min(player.mhp, player.hp + wpn.hpOnHit);   // 🏺 v3.6.44 嗜血騎士的雙刀：一般攻擊命中恢復 HP
         // 🔧 黑暗妖精：附加劇毒（命中 50%／劇毒精通 100% 使目標中毒：每秒該次攻擊 60%／劇毒精通 200% 傷害，持續 5 秒，最多 1 層，取較高傷害並刷新持續時間）
         if (player.buffs && player.buffs.sk_dark_poison > 0 && target.curHp > 0 && Math.random() < (hasMastery('d_poison') ? 1 : 0.5)) {
@@ -1978,7 +1978,7 @@ function _procWeaponSpellHit(t, sp, en, illusionRecoverMp) {
     d = Math.max(1, Math.floor(Math.max(1, d) * fragileMult(t) * _cm));
     d = Math.max(1, Math.floor(d * enhanceWpnFinalMult(en, player.eq.wpn && DB.items[player.eq.wpn.id])));   // 🔧 武器強化 +11~+20：最終傷害倍率（取代舊 (1+強化/20)·與一般武器一致）
     d = Math.max(1, Math.floor(d * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5 最終傷害
-    if (player._polyDragonDmgPct > 0 && (t.race || '') === '龍') d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：武器附魔對龍族同步增傷
+    if (player._polyDragonDmgPct > 0 && (typeof isDragonMob === 'function' ? isDragonMob(t) : (t.race || '') === '龍')) d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：武器附魔對龍族同步增傷
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
     d = illusionMagicDmg(d, true, illusionRecoverMp !== false);   // 🔮 全體 spellProc 只在第一個目標回MP；5件仍逐目標生效
     t.curHp -= d;
@@ -2036,7 +2036,7 @@ function laiaWandHitProc(t) {
     d = Math.max(1, Math.floor(Math.max(1, d) * fragileMult(t) * elementCounterMult(sp.ele, t.e)));   // ⚔️ 屬性剋制 ×1.4(剋)/×0.6(被剋)（取代舊 +6）
     d = Math.max(1, Math.floor(d * enhanceWpnFinalMult(en, w)));   // 🔧 武器強化 +11~+20：最終傷害倍率（取代舊 (1+強化/10)）
     d = Math.max(1, Math.floor(d * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5 最終傷害
-    if (player._polyDragonDmgPct > 0 && (t.race || '') === '龍') d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：冰裂術對龍族同步增傷
+    if (player._polyDragonDmgPct > 0 && (typeof isDragonMob === 'function' ? isDragonMob(t) : (t.race || '') === '龍')) d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：冰裂術對龍族同步增傷
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
     t.curHp -= d; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, d, 'magic'); t.justHit = sp.ele; t._spellHurt = true; mobWake(t);   // 🎬 v3.0.14 法術傷害→hurt(含頭目)；🌅 巨大骷髏：冰裂術視為魔法
     if(typeof playSpellFx === 'function') { try { playSpellFx(sp.skn || '冰裂術', t); } catch(e){} }   // ⚡ v2.7.16 蕾雅魔杖命中觸發也疊法術特效（未註冊者自動略過）

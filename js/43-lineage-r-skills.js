@@ -3909,7 +3909,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
       let dice = wpn ? (t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 10;
       let res = typeof getPhysicalDmg === 'function' ? getPhysicalDmg(dice, t, wpn, null, false, true, false, false) : { dmg: 80 };
       let dmg = Math.max(1, Math.floor((res.dmg || 60) * 1.6 * (player._setSwordSaint5 ? 1.15 : 1)));
-      if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, true, 'none');
+      if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, true, 'none', false, { isMagic: false });
       else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
       t.curHp -= dmg;
       t.justHit = 'holy';
@@ -3948,7 +3948,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
       try { r = getPhysicalDmg(dice, m, wpn, null, false, true); }
       finally { player._lrTempIgnoreHard = 0; }
       let d = Math.max(1, Math.floor((r.dmg || 40) * 2.0 * (player._setSwordSaint5 ? 1.15 : 1)));
-      if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, true, 'none');
+      if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, true, 'none', false, { isMagic: false });
       else if (typeof bossApplyResilienceCap === 'function') d = bossApplyResilienceCap(m, d);
       m.curHp -= d;
       m.justHit = 'phys';
@@ -3995,7 +3995,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
       let mul = isBehemoth ? 2.6 : (isEclipse ? 2.0 : 2.3);
       let d = Math.max(1, Math.floor((r.dmg || 20) * mul * (player._setSwordSaint5 ? 1.15 : 1)));
       if (isBehemoth && sk.hpCost && player._setDragonblood5) d = Math.max(1, Math.floor(d * 1.28));
-      if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, true, isBehemoth ? 'fire' : 'wind');
+      if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, true, isBehemoth ? 'fire' : 'wind', false, { isMagic: false });
       else if (typeof bossApplyResilienceCap === 'function') d = bossApplyResilienceCap(m, d);
       m.curHp -= d;
       m.justHit = isBehemoth ? 'fire' : (isEclipse ? 'phys' : 'wind');
@@ -4067,7 +4067,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
         * (typeof illuLvMult === 'function' ? illuLvMult(player) : 1)
         * (typeof rlFuryMult === 'function' ? rlFuryMult() : 1)
         * lrMobVulnerabilityMult(m, false, false)));
-      if (typeof egProcessMobIncomingDmg === 'function') dmgM = egProcessMobIncomingDmg(m, dmgM, player, false, 'magic');
+      if (typeof egProcessMobIncomingDmg === 'function') dmgM = egProcessMobIncomingDmg(m, dmgM, player, false, 'magic', false, { isMagic: true });
       else if (typeof bossApplyResilienceCap === 'function') dmgM = bossApplyResilienceCap(m, dmgM);
       m.curHp -= dmgM;
       m.justHit = 'magic';
@@ -4191,7 +4191,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
   }
 
   let dmg = Math.max(1, Math.floor(res.dmg * mult * (player._setSwordSaint5 ? 1.15 : 1)) + extraMagicFlat);
-  if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, !isRangedSkill, (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none');
+  if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, !isRangedSkill, (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none', false, { isMagic: false });
   else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
   t.curHp -= dmg;
   if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, dmg);
@@ -4827,10 +4827,10 @@ function _lrCalcP9MagicDamage(t, ele, diceSum, flatBase, tier) {
   return { dmg, isCrit };
 }
 
-function lrDealSkillDmg(m, dmg, isMelee, ele) {
+function lrDealSkillDmg(m, dmg, isMelee, ele, opts) {
   if (!m || m.curHp <= 0 || m._dead || (typeof player !== 'undefined' && player && player.dead)) return 0;
   let d = Math.max(0, Number(dmg) || 0);
-  if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, !!isMelee, ele || 'none');
+  if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, !!isMelee, ele || 'none', false, opts || { isMagic: !isMelee });
   else if (typeof bossApplyResilienceCap === 'function') d = bossApplyResilienceCap(m, d);
   d = Math.max(0, Number(d) || 0);
   m.curHp -= d;
@@ -4913,7 +4913,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     if (typeof rsGetTargetDmgMult === 'function') {
       totalDmg = Math.max(3, Math.floor(totalDmg * rsGetTargetDmgMult(player, t)));
     }
-    if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, player, !(wpn && wpn.ranged), (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none');
+    if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, player, !(wpn && (wpn.isBow || wpn.ranged)), (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none', false, { isMagic: false });
     else if (typeof bossApplyResilienceCap === 'function') totalDmg = bossApplyResilienceCap(t, totalDmg);
     t.curHp -= totalDmg;
     t._lrNoEvadeUntil = now + 40;

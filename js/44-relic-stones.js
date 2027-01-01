@@ -2110,7 +2110,7 @@ function rsGetTargetDmgMult(attacker, target) {
     if (mu.fullHpMult > 1 && target.curHp === target.hp) m *= mu.fullHpMult;
     if (mu.hardSkinMult > 1 && hs > 0) m *= mu.hardSkinMult;
     if (mu.softMult > 1 && hs <= 0) m *= mu.softMult;
-    if (mu.raceBonus && rsRaceSpecMatches(target, mu.raceBonus.race)) m *= mu.raceBonus.mult;
+    if (!(mobTags && mobTags.noTagBonus) && mu.raceBonus && rsRaceSpecMatches(target, mu.raceBonus.race)) m *= mu.raceBonus.mult;
   }
   let nowT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
   // ⚡ 符文之語【極寒碎雷】：對緩速／冰凍／潮濕敵人全傷害 +25%
@@ -2467,11 +2467,14 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       target._bleedSrc = dpsSrc;
     }
 
-    if (pr.hardskinFireProc && (target.hardSkin || 0) > 0 && Math.random() * 100 < pr.hardskinFireProc.rate) {
+    if (pr.hardskinFireProc && (target.hardSkin || 0) > 0 && !(typeof isSiegeMob === 'function' && isSiegeMob(target)) && Math.random() * 100 < pr.hardskinFireProc.rate) {
       let _ec = typeof elementCounterMult === 'function' ? elementCounterMult('fire', target.e) : 1;
-      let _hf = Math.max(1, Math.floor(Math.max(1, target.curHp * 0.01 * pr.hardskinFireProc.pctScale) * _ec));
-      target.curHp -= _hf; target.justHit = 'fire'; target._spellHurt = true;
-      if (target.curHp <= 0) { _checkKill(target); return; }
+      let _hfRaw = Math.max(1, target.curHp * 0.01 * pr.hardskinFireProc.pctScale) * _ec;
+      let _hf = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, _hfRaw, ent, 'fire') : Math.max(1, Math.floor(_hfRaw));
+      if (_hf > 0) {
+        target.curHp -= _hf; target.justHit = 'fire'; target._spellHurt = true;
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
     }
 
     if (pr.hitEchoMagic && (dmg || 0) > 0 && Math.random() * 100 < pr.hitEchoMagic.rate) {
@@ -6632,11 +6635,13 @@ function rsOnNormalAttackHitSixDragons(ent, primaryTarget) {
         if (!m || m._dead || m.curHp <= 0) continue;
         // 無視 50% 硬皮與抗性之無屬性穿透傷害
         let dmg = rawWaveDmg;
-        if (m.hard && typeof HS2 !== 'undefined') {
-          let effHard = Math.max(0, ((m.hardSkin || 0) * 0.5));
+        let _liveHs = (typeof getMobHardSkinLive === 'function') ? getMobHardSkinLive(m) : (m.hardSkin || 0);
+        if (_liveHs > 0 && typeof HS2 !== 'undefined') {
+          let effHard = Math.max(0, (_liveHs * 0.5));
           dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.45, effHard / 200))));
         }
-        if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ent, false, 'none', false, { isMagic: true, noReflect: true });
+        else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
         m.curHp = Math.max(0, m.curHp - dmg);
         m.justHit = 'magic';
         m._spellHurt = true;

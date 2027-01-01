@@ -667,7 +667,8 @@ function castSkillInner(skId) {
         let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(_t), 1.0) : mobHardSkin(_t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
         let dmg = Math.max(1, Math.floor(raw * mult));   // MP 佔比倍率（必定爆擊已含於 base.dmg）
         if (_t.race === '血盟') dmg *= 2;                                 // 對血盟敵人 x2
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(_t, dmg, player, true, getWpnEle(player.eq.wpn, wpn));
+        let _dcRng = !!(wpn && (wpn.isBow || wpn.ranged));
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(_t, dmg, player, !_dcRng, getWpnEle(player.eq.wpn, wpn), false, { isMagic: false });
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(_t, dmg);
         _t.curHp -= dmg; _t.justHit = getWpnEle(player.eq.wpn, wpn); if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, _t, dmg); mobWake(_t);
         if (typeof playSpellFx === 'function') { try { playSpellFx(sk.n, _t); } catch(e){} }   // 🗡️ v5.8 補會心一擊特效
@@ -849,7 +850,7 @@ function castSkillInner(skId) {
                 dmg = Math.floor(dmg * weakExposeDmgMult(ht));   // 🏅 鎖刃(+12%/層)／弱點(+8%/層)／基礎(+4%/層)
                 if (sk.hpCost && player._setDragonblood5) dmg = Math.max(1, Math.floor(dmg * 1.28));   // 🐉 龍血5/5：HP消耗技傷害+28%（屠宰者＝物理HP消耗技）
                 if (player._setSwordSaint5) dmg = Math.max(1, Math.floor(dmg * 1.15));                // ⚔️ 劍聖 5/5：物理主動技能最終傷害 +15%
-                if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(ht, dmg, player, true, getWpnEle(player.eq.wpn, wpn));
+                if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(ht, dmg, player, true, getWpnEle(player.eq.wpn, wpn), false, { isMagic: false });
                 else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(ht, dmg);
                 ht.curHp -= dmg; ht.justHit = getWpnEle(player.eq.wpn, wpn); if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, ht, dmg); total += dmg; mobWake(ht);
                 if (h === 0 && typeof playSpellFx === 'function') { try { playSpellFx(sk.n, ht); } catch(e){} }   // 🐉 v5.8 屠宰者原廠熾龍連斬特效
@@ -915,8 +916,7 @@ function castSkillInner(skId) {
                         let _dice = m.s === 'L' ? wpn.dmgL : wpn.dmgS;
                         let _res = getPhysicalDmg(_dice, m, wpn, null, false, true, true, false);
                         let _d = Math.max(1, Math.floor((_res.dmg || 1) * _eMult * fragileMult(m) * (player._setSwordSaint5 ? 1.15 : 1)));
-                        if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, true, 'fire');
-                        else if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, false, 'fire');
+                        if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, true, 'fire', false, { isMagic: false });
                         else if (typeof bossApplyResilienceCap === 'function') _d = bossApplyResilienceCap(m, _d);
                         m.curHp -= _d; m.justHit = 'fire'; m._spellHurt = true; _tot += _d; mobWake(m);
                         if (typeof playSpellFx === 'function') { try { playSpellFx(_fxKey, m); } catch(e){} }
@@ -935,8 +935,7 @@ function castSkillInner(skId) {
                         if (player.dead || !m || m.curHp <= 0 || m._dead) return;
                         let _mrF = 1 - Math.min(0.45, (m.mr || 0) * 0.004);
                         let _d = Math.max(1, Math.floor(_base * _mrF * elementCounterMult('fire', m.e) * fragileMult(m) * (typeof rlFuryMult === 'function' ? rlFuryMult() : 1) * (player._setSwordSaint5 ? 1.15 : 1)));
-                        if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, true, 'fire');
-                        else if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, false, 'fire');
+                        if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, true, 'fire', false, { isMagic: false });
                         else if (typeof bossApplyResilienceCap === 'function') _d = bossApplyResilienceCap(m, _d);
                         m.curHp -= _d; m.justHit = 'fire'; m._spellHurt = true; _tot += _d; mobWake(m);
                         if (typeof playSpellFx === 'function') { try { playSpellFx(_fxKey, m); } catch(e){} }
@@ -975,7 +974,7 @@ function castSkillInner(skId) {
                 if (sk.execPct && t.mhp > 0 && (t.curHp / t.mhp) < sk.execPct) _mult *= (sk.execBonus || 1.35);
                 if (sk.missingHpScale && t.mhp > 0) _mult *= (1 + Math.max(0, 1 - t.curHp / t.mhp) * sk.missingHpScale);
                 let _hd = Math.max(1, Math.floor((res.dmg || 1) * _mult * (player._setSwordSaint5 ? 1.15 : 1)));
-                if (typeof egProcessMobIncomingDmg === 'function') _hd = egProcessMobIncomingDmg(t, _hd, player, true, getWpnEle(player.eq.wpn, wpn));
+                if (typeof egProcessMobIncomingDmg === 'function') _hd = egProcessMobIncomingDmg(t, _hd, player, true, getWpnEle(player.eq.wpn, wpn), false, { isMagic: false });
                 else if (typeof bossApplyResilienceCap === 'function') _hd = bossApplyResilienceCap(t, _hd);
                 t.curHp -= _hd; t.justHit = getWpnEle(player.eq.wpn, wpn) || 'magic'; mobWake(t);
                 _totalDmg += _hd;
@@ -1102,7 +1101,10 @@ function castSkillInner(skId) {
                 dmg = Math.max(1, Math.floor(magicBaseDamage(dmg, player.d, 0, true) * magicDamageCoef(player.d, magicAttrDefense(t, 'none'), sk.tier) * ((player.eq.wpn && (DB.items[player.eq.wpn.id] || {}).spellIgnoreMr) ? 1 : mrMult(Math.max(0, effMr)))));   // 🏺 v3.6.44 血祭儀式短刀：無視魔抗
             }
             dmg = Math.max(1, Math.floor(dmg * fragileMult(t) * illuLvMult(player) * wpnEnFinalMult(player.eq.wpn) * (typeof rlFuryMult === 'function' ? rlFuryMult() : 1) * ((sk.weaponDmg && !sk.magScale && player._setSwordSaint5) ? 1.15 : 1) * elementCounterMult(sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'none', t.e)));   // 🔮 幻術士等級加成 ×(1+等級/50)；🔧 武器強化 +11~+20 最終倍率；補齊 rlFuryMult；⚔️ 屬性剋制(僅武器傷害技吃武器屬性)
-            if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, false, sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'magic');
+            let _skW = player.eq.wpn && DB.items[player.eq.wpn.id];
+            let _skPhys = !!sk.weaponDmg;
+            let _skRng = !!(_skW && (_skW.isBow || _skW.ranged));
+            if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, _skPhys && !_skRng, _skPhys ? getWpnEle(player.eq.wpn, _skW) : 'magic', false, { isMagic: !_skPhys });
             else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
             t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, dmg); t.justHit = sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'magic'; if (!sk.weaponDmg) t._spellHurt = true; mobWake(t);   // 🎬 v3.0.14 純魔法技→hurt(含頭目)
             if (typeof reflectWallOnDamage === 'function' && t._reflectWall) { let _rwW = player.eq.wpn && DB.items[player.eq.wpn.id]; reflectWallOnDamage(t, dmg, sk.weaponDmg ? ((_rwW && (_rwW.isBow || _rwW.ranged)) ? 'ranged' : 'melee') : 'magic', null); }   // 🌑 v3.3.33 血壁空間：玩家技能傷害反射
@@ -1170,7 +1172,7 @@ function castSkillInner(skId) {
                 // 🔮 紅獅 5/5 已於 getPhysicalDmg 內套用（避免重複），此處不再乘
                 // 遠距離物理技能命中滿血被動怪物，賦予 3 秒延遲（整段只觸發一次）
                 if(!delayDone && t.curHp === t.hp && t.beh === '被動' && res.ranged) { t._delayTicks = 30; delayDone = true; }
-                if (typeof egProcessMobIncomingDmg === 'function') res.dmg = egProcessMobIncomingDmg(t, res.dmg, player, !res.ranged, getWpnEle(player.eq.wpn, wpn));
+                if (typeof egProcessMobIncomingDmg === 'function') res.dmg = egProcessMobIncomingDmg(t, res.dmg, player, !res.ranged, getWpnEle(player.eq.wpn, wpn), false, { isMagic: false });
                 else if (typeof bossApplyResilienceCap === 'function') res.dmg = bossApplyResilienceCap(t, res.dmg);
                 t.curHp -= res.dmg;
                 if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, res.dmg);
@@ -1304,9 +1306,9 @@ function castSkillInner(skId) {
                     if (typeof rsGetCorruptMagicDmgMult === 'function') { let _rsCm = rsGetCorruptMagicDmgMult(player); if (_rsCm !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _rsCm)); }   // 🩸 v7.6 混沌腐化【鮮血詠唱】主動法傷 +15%
                     if (typeof rsGetCorruptNonCritMult === 'function') { let _rsMnc = rsGetCorruptNonCritMult(player, isCrit); if (_rsMnc !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _rsMnc)); }   // 🎲 v7.6 混沌腐化【孤注一擲】非爆擊 -12%
                     if (_rsMagSkBon.mult > 1) totalDmg = Math.max(1, Math.floor(totalDmg * _rsMagSkBon.mult));   // ✨ v7.5 遺物石符文之語／銘文主動技增傷
-                    if (player._polyDragonDmgPct > 0 && (t.race || '') === '龍') totalDmg = Math.max(1, Math.floor(totalDmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 【傳說】屠龍者變身：主動魔法對龍族同步增傷
+                    if (player._polyDragonDmgPct > 0 && (typeof isDragonMob === 'function' ? isDragonMob(t) : (t.race || '') === '龍')) totalDmg = Math.max(1, Math.floor(totalDmg * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 【傳說】屠龍者變身：主動魔法對龍族同步增傷
                     { let _ocMag = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : null; if (_ocMag && _ocMag.magicDmgMult > 1) totalDmg = Math.max(1, Math.floor(totalDmg * _ocMag.magicDmgMult)); }   // ⚡ v4.5 極速超頻法術微幅受惠（上限 +12%）
-                    if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, player, false, (sk && sk.ele) || 'magic');
+                    if (typeof egProcessMobIncomingDmg === 'function') totalDmg = egProcessMobIncomingDmg(t, totalDmg, player, false, (sk && sk.ele) || 'magic', false, { isMagic: true });
                     else if (typeof bossApplyResilienceCap === 'function') totalDmg = bossApplyResilienceCap(t, totalDmg);
                     t.curHp -= totalDmg;
                     if (totalDmg > 0 && typeof onCommandOwnerHit === 'function') onCommandOwnerHit(t, 'magic');   // ⚡ 召喚專精：主人法術命中累積號令值（每秒上限 20）
@@ -1425,7 +1427,10 @@ function castSkillInner(skId) {
                             logCombat(`<span class="font-bold" style="color:#f0abfc;text-shadow:0 0 6px #c026d3;">【魔爆】</span>魔力過載爆炸，波及全場！`, 'player-special');
                             _live.forEach((m, i) => {
                                 let _d = Math.max(1, Math.floor(_ex * fragileMult(m)));
-                                _d = illusionMagicDmg(_d, true, i === 0); m.curHp -= _d; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, _d); if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _d, 'magic'); m.justHit = 'magic'; mobWake(m);   // 🔮 魔爆每次發動只回一次MP，5件仍逐目標生效；🌅 巨大骷髏視為魔法
+                                _d = illusionMagicDmg(_d, true, i === 0);
+                                if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, false, 'none', false, { isMagic: true, noReflect: true });
+                                else if (typeof bossApplyResilienceCap === 'function') _d = bossApplyResilienceCap(m, _d);
+                                m.curHp -= _d; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, _d); if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _d, 'magic'); m.justHit = 'magic'; mobWake(m);   // 🔮 魔爆每次發動只回一次MP，5件仍逐目標生效；🌅 巨大骷髏視為魔法
                                 logCombat(`魔爆波及 <span class="${getMobColor(m.lv)}">${m.n}</span>，造成 ${_d} 點無屬性傷害。`, 'player');
                                 if (m.curHp <= 0) { let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid); if (ri !== -1) killMob(ri); }
                             });

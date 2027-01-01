@@ -222,6 +222,10 @@ function mobHasRaceTag(mob, tagKey) {
   return t.race === norm;
 }
 
+function isDragonMob(mob) {
+  return mobHasRaceTag(mob, 'dragon');
+}
+
 // 選項 2：統一標籤增傷桶軟／硬上限公式（<=60% 原值；>60% 折半遞減；硬上限 100%）
 function calcEffectiveTagDmgPct(rawPct) {
   let r = Math.max(0, Number(rawPct) || 0);

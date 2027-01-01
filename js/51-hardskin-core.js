@@ -70,8 +70,8 @@ const HARDSKIN_TIER_META = Object.freeze([
 ]);
 
 const _HS2_NAME_OVERRIDES = Object.freeze({
-    '肯特城門': 60, '海音城門': 60, '風木城門': 60,
-    '肯特守護塔': 85, '海音守護塔': 85, '風木守護塔': 85,
+    '肯特城門': 60, '海音城門': 60, '風木城門': 60, '奇岩城門': 60,
+    '肯特守護塔': 85, '海音守護塔': 85, '風木守護塔': 85, '奇岩守護塔': 85,
     '【劇情】說話之島・巴風特': 35,
     '安塔瑞斯': 135, '法利昂': 140, '巴拉卡斯': 135, '林德拜爾': 135,
     '真‧死亡騎士 冥皇丹特斯': 170,
@@ -82,7 +82,7 @@ const _HS2_NAME_OVERRIDES = Object.freeze({
     '毀滅的闇龍・哈爾巴斯': 200, '狂亂的光龍・奧拉奇里亞': 200
 });
 
-const _HS2_SIEGE_IMMUNE_NAMES = new Set(['肯特城門', '海音城門', '風木城門', '肯特守護塔', '海音守護塔', '風木守護塔']);
+const _HS2_SIEGE_IMMUNE_NAMES = new Set(['肯特城門', '海音城門', '風木城門', '奇岩城門', '肯特守護塔', '海音守護塔', '風木守護塔', '奇岩守護塔']);
 
 function _hs2Clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 function _hs2Round5(v) { return Math.round(v / 5) * 5; }
@@ -120,6 +120,7 @@ function getMobWorldTierConfig(m, opts) {
 // ---------- 一、核心數學公式 ----------
 function softPen(p) {
     p = Math.max(0, Number(p) || 0);
+    if (p === Infinity) return 150;
     return p <= 100 ? p : 100 + 50 * (p - 100) / (p - 50);
 }
 
@@ -153,9 +154,25 @@ function isMobHardSkinFortified(m) {
     return !!(m._hardSkinFortified || (m._hardSkinFloorPct > 0) || m.giltasPhase === 2);
 }
 
+function isSiegeMob(m) {
+    return !!(m && (m.race === '建築' || _HS2_SIEGE_IMMUNE_NAMES.has(m.n)));
+}
+
+function resolveProcDmg(t, raw, attacker, ele, opts) {
+    if (!t || !Number.isFinite(raw) || raw <= 0) return 0;
+    let d = Math.max(1, Math.floor(raw));
+    let o = Object.assign({ isMagic: true, noReflect: true }, opts || {});
+    if (typeof egProcessMobIncomingDmg === 'function') {
+        d = egProcessMobIncomingDmg(t, d, attacker, false, ele || 'none', false, o);
+    } else if (typeof bossApplyResilienceCap === 'function') {
+        d = bossApplyResilienceCap(t, d);
+    }
+    return Math.max(0, Math.floor(d) || 0);
+}
+
 function canMobBeSundered(m) {
     if (!m || !(getMobHardSkinBase(m) > 0)) return false;
-    if (m.race === '建築' || _HS2_SIEGE_IMMUNE_NAMES.has(m.n)) return false;
+    if (isSiegeMob(m)) return false;
     return true;
 }
 
