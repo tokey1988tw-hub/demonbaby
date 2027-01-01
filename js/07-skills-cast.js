@@ -1678,7 +1678,7 @@ function autoActions() {
             if(sid === 'sk_sunlight' && KING_ROOMS[mapState.current]) return;   // 🔧 軍王之室／底比斯祭壇：日光術無效，跳過自動施放（否則每 tick 被擋下並狂洗系統日誌）
             if(sk.darkStealth && player._darkStealthCd > state.ticks) return;   // 🔧 暗隱術：冷卻中不自動施放（須身上無暗隱術且冷卻結束才再施放）
             if(sk.awaken && player.mastery !== 'k_awaken' && ['sk_dragon_awaken_antares','sk_dragon_awaken_falion','sk_dragon_awaken_baraka','sk_dragon_awaken_lindvior'].some(a => (player.buffs[a]||0) > 0)) return;   // 🐉 覺醒互斥：已有一種覺醒生效時不自動施放其他覺醒（避免互相清除而反覆耗HP/MP）；覺醒精通可同時四種
-            if(sk.cube && mapState.current.startsWith('town_')) return;   // 🔮 立方：安全區(村莊)不自動施放，進入狩獵區(非 town_)才展開
+            if((sk.cube || sk.lrCubeAura) && mapState.current.startsWith('town_')) return;   // 🔮 立方：安全區(村莊)不自動施放，進入狩獵區(非 town_)才展開
             if(sk.stormInterval && mapState.current.startsWith('town_')) return;   // 🌨️🔥 火牢/冰雪颶風等持續傷害增益(STORM_BUFF_SKILLS)：安全區(村莊)無敵人→不自動施放(免空耗 MP/洗版)，與立方/轉換魔法一致
             if(sid === 'sk_zombie' && typeof necroBookEquipped === 'function' && necroBookEquipped(player)) return;   // 🏺 v3.8.12 死靈之書：造屍術改為擊殺觸發的骷髏復生，不施法、不消耗 MP
             if(sk.summon && typeof _petInWild === 'function' && !_petInWild()) return;   // 🧟 v3.2.21 召喚類增益：安全區/無怪區不自動施放（v2 施放會被擋→免反覆嘗試洗版·比照立方/颶風）
@@ -1728,7 +1728,7 @@ function autoCastSpells() {
 
     // 場上三格皆無敵人時，讓攻擊技能冷卻立即歸零，待怪物一出現即可立即施放
     let hasEnemy = mapState.mobs.some(m => m && m.curHp > 0);
-    if(!hasEnemy) player.cds.atkSk = 0;
+    if(!hasEnemy) { player.cds.atkSk = 0; player.cds.castLock = 0; }
 
     // ⏱️ v4.65.5 自動攻擊技能 3 欄優先輪轉（主攻 1 → 主攻 2 → 主攻 3）：
     //    冷卻中、目標已中同一削弱狀態、或標籤不符時自動跳下一欄，避免大招冷卻中罰站。

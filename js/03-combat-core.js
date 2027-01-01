@@ -3177,7 +3177,7 @@ function applyPlayerWeakExpose(target) {
     if (!target || target.curHp <= 0) return;
     if (!playerCanWeakExpose()) return;
     let always = hasMastery('k_chainblade') || hasMastery('k_weakness');   // 鎖刃／弱點精通：必定附加；其餘 35%（🐉 v6.1 咆嘯 +10% → 45%）
-    let weakRate = 0.35 + ((typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_dragon_roar')) ? 0.10 : 0);
+    let weakRate = 0.35 + ((typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_dragon_roar')) ? 0.10 : 0) + ((typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_dragon_tyrant_eye')) ? 0.05 : 0);
     if (!always && Math.random() >= weakRate) return;
     let before = target.weakExpose || 0;
     target.weakExpose = Math.min(weakExposeMaxLayers(), before + 1);

@@ -4671,6 +4671,7 @@ function lrApplyPhase9Stats(p, d) {
   if (lrHasSkill(p, 'sk_mage_meister_accurate')) {
     d.magicHit = (d.magicHit || 0) + 4;
     d.meleeCrit = (d.meleeCrit || 0) + 4;
+    d.rangedCrit = (d.rangedCrit || 0) + 4;
     d.magicCrit = (d.magicCrit || 0) + 4;
     d.extraMp = (d.extraMp || 0) + 2;
   }
@@ -4826,6 +4827,18 @@ function _lrCalcP9MagicDamage(t, ele, diceSum, flatBase, tier) {
   return { dmg, isCrit };
 }
 
+function lrDealSkillDmg(m, dmg, isMelee, ele) {
+  if (!m || m.curHp <= 0 || m._dead || (typeof player !== 'undefined' && player && player.dead)) return 0;
+  let d = Math.max(0, Number(dmg) || 0);
+  if (typeof egProcessMobIncomingDmg === 'function') d = egProcessMobIncomingDmg(m, d, player, !!isMelee, ele || 'none');
+  else if (typeof bossApplyResilienceCap === 'function') d = bossApplyResilienceCap(m, d);
+  d = Math.max(0, Number(d) || 0);
+  m.curHp -= d;
+  if (d > 0 && typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, d);
+  if (d > 0 && typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, d, isMelee ? 'melee' : 'magic', null);
+  return d;
+}
+
 function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
   let kind = sk.lrP9Atk;
   if (!kind || typeof mapState === 'undefined' || !mapState || !Array.isArray(mapState.mobs)) return false;
@@ -4848,7 +4861,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
       if (m.curHp <= 0 || m._dead) return;
       let rolled = (typeof roll === 'function') ? roll(7, 8) : 32;
       let { dmg } = _lrCalcP9MagicDamage(m, 'water', rolled, 28, sk.lrTier || 7);
-      m.curHp -= dmg;
+      dmg = lrDealSkillDmg(m, dmg, false, 'water');
       m._lrFrostChillUntil = now + 40;
       m.justHit = 'water';
       if (typeof mobWake === 'function') mobWake(m);
@@ -4858,6 +4871,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
         let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
         if (ri !== -1 && typeof killMob === 'function') killMob(ri);
       }
+      if (player.dead) return;
     });
     if (typeof logCombat === 'function') {
       logCombat(`施放 <span class="font-bold text-cyan-300">【${sk.n}】</span>全場極寒轟擊共 ${live.length} 名敵人，累計造成 <b>${totalHit}</b> 點水屬性魔法傷害並施加 4 秒極寒緩速${killed ? `（擊殺 ${killed} 名）` : ''}！`, 'skill');
@@ -4921,7 +4935,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     let rolled = (typeof roll === 'function') ? roll(4, 8) : 20;
     let { dmg } = _lrCalcP9MagicDamage(t, 'none', rolled, 16, 6);
     dmg = Math.max(1, Math.floor(dmg * 1.4));
-    t.curHp -= dmg;
+    dmg = lrDealSkillDmg(t, dmg, false, 'none');
     t._lrWeakEleUntil = now + 100;
     t.justHit = 'magic';
     if (typeof mobWake === 'function') mobWake(t);
@@ -4931,7 +4945,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
   } else if (kind === 'mage_ice_eruption') {
     let rolled = (typeof roll === 'function') ? roll(9, 10) : 50;
     let { dmg, isCrit } = _lrCalcP9MagicDamage(t, 'water', rolled, 36, sk.lrTier || 8);
-    t.curHp -= dmg;
+    dmg = lrDealSkillDmg(t, dmg, false, 'water');
     t._lrFrostChillUntil = now + 40;
     let froze = false;
     if (t.curHp > 0 && Math.random() < 0.35 && typeof applyMobStatus === 'function') {
@@ -4951,7 +4965,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
   } else if (kind === 'mage_reverse_heal') {
     let rolled = (typeof roll === 'function') ? roll(4, 7) : 16;
     let { dmg } = _lrCalcP9MagicDamage(t, 'none', rolled, 14, 6);
-    t.curHp -= dmg;
+    dmg = lrDealSkillDmg(t, dmg, false, 'none');
     t._lrRevHealUntil = now + 80;
     t._lrRevHealDot = { dmg: Math.max(40, Math.floor(spTotal * 2.5)), left: 80 };
     t.justHit = 'magic';
@@ -4962,7 +4976,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
   } else if (kind === 'mage_decay_potion') {
     let rolled = (typeof roll === 'function') ? roll(5, 8) : 22;
     let { dmg } = _lrCalcP9MagicDamage(t, 'none', rolled, 18, 6);
-    t.curHp -= dmg;
+    dmg = lrDealSkillDmg(t, dmg, false, 'none');
     t._lrDecayVulnUntil = now + 80;
     t._lrDecayDot = { dmg: Math.max(50, Math.floor(spTotal * 3.0)), left: 80 };
     t.justHit = 'magic';
@@ -5309,7 +5323,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
       let rolled = (typeof roll === 'function') ? roll(6, 8) : 27;
       let { dmg } = _lrCalcP9MagicDamage(m, 'none', rolled, 24, sk.lrTier || 7);
       dmg = Math.max(1, Math.floor(dmg * (isPoly ? 1.45 : 1.60)));
-      m.curHp -= dmg;
+      dmg = lrDealSkillDmg(m, dmg, false, 'none');
       if (isPoly) m._lrPolyWeakUntil = now + 80;
       else m._lrGreatRevealUntil = now + 60;
       m.justHit = 'magic';
@@ -5320,6 +5334,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
         let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
         if (ri !== -1 && typeof killMob === 'function') killMob(ri);
       }
+      if (player.dead) return;
     });
     if (typeof logCombat === 'function') {
       logCombat(isPoly
@@ -5350,7 +5365,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
     if (typeof lrMobVulnerabilityMult === 'function') totalDmg = Math.max(4, Math.floor(totalDmg * lrMobVulnerabilityMult(t, true, false)));
     totalDmg = Math.max(4, Math.floor(totalDmg * lrP10MobVulnMult(t, true) * lrP10OutDmgMult(player)));
     if (typeof rsGetTargetDmgMult === 'function') totalDmg = Math.max(4, Math.floor(totalDmg * rsGetTargetDmgMult(player, t)));
-    t.curHp -= totalDmg;
+    totalDmg = lrDealSkillDmg(t, totalDmg, true, (typeof getWpnEle === 'function') ? getWpnEle(player.eq.wpn, wpn) : 'none');
     t._lrBindMoveUntil = now + 50;
     t._lrNoEvadeUntil = Math.max(t._lrNoEvadeUntil || 0, now + 50);
     t.justHit = 'normal';
@@ -5377,7 +5392,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
       let rolled = (typeof roll === 'function') ? roll(6, 8) : 27;
       let { dmg } = _lrCalcP9MagicDamage(m, 'none', rolled, 22, 7);
       dmg = Math.max(1, Math.floor(dmg * 1.75));
-      m.curHp -= dmg;
+      dmg = lrDealSkillDmg(m, dmg, false, 'none');
       m._lrBlindCurseUntil = now + 60;
       m.justHit = 'magic';
       if (typeof mobWake === 'function') mobWake(m);
@@ -5386,6 +5401,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
         let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
         if (ri !== -1 && typeof killMob === 'function') killMob(ri);
       }
+      if (player.dead) return;
     });
     if (typeof logCombat === 'function') {
       logCombat(`施放 <span class="font-bold text-purple-300">🌑【${sk.n}】</span>暗影噩夢貫穿 ${tgts.length} 名敵人造成 <b>${total}</b> 點傷害（6 秒命中 -14、被爆擊率 +12%、攻速 -20%）！`, 'skill');
@@ -5398,7 +5414,7 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
     let rolled = (typeof roll === 'function') ? roll(6, 9) : 30;
     let { dmg } = _lrCalcP9MagicDamage(t, 'none', rolled, 26, sk.lrTier || 7);
     dmg = Math.max(1, Math.floor(dmg * 1.70));
-    t.curHp -= dmg;
+    dmg = lrDealSkillDmg(t, dmg, false, 'none');
     t._lrInvisBreakUntil = now + 60;
     t.justHit = 'magic';
     if (typeof mobWake === 'function') mobWake(t);
