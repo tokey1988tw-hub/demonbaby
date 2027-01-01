@@ -397,6 +397,26 @@ const LR_SPECIAL_POLY_FORMS = [
 ];
 
 // ---------- 6. 權限、信物收藏與嚴格武器限制核心 API ----------
+let _lrWhOwnedCache = null; // { key, raw, rm, ids }
+function _lrWhOwnedIds() {
+    if (typeof loadWarehouse !== 'function') return null;
+    try {
+        if (typeof whKey === 'function' && typeof _lsGetStrict === 'function') {
+            const key = whKey();
+            const raw = _lsGetStrict(key), rm = _lsGetStrict(key + '_rm');
+            const c = _lrWhOwnedCache;
+            if (c && c.key === key && c.raw === raw && c.rm === rm) return c.ids;
+            const w = loadWarehouse();
+            if ((typeof _whLoadOk !== 'undefined' && !_whLoadOk) || !w || !Array.isArray(w.items)) return null;
+            const ids = new Set(w.items.filter(i => i && (i.cnt || 1) > 0).map(i => i.id));
+            _lrWhOwnedCache = { key, raw, rm, ids };
+            return ids;
+        }
+        const w = loadWarehouse();
+        if (!w || !Array.isArray(w.items)) return null;
+        return new Set(w.items.filter(i => i && (i.cnt || 1) > 0).map(i => i.id));
+    } catch (e) { return null; }
+}
 function _lrHasOwnedItem(itemId, p, checkEquip, checkDex) {
     p = p || (typeof player !== 'undefined' ? player : null);
     if (!p) return false;
@@ -407,14 +427,10 @@ function _lrHasOwnedItem(itemId, p, checkEquip, checkDex) {
     }
     if (Array.isArray(p.inv) && p.inv.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
     if (checkDex) {
-        if (Array.isArray(p.warehouse) && p.warehouse.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
-        if (typeof loadWarehouse === 'function') {
-            try {
-                let _w = loadWarehouse();
-                if (_w && Array.isArray(_w.items) && _w.items.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
-            } catch (e) {}
-        }
         if (p.miscDex && p.miscDex[itemId]) return true;
+        if (Array.isArray(p.warehouse) && p.warehouse.some(i => i && i.id === itemId && (i.cnt || 1) > 0)) return true;
+        const _whIds = _lrWhOwnedIds();
+        if (_whIds && _whIds.has(itemId)) return true;
     }
     return false;
 }
@@ -591,7 +607,8 @@ function lrSyncPolyState(polyObj) {
     ['md','mh','rd','rh','ed','eh','mgd','magicHit','sp','hpr','mpr','ac','dr','er','mr',
      'mcrit','rcrit','magicCrit','mcritDmg','rcritDmg','magicCritDmg','abnormalResist',
      'eleRes','fireRes','hpPct','hardSkinIgnorePct','spellIgnoreMrPct','dragonDmgPct',
-     'vampPct','fireReflect','spd'].forEach(k => delete polyObj[k]);
+     'vampPct','fireReflect','spd',
+     'allStats','atk','atkApm','apm','castApm','supportCastApm','shanna','trueShanna','trueShannaAwaken'].forEach(k => delete polyObj[k]);
     Object.assign(polyObj, found.form);
     if (found.color) polyObj.c = found.color;
     if (keepHero) polyObj._heroScroll = true;

@@ -504,8 +504,8 @@ function egProcessSpecialAndAffixesTick(mob, idx) {
         }
       });
     }
-    if (typeof player !== 'undefined' && Array.isArray(player.pets)) {
-      player.pets.forEach(p => {
+    if (typeof petsOutList === 'function') {
+      petsOutList().slice().forEach(p => {
         if (!p || p._downed || (p.hp || 0) <= 0) return;
         let dPet = Math.max(0, Math.floor(basePulse * 0.5));
         if (dPet > 0) {

@@ -1120,7 +1120,7 @@ function _cpIsThronePartyMember(ent) {
   if (!ent || typeof player === 'undefined' || !player) return false;
   if (ent === player) return true;
   if (Array.isArray(player.allies) && player.allies.includes(ent)) return true;
-  if (ent._owner === player || (Array.isArray(player.pets) && player.pets.includes(ent))) return true;
+  if (ent._owner === player || (typeof petsOutList === 'function' && petsOutList().includes(ent))) return true;
   return false;
 }
 function cpGiltasFireHealMult(target) {

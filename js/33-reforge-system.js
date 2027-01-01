@@ -1114,7 +1114,7 @@ function executeBlessTransfer(donorUid) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('裝備狀態已變更，祝福轉移已取消。');
       return false;
     }
-    let idx = (player.inv || []).findIndex(x => x && x.uid === donorUid && !x.lock && x.bless === true && !x.blessSrc && !(Array.isArray(x.relicStones) && x.relicStones.length > 0));
+    let idx = (player.inv || []).findIndex(x => x && x.uid === donorUid && !x.lock && x.bless === true && !x.blessSrc && !(Array.isArray(x.relicStones) && x.relicStones.length > 0) && (_getReforgePendingRaw() || {}).uid !== x.uid);
     if (idx < 0) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('找不到有效祭品裝備，祝福轉移已取消。');
       return false;
@@ -1881,7 +1881,8 @@ function executeReforgingAction() {
         hitTarget: pityHit,
         targetTier: pityHit ? tierCfg.pityTier : null,
         tierKey: tierCfg.id,
-        pityTriggered: pityHit
+        pityTriggered: pityHit,
+        stoppedByPity: false
       });
       if (typeof playSfx === 'function') {
         if (typeof _deferItemTransactionEffect !== 'function' || !_deferItemTransactionEffect(playSfx, ['enchant'], true)) {
@@ -1968,6 +1969,7 @@ function executeAutoReforgeAction() {
     let rollsDone = 0;
     let hit = false;
     let pityHit = false;
+    let stoppedByPity = false;
     let lastAffixes = null;
     let stopReason = (affordableRolls < maxRolls) ? '金幣、材料或創世能量耗盡' : '已達上限次數';
 
@@ -1981,6 +1983,7 @@ function executeAutoReforgeAction() {
         break;
       }
       if (lastAffixes && lastAffixes._pityTriggered) {
+        stoppedByPity = true;
         stopReason = '觸發保底';
         break;
       }
@@ -2007,7 +2010,8 @@ function executeAutoReforgeAction() {
         hitTarget: hit,
         targetTier: targetTier,
         tierKey: tierCfg.id,
-        pityTriggered: pityHit
+        pityTriggered: pityHit,
+        stoppedByPity: stoppedByPity
       });
     } else {
       item.reforgeAffixes = cleanAffixes;
@@ -2368,7 +2372,9 @@ function renderReforgeMasterUI(targetContainer) {
       let headNote = pending.rollsCount > 1
         ? (pending.hitTarget
             ? `⚡ 自動連洗 ${pending.rollsCount} 次命中 ${REFORGE_TIER_META[pending.targetTier].badge} 以上！`
-            : `⚡ 自動連洗 ${pending.rollsCount} 次完成（顯示最後結果）`)
+            : (pending.stoppedByPity || (pending.pityTriggered && !pending.hitTarget))
+                ? `🔥 自動連洗第 ${pending.rollsCount} 次觸發保底停手（顯示最後結果）`
+                : `⚡ 自動連洗 ${pending.rollsCount} 次完成（顯示最後結果）`)
         : (pending.pityTriggered ? '🔥 保底觸發！新詞綴已產生（尚未覆蓋原詞綴）' : '✨ 新詞綴已產生（尚未覆蓋原詞綴）');
       html += `
         <div style="margin-top:10px;background:rgba(16,42,36,0.78);border:1px solid #10b981;border-radius:6px;padding:10px;">

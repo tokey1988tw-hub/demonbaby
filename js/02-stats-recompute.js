@@ -724,7 +724,10 @@ function _applyReforgeEntriesUnified(d, p, entries, opts) {
 function applyAllEquippedReforgeAffixes(d, p, opts) {
     let entries = _collectEquippedReforgeEntries(p);
     if (!entries.length) {
-        if (d) d._reforgeSummary = null;
+        if (d) {
+            d._reforgeSummary = null;
+            d._reforgeOffense = null;
+        }
         return;
     }
     _applyReforgeEntriesUnified(d, p, entries, opts);
@@ -836,6 +839,12 @@ function recomputeStats() {
     // 💰 v4.4 奇岩黑市重鑄 2.0 衍生倍率歸零（卸下／洗掉時必清，絕不殘留）
     d.reforgePhysDmgPct = 0; d.reforgeMagicDmgPct = 0; d.reforgeAllDmgPct = 0; d.reforgeBossDmgPct = 0;
     d.reforgeIgnoreMrPct = 0; d.reforgeDrPct = 0; d.reforgeSpellVamp = 0; d._reforgeSummary = null;
+    // 🛡️ v4.65.37 補齊 Phase 0 漏歸零欄位（杜絕每次 calcStats() 無限累加與旗標殘留）
+    d.abnormalResist = 0; d.stunResist = 0; d.freezeResist = 0;
+    d.paralyzeResist = 0; d.sleepResist = 0;
+    d.vampPct = 0; d.goldDropBonus = 0; d.expGainBonus = 0; d.dropRateBonus = 0;
+    d._rsWeightCap = 0; d._rsEarlySixStatsApplied = false; d._reforgeOffense = null;
+    d._rsPetReviveBuff = false; d.immSlow = false;
 
     // ===== Phase 1：先把所有「屬性(STR/DEX/INT/CON/WIS)」來源加總完畢 =====
     // 【修正】裝備與增益提供的屬性，必須在換算戰鬥數值「之前」全部計入，
@@ -1729,7 +1738,7 @@ d.mr += (baseMr + bonusMr);
         d.rangedDmgPct += 25;
         if (!_recomputingAlly && !p._allyName) {
             let _alliesAlive = Array.isArray(p.allies) ? p.allies.filter(a => a && !a._downed).length : 0;
-            let _petsAlive = Array.isArray(p.pets) ? p.pets.filter(pt => pt && !pt._downed && pt.active !== false).length : 0;
+            let _petsAlive = (typeof petsOutList === 'function' && p === player) ? petsOutList().filter(pt => pt && !pt._downed && (pt.hp || 0) > 0).length : 0;
             let _stacks = Math.min(8, _alliesAlive + _petsAlive);
             if (_stacks > 0) {
                 d.meleeDmgPct += _stacks * 6;

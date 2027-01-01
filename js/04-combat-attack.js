@@ -12,6 +12,8 @@ function _bossRelicWindRicochet(mainTarget, baseDmg) {
         picks.forEach(m => {
             if (!m || m.curHp <= 0 || m._dead) return;
             let _rd = Math.max(1, Math.floor(baseDmg * 0.70 * elementCounterMult('wind', m.e) * fragileMult(m)));
+            _rd = (typeof egProcessMobIncomingDmg === 'function') ? egProcessMobIncomingDmg(m, _rd, player, false, 'wind', false, { isMagic: false, noReflect: true }) : ((typeof bossApplyResilienceCap === 'function') ? bossApplyResilienceCap(m, _rd) : _rd);
+            if (_rd <= 0) return;
             m.curHp -= _rd;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _rd, 'ranged');
             m.justHit = 'wind'; mobWake(m);
@@ -32,6 +34,8 @@ function _bossRelicWindRicochet(mainTarget, baseDmg) {
                 let m = mapState.mobs.find(x => x && x.uid === uid && x.curHp > 0 && !x._dead);
                 if (!m) return;
                 let _vd = Math.max(1, Math.floor(baseDmg * 2.50 * elementCounterMult('wind', m.e) * fragileMult(m)));
+                _vd = (typeof egProcessMobIncomingDmg === 'function') ? egProcessMobIncomingDmg(m, _vd, player, false, 'wind', false, { isMagic: false, noReflect: true }) : ((typeof bossApplyResilienceCap === 'function') ? bossApplyResilienceCap(m, _vd) : _vd);
+                if (_vd <= 0) return;
                 m.curHp -= _vd;
                 if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _vd, 'ranged');
                 m.justHit = 'wind'; m._spellHurt = true; mobWake(m);
@@ -60,6 +64,8 @@ function _bossRelicChaosSealStack(baseDmg) {
                 let m = mapState.mobs.find(x => x && x.uid === uid && x.curHp > 0 && !x._dead);
                 if (!m) return;
                 let _cd = Math.max(1, Math.floor(baseDmg * 2.20 * fragileMult(m)));
+                _cd = (typeof egProcessMobIncomingDmg === 'function') ? egProcessMobIncomingDmg(m, _cd, player, true, 'none', false, { isMagic: false, noReflect: true }) : ((typeof bossApplyResilienceCap === 'function') ? bossApplyResilienceCap(m, _cd) : _cd);
+                if (_cd <= 0) return;
                 m.curHp -= _cd;
                 if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _cd, 'melee');
                 m.justHit = 'magic'; m._spellHurt = true; mobWake(m);
@@ -95,10 +101,13 @@ function _bossRelicOnHit(wpn, target, result, mainHardSkin) {
             target._frostStacks = (target._frostStacks || 0) + 1;
             if (target._frostStacks >= 5) {
                 target._frostStacks = 0;
-                let _fd = Math.max(1, Math.floor(result.dmg * 3.50 * elementCounterMult('water', target.e) * fragileMult(target)));
-                target.curHp -= _fd;
-                if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _fd, 'magic');
-                target.justHit = 'water'; target._spellHurt = true; mobWake(target);
+                let _fdRaw = Math.max(1, Math.floor(result.dmg * 3.50 * elementCounterMult('water', target.e) * fragileMult(target)));
+                let _fd = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, _fdRaw, player, 'water') : _fdRaw;
+                if (_fd > 0) {
+                    target.curHp -= _fd;
+                    if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _fd, 'magic');
+                    target.justHit = 'water'; target._spellHurt = true; mobWake(target);
+                }
                 let _froze = false;
                 if (target.curHp > 0 && !target.boss) { target.st.freeze = Math.max(target.st.freeze || 0, 30); _froze = true; }
                 logCombat(`<span class="font-bold" style="color:#7dd3fc;text-shadow:0 0 8px #0284c7;">✦【極寒碎冰】</span>五層寒霜爆碎！對 <span class="${getMobColor(target.lv)}">${target.n}</span> 造成 ${_fd} 點無視硬皮冰屬性爆發傷害${_froze ? '並冰凍 3 秒' : ''}！`, 'player-special');
@@ -106,10 +115,13 @@ function _bossRelicOnHit(wpn, target, result, mainHardSkin) {
         }
     } else if (key === 'venom_detonate') {
         if (target && target.curHp > 0 && !target._dead && (target.weakExpose || 0) >= 3 && target.st && target.st.poison > 0 && (target.st.poisonDmg || 0) > 0) {
-            let _vd = Math.max(1, Math.floor(target.st.poisonDmg * 2.50 * fragileMult(target)));
-            target.curHp -= _vd;
-            target.st.poison = 60;
-            target.justHit = 'magic'; target._spellHurt = true; mobWake(target);
+            let _vdRaw = Math.max(1, Math.floor(target.st.poisonDmg * 2.50 * fragileMult(target)));
+            let _vd = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, _vdRaw, player, 'none') : _vdRaw;
+            if (_vd > 0) {
+                target.curHp -= _vd;
+                target.st.poison = 60;
+                target.justHit = 'magic'; target._spellHurt = true; mobWake(target);
+            }
             let _vh = Math.max(1, Math.floor((player.mhp || 1) * 0.04));
             player.hp = Math.min(player.mhp, player.hp + _vh);
             logCombat(`<span class="font-bold" style="color:#a3e635;text-shadow:0 0 8px #65a30d;">✦【毒龍引爆】</span>引爆劇毒與弱點！對 <span class="${getMobColor(target.lv)}">${target.n}</span> 造成 ${_vd} 點毒爆傷害、刷新毒效並回復 ${_vh} 點 HP！`, 'player-special');
@@ -128,6 +140,8 @@ function _bossRelicOnHit(wpn, target, result, mainHardSkin) {
                     let m = mapState.mobs.find(x => x && x.uid === uid && x.curHp > 0 && !x._dead);
                     if (!m) return;
                     let _bd = Math.max(1, Math.floor(result.dmg * fragileMult(m)));
+                    _bd = (typeof egProcessMobIncomingDmg === 'function') ? egProcessMobIncomingDmg(m, _bd, player, true, 'fire', false, { isMagic: false, noReflect: true }) : ((typeof bossApplyResilienceCap === 'function') ? bossApplyResilienceCap(m, _bd) : _bd);
+                    if (_bd <= 0) return;
                     m.curHp -= _bd;
                     if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, _bd, 'melee');
                     m.justHit = 'fire'; mobWake(m);

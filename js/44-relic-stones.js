@@ -2016,7 +2016,7 @@ function rsApplyAllSocketedStats(ent, d) {
       let _mdmgAdd = _sd.count >= 6 ? 9 : 4;
       d.meleeDmgPct  = (d.meleeDmgPct  || 0) + _dmgPctAdd;
       d.rangedDmgPct = (d.rangedDmgPct || 0) + _dmgPctAdd;
-      d.mdmg = (d.mdmg || 0) + _mdmgAdd;
+      d.magicDmg = (d.magicDmg || 0) + _mdmgAdd;
       d.dr = (d.dr || 0) + 6;
       d.mr = (d.mr || 0) + 15;
       d.mhp = (d.mhp || 0) + 300;
@@ -2192,6 +2192,16 @@ function _rsCastWeaponSpellScaled(ent, target, sp, en, dmgScale, stoneName) {
   }
 }
 
+function _rsPhysProcDmg(m, raw, atk, isMelee, ele) {
+  if (!m || !Number.isFinite(raw) || raw <= 0) return 0;
+  let d = Math.max(1, Math.floor(raw));
+  if (typeof egProcessMobIncomingDmg === 'function') {
+    return Math.max(0, Math.floor(egProcessMobIncomingDmg(m, d, atk, !!isMelee, ele || 'none', false, { isMagic: false, noReflect: true })) || 0);
+  }
+  if (typeof bossApplyResilienceCap === 'function') return Math.max(0, Math.floor(bossApplyResilienceCap(m, d)) || 0);
+  return d;
+}
+
 function _rsCastDualSkillScaled(ent, target, ds, en, dmgScale, stoneName) {
   if (!ent || !ds || !Array.isArray(ds.parts) || typeof mapState === 'undefined') return;
   let _isPlayer = (typeof player !== 'undefined' && ent === player);
@@ -2212,6 +2222,10 @@ function _rsCastDualSkillScaled(ent, target, ds, en, dmgScale, stoneName) {
     let pd = Math.max(1, Math.floor(baseD * coef * mrF * ecF * frF * _s));
     total += pd;
     partLogs.push(`${pd}(${ele === 'earth' ? '地' : '火'})`);
+  }
+  if (total > 0) {
+    let _dualEle = ds.parts[1] ? ds.parts[1][2] : 'fire';
+    total = (typeof resolveProcDmg === 'function') ? resolveProcDmg(_t, total, ent, _dualEle) : total;
   }
   if (total > 0) {
     _t.curHp -= total;
@@ -2260,11 +2274,13 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
     let amp = pRec.procAmpMult || 1;
 
     if (pr.onHitEleDmg && Math.random() * 100 < pr.onHitEleDmg.rate * amp) {
-      let ed = pr.onHitEleDmg.dmg;
-      target.curHp -= ed; target.justHit = pr.onHitEleDmg.ele;
-      if (typeof mobWake === 'function') mobWake(target);
-      if (typeof logCombat === 'function') logCombat(`<span class="text-cyan-300 font-bold">【${who}${pRec.name}】</span>觸發元素追傷 <b>${ed}</b> 點！`, 'player-special');
-      if (target.curHp <= 0) { _checkKill(target); return; }
+      let ed = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, pr.onHitEleDmg.dmg, ent, pr.onHitEleDmg.ele) : pr.onHitEleDmg.dmg;
+      if (ed > 0) {
+        target.curHp -= ed; target.justHit = pr.onHitEleDmg.ele;
+        if (typeof mobWake === 'function') mobWake(target);
+        if (typeof logCombat === 'function') logCombat(`<span class="text-cyan-300 font-bold">【${who}${pRec.name}】</span>觸發元素追傷 <b>${ed}</b> 點！`, 'player-special');
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
     }
 
     if (pr.procSkill) {
@@ -2420,6 +2436,8 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       _dsMobs.forEach(m => {
         if (!m || m.curHp <= 0 || m._dead) return;
         let _d = Math.max(1, Math.floor(((typeof roll === 'function' ? roll(3, _dStr) : (_dStr * 2)) + 30) * pr.dragonStrike.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        _d = _rsPhysProcDmg(m, _d, ent, true, 'none');
+        if (_d <= 0) return;
         m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
         if (m.curHp <= 0) _checkKill(m);
       });
@@ -2433,8 +2451,10 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       _dts.forEach(m => {
         if (!m || m.curHp <= 0 || m._dead) return;
         let _d = (typeof roll === 'function' ? roll(dsc.dice || 5, _dss) : _dss * 3) + (dsc.flat || 60);
-        if (m.race === '龍') _d *= (dsc.dragonMult || 3);
+        if (typeof isDragonMob === 'function' ? isDragonMob(m) : (m.race === '龍')) _d *= (dsc.dragonMult || 3);
         _d = Math.max(1, Math.floor(_d * dsc.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        _d = _rsPhysProcDmg(m, _d, ent, true, 'none');
+        if (_d <= 0) return;
         m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
         if (m.curHp <= 0) _checkKill(m);
       });
@@ -2478,25 +2498,31 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
     }
 
     if (pr.hitEchoMagic && (dmg || 0) > 0 && Math.random() * 100 < pr.hitEchoMagic.rate) {
-      let _heD = Math.max(1, Math.floor(dmg * pr.hitEchoMagic.dmgScale));
-      target.curHp -= _heD; target.justHit = pr.hitEchoMagic.ele || 'fire'; target._spellHurt = true;
-      if (typeof mobWake === 'function') mobWake(target);
-      if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">【${who}${pRec.name}·爆破】</span>追加 ${_heD} 點火魔傷！`, 'player-special');
-      if (target.curHp <= 0) { _checkKill(target); return; }
+      let _heEle = pr.hitEchoMagic.ele || 'fire';
+      let _heD = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, Math.max(1, Math.floor(dmg * pr.hitEchoMagic.dmgScale)), ent, _heEle) : Math.max(1, Math.floor(dmg * pr.hitEchoMagic.dmgScale));
+      if (_heD > 0) {
+        target.curHp -= _heD; target.justHit = _heEle; target._spellHurt = true;
+        if (typeof mobWake === 'function') mobWake(target);
+        if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">【${who}${pRec.name}·爆破】</span>追加 ${_heD} 點火魔傷！`, 'player-special');
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
     }
 
     if (pr.selfBreakProc && (dmg || 0) > 0 && Math.random() * 100 < pr.selfBreakProc.rate) {
-      let _sbAdd = Math.max(1, Math.floor(dmg * 0.5));
-      target.curHp -= _sbAdd;
+      let _sbAdd = _rsPhysProcDmg(target, Math.max(1, Math.floor(dmg * 0.5)), ent, !isRanged, 'none');
+      if (_sbAdd > 0) target.curHp -= _sbAdd;
       if (!ent.statuses) ent.statuses = {};
       ent.statuses.broken = (pr.selfBreakProc.dur || 5) * 10;
       if (target.curHp <= 0) { _checkKill(target); return; }
     }
 
     if (pr.dblStrikeRate && (dmg || 0) > 0 && Math.random() * 100 < pr.dblStrikeRate) {
-      target.curHp -= dmg;
-      if (typeof logCombat === 'function') logCombat(`<span class="text-amber-200 font-bold">【${who}${pRec.name}·連閃×2】</span>追加 ${dmg} 點傷害！`, 'player-special');
-      if (target.curHp <= 0) { _checkKill(target); return; }
+      let _dblD = _rsPhysProcDmg(target, dmg, ent, !isRanged, 'none');
+      if (_dblD > 0) {
+        target.curHp -= _dblD;
+        if (typeof logCombat === 'function') logCombat(`<span class="text-amber-200 font-bold">【${who}${pRec.name}·連閃×2】</span>追加 ${_dblD} 點傷害！`, 'player-special');
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
     }
 
     if (pr.critFuryHaste && ctx && ctx.crit) {
@@ -2602,11 +2628,14 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
     if (!target.st && typeof newMobStatus === 'function') target.st = newMobStatus();
     if (target.st) target.st.slow = Math.max(target.st.slow || 0, 40);
   }
-  if (rc.runewords && rc.runewords.rw_inferno_rot && target.curHp > 0 && target._burnDot && target._burnDot.left > 0 && target.st && target.st.poison > 0) {
-    let rotD = Math.min(600 + (ent.lv || 1) * 8, Math.max(25, Math.floor(target.curHp * 0.04)));
-    target.curHp -= rotD; target.justHit = 'fire'; target._spellHurt = true;
-    if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">🌋【${who}煉獄腐蝕】</span>烈焰引爆劇毒，造成 ${rotD} 點無視防禦腐蝕傷！`, 'player-special');
-    if (target.curHp <= 0) { _checkKill(target); return; }
+  if (rc.runewords && rc.runewords.rw_inferno_rot && target.curHp > 0 && !(typeof isSiegeMob === 'function' && isSiegeMob(target)) && target._burnDot && target._burnDot.left > 0 && target.st && target.st.poison > 0) {
+    let rotRaw = Math.min(600 + (ent.lv || 1) * 8, Math.max(25, Math.floor(target.curHp * 0.04)));
+    let rotD = (typeof resolveProcDmg === 'function') ? resolveProcDmg(target, rotRaw, ent, 'fire') : rotRaw;
+    if (rotD > 0) {
+      target.curHp -= rotD; target.justHit = 'fire'; target._spellHurt = true;
+      if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">🌋【${who}煉獄腐蝕】</span>烈焰引爆劇毒，造成 ${rotD} 點無視防禦腐蝕傷！`, 'player-special');
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
   }
   if (rc.runewords && rc.runewords.rw_thunder_chain && typeof mapState !== 'undefined') {
     ent._rsThunderCnt = (ent._rsThunderCnt || 0) + 1;
@@ -2618,12 +2647,14 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
         let sumD = 0;
         chainTgts.forEach(m => {
           let cd = Math.max(1, Math.floor(baseD * (typeof elementCounterMult === 'function' ? elementCounterMult('wind', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+          cd = (typeof resolveProcDmg === 'function') ? resolveProcDmg(m, cd, ent, 'wind') : cd;
+          if (cd <= 0) return;
           m.curHp -= cd; m.justHit = 'wind'; m._spellHurt = true;
           if (typeof mobWake === 'function') mobWake(m);
           sumD += cd;
           if (m.curHp <= 0) _checkKill(m);
         });
-        if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-emerald-300">⚡【${who}雷鳴連閃】</span>連鎖閃電彈射 ${chainTgts.length} 名敵人，共造成 ${sumD} 點風傷！`, 'player-special');
+        if (sumD > 0 && typeof logCombat === 'function') logCombat(`<span class="font-bold text-emerald-300">⚡【${who}雷鳴連閃】</span>連鎖閃電彈射 ${chainTgts.length} 名敵人，共造成 ${sumD} 點風傷！`, 'player-special');
         if (target.curHp <= 0) return;
       }
     }
@@ -6625,7 +6656,8 @@ function rsOnNormalAttackHitSixDragons(ent, primaryTarget) {
       ent.mp = Math.min(ent.mmp || 50, (ent.mp || 0) + healMp);
 
       const mobs = Array.isArray(mapState.mobs) ? mapState.mobs : [];
-      const baseAtk = Math.max(ent.meleeDmg || 0, ent.rangedDmg || 0, (ent.mdmg || 0) * 8);
+      const _ed = ent.d || {};
+      const baseAtk = Math.max(_ed.meleeDmg || 0, _ed.rangedDmg || 0, (_ed.magicDmg || 0) * 8);
       const rawWaveDmg = Math.max(180, Math.round((baseAtk * 1.45 + (ent.lv || 1) * 4.5) * 1.15));
 
       let totalDealt = 0;
@@ -6715,7 +6747,7 @@ function rsSyncRecomputeLate(p, d) {
   if (rc.flags.dantesMorph && !p._setPoly && typeof DANTES_POLY_FORM !== 'undefined') {
     p._setPoly = Object.assign({}, DANTES_POLY_FORM);
   }
-  if (rc.flags.petReviveBuff && typeof player !== 'undefined' && p === player && p.pets) {
+  if (rc.flags.petReviveBuff && typeof player !== 'undefined' && p === player) {
     d._rsPetReviveBuff = true;
   }
   if (rc.flags.statArray && !(p.eq && p.eq.boots && (DB.items[p.eq.boots.id] || {}).statArray) && typeof statArrayBonus === 'function') {
@@ -6819,6 +6851,8 @@ function rsAuraTick() {
       if (!alive.length) continue;
       alive.forEach(m => {
         let d = Math.max(1, Math.floor((ad.dmg || 50) * (typeof elementCounterMult === 'function' ? elementCounterMult(ad.ele || 'none', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        d = (typeof resolveProcDmg === 'function') ? resolveProcDmg(m, d, act, ad.ele || 'none') : d;
+        if (d <= 0) return;
         m.curHp -= d; m.justHit = ad.ele || 'magic';
         if (typeof mobWake === 'function') mobWake(m);
         if (m.curHp <= 0 && !m._dead && typeof killMob === 'function') {
@@ -6895,13 +6929,15 @@ function rsOnHurt(ent, mob, dmgTaken, isPhysical, isHeavy) {
   if (rc.runewords && rc.runewords.rw_iron_thorns && mob && mob.curHp > 0 && !mob._dead) {
     let d = ent.d || {};
     let acAbs = Math.max(0, -(d.ac || 0));
-    let reflectVal = Math.max(1, Math.floor(acAbs * 0.8 + Math.max(0, d.dr || 0) * 1.5));
-    mob.curHp -= reflectVal; mob.justHit = 'phys';
-    if (typeof mobWake === 'function') mobWake(mob);
-    if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-sky-300">【符文之語·鐵壁反震】</span>震返敵人 <b>${reflectVal}</b> 點反擊傷害！`, 'player-special');
-    if (mob.curHp <= 0 && !mob._dead && typeof killMob === 'function' && typeof mapState !== 'undefined') {
-      let ri = mapState.mobs.findIndex(x => x && x.uid === mob.uid);
-      if (ri !== -1) killMob(ri);
+    let reflectVal = _rsPhysProcDmg(mob, Math.max(1, Math.floor(acAbs * 0.8 + Math.max(0, d.dr || 0) * 1.5)), ent, false, 'none');
+    if (reflectVal > 0) {
+      mob.curHp -= reflectVal; mob.justHit = 'phys';
+      if (typeof mobWake === 'function') mobWake(mob);
+      if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-sky-300">【符文之語·鐵壁反震】</span>震返敵人 <b>${reflectVal}</b> 點反擊傷害！`, 'player-special');
+      if (mob.curHp <= 0 && !mob._dead && typeof killMob === 'function' && typeof mapState !== 'undefined') {
+        let ri = mapState.mobs.findIndex(x => x && x.uid === mob.uid);
+        if (ri !== -1) killMob(ri);
+      }
     }
   }
   // 符文之語【秘法聖盾】：受魔法攻擊立即回復 3% 最大 MP
@@ -7018,6 +7054,8 @@ function rsOnSpellCastFinish(ent, sk, targets, burstDmg, alreadyMagicBurst, didC
         _live.forEach((m, i) => {
           let _d = Math.max(1, Math.floor(_ex * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
           if (typeof illusionMagicDmg === 'function' && ent === player) _d = illusionMagicDmg(_d, true, i === 0);
+          _d = (typeof resolveProcDmg === 'function') ? resolveProcDmg(m, _d, ent, 'none') : _d;
+          if (_d <= 0) return;
           m.curHp -= _d; m.justHit = 'magic'; if (typeof mobWake === 'function') mobWake(m);
           if (m.curHp <= 0 && !m._dead && typeof killMob === 'function') {
             let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);

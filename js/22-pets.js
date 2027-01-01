@@ -141,7 +141,7 @@ function petDerive(p) {
         attackMult: Math.max(1, def.goldenAtk || 1),
         magicMult: Math.max(1, def.goldenMagic || 1),
         drPierce: Math.max(0, Math.min(0.95, def.drPierce || 0)),
-        damageMult: ((def.goldenAtk || def.goldenMagic) ? 1 : (t === 2 ? 1 : (PET_TIER_DMG_MULT[t] || 1) * survivalDmgMult)) * petMasteryDmgMult() * (1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100)),   // 🦎 四蜥蜴以黃金龍為基準，普攻／魔法各自套用角色倍率；👑 夥伴精通 ×1.5；🎯 v4.59 魅力 101~500 超越紅利
+        damageMult: ((def.goldenAtk || def.goldenMagic) ? 1 : (t === 2 ? 1 : (PET_TIER_DMG_MULT[t] || 1) * survivalDmgMult)) * petMasteryDmgMult(),   // 🦎 四蜥蜴以黃金龍為基準，普攻／魔法各自套用角色倍率；👑 夥伴精通 ×1.5（魅力超越紅利改於協戰/專精分支單次計算）
         hit: Math.floor((g.hit0 + Math.floor(lv * g.hitG) + speedHit + t * 3 + elite.hit + PET_HIT_TUNE) * petMasteryHitMult()),   // 👑 夥伴精通 ×1.5
         skillFlat: power.skillFlat + _gInt + (typeof petAuraSum === 'function' ? petAuraSum('petMdmgAll') : 0),   // 🏺 v3.7.20 蜥蜴領主的王冠 +3／珍藏的巨大胡蘿蔔 +1：寵物魔法（技能）傷害光環
         ac: 10 - Math.floor(lv / g.acDiv) - t * g.acTier + hpAc + elite.ac + (def.acMod || 0) - _gAc,
@@ -1582,7 +1582,7 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
             }
             if (skName && typeof _relicPetSkillMult === 'function') dmg = Math.max(1, Math.floor(dmg * _relicPetSkillMult()));
             if (typeof applyCompanionFinalIncomingDmg === 'function') {
-                dmg = applyCompanionFinalIncomingDmg(target, dmg, player, !skName, 'none', { isMagic: !!skName, noReflect: true });
+                dmg = applyCompanionFinalIncomingDmg(target, dmg, player, true, 'none', { isMagic: false, noReflect: true });
             }
             {
                 let _finalPetVamp = p._lastPetVampPct || 0;
@@ -1594,7 +1594,7 @@ function petAttackOnce(p, d, target, forceCrit, addDmg, skName) {
                 }
             }
             markBossPhysicalHit(target);
-            target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, skName ? 'magic' : 'melee'); target.justHit = 'none'; mobWake(target);   // 🌅 巨大骷髏：寵物普攻＝近距離、寵物技能＝魔法
+            target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, 'melee'); target.justHit = 'none'; mobWake(target);   // 🌅 巨大骷髏：寵物普攻與物理 extra 技能皆視為近距離
             let _effWpn = (typeof getEffectivePetEquip === 'function') ? getEffectivePetEquip(p, 'wpn') : (p && p.eq && p.eq.wpn);
             let _pw = _effWpn ? DB.items[_effWpn.id] : null;
             if (_pw && _pw.petBleed && target.curHp > 0 && typeof applyBleed === 'function') applyBleed(target, dmg, 5, 'pet');   // 🏺 遺物 仿製小惡魔尖牙套／神話席琳噬魂牙套（專精下僚寵亦共用領隊牙套）
