@@ -1687,8 +1687,9 @@ function settleDeadMobs() {
     // 🆕 v2.7.47 取消死亡遞補（輸送帶壓實）：怪物死亡→原格清空(null)、存活怪維持原位不移動；空格交回出怪迴圈依格序(0→4)重新排程新怪。
     //    目標死亡→targetIdx=-1，下一 tick getTarget 自動鎖定「最早出生(_born 最小·場上存活最久)」的活怪（v3.0.11 由格位序改為出生序）。存活的目標位置不變（免 uid 重映射）。
     let _tgtDied = mapState.targetIdx >= 0 && mapState.mobs[mapState.targetIdx] && mapState.mobs[mapState.targetIdx]._dead;
+    let _killedMobs = [];
     for (let i = 0; i < mapState.mobs.length; i++) {
-        if (mapState.mobs[i] && mapState.mobs[i]._dead) { mapState.mobs[i] = null; if (mapState.spawnAt) mapState.spawnAt[i] = null; changed = true; }
+        if (mapState.mobs[i] && mapState.mobs[i]._dead) { _killedMobs.push(mapState.mobs[i]); mapState.mobs[i] = null; if (mapState.spawnAt) mapState.spawnAt[i] = null; changed = true; }
     }
     if (_tgtDied) mapState.targetIdx = -1;
     if (typeof npcClanGroupBattleActive === 'function' && npcClanGroupBattleActive() &&
@@ -1747,8 +1748,10 @@ function settleDeadMobs() {
     if (state._wyvernKingSpawn && typeof aqwkSpawnPendingWyvernKing === 'function') {
         aqwkSpawnPendingWyvernKing();
     }
-    // 🥚 階段 3：神話蜥蜴龍蛋擊殺孵化推進（於擊殺獎勵與魔物結算全數完成後執行，避免中途提交殘態）
-    if (typeof petEggIncubateOnKill === 'function') petEggIncubateOnKill(mob);
+    // 🥚 階段 3：神話蜥蜴龍蛋擊殺孵化推進（於擊殺獎勵與魔物結算全數完成後執行，避免中途提交殘態；🔧 v4.65.28 修正原誤寫未定義之 mob）
+    if (_killedMobs.length && typeof petEggIncubateOnKill === 'function') {
+        for (let _km of _killedMobs) petEggIncubateOnKill(_km);
+    }
 }
 // 🔧 魔獸軍王之室：擊敗巴蘭卡後的傳送（目的地同「回村/回城」按鈕：攻城獲勝→獲勝城池城堡，否則→上一個待過的安全區·無紀錄回起始村）
 function kbVictoryTeleport() {
