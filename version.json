@@ -1,6 +1,6 @@
 {
-  "version": "v4.65.28",
-  "label": "v4.65.28-神話開端",
+  "version": "v4.65.29",
+  "label": "v4.65.29-神話開端",
   "updatedAt": "2027-01-01",
-  "notes": "🚨【緊急修復】修正 settleDeadMobs() 誤傳未定義變數 mob 導致每 tick 拋出 ReferenceError 與背景補跑連續錯誤熔斷的嚴重問題"
+  "notes": "💎【背包與倉庫遺物孔位】背包與倉庫（含手機版與電腦版）同步顯示遺物孔洞數與已鑲嵌顆數（空孔 ◇ / 已鑲 ◆ / 專屬 ✦），並修正 .classic-icon-box 定位對齊圖示框"
 }

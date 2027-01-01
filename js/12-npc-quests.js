@@ -833,6 +833,15 @@ function whBatchWithdraw() {
     renderTabs(true); updateUI();
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
+window._whGridMode = (function(){ try { return localStorage.getItem('lineage_wh_grid_v1') === '1'; } catch(e) { return false; } })();
+function whToggleGridMode() {
+    window._whGridMode = !window._whGridMode;
+    try { localStorage.setItem('lineage_wh_grid_v1', window._whGridMode ? '1' : '0'); } catch(e) {}
+    let div = (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen())
+        ? document.getElementById('warehouse-window-content')
+        : document.getElementById('interaction-content');
+    if (div) renderWarehouseNPC(div);
+}
 function renderWarehouseNPC(div){
     if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen()) { let floating = document.getElementById('warehouse-window-content'); if (floating) div = floating; }
     if (!div) return;
@@ -861,8 +870,23 @@ function renderWarehouseNPC(div){
             let slotTag = (meta && meta.slotLabel) ? ` <span style="color:${isEx ? '#fde047' : '#93c5fd'};font-size:11px;font-weight:bold;">[${meta.slotLabel}]</span>` : '';
             let cntBadge = (it.cnt || 1) > 1 ? ` <span style="color:#fde047;font-size:12px;font-weight:800;">×${it.cnt}</span>` : '';
             base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span>${slotTag} <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>${cntBadge}`;
-        } else if (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0 && Array.isArray(it.relicStones) && it.relicStones.length > 0) {
-            base += ` <span class="text-cyan-300 text-xs font-bold">[💎${it.relicStones.length}/${rsGetMaxSockets(it)}]</span>`;
+        } else if (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0) {
+            let _mx = rsGetMaxSockets(it);
+            let _sts = Array.isArray(it.relicStones) ? it.relicStones : [];
+            let _used = 0;
+            let _dots = '';
+            for (let _si = 0; _si < _mx; _si++) {
+                let _st = _sts[_si];
+                if (_st && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[_st.id]) {
+                    _used++;
+                    let _qm = (typeof rsQualityMeta === 'function') ? rsQualityMeta(_st.relicPowerPct || 10, _st.relicStar || 0) : { color: '#38bdf8' };
+                    let _ex = (typeof rsComputeExclusiveAscension === 'function') && rsComputeExclusiveAscension(it, _st);
+                    _dots += `<span style="color:${_ex ? '#fde047' : _qm.color}">${_ex ? '✦' : '◆'}</span>`;
+                } else {
+                    _dots += '<span style="color:#64748b">◇</span>';
+                }
+            }
+            base += ` <span class="text-xs font-bold tracking-tighter" title="遺物孔位 ${_used}/${_mx}">${_dots} <span class="${_used > 0 ? 'text-cyan-300' : 'text-slate-400'}">${_used}/${_mx}</span></span>`;
         }
         return base;
     };
@@ -908,25 +932,50 @@ function renderWarehouseNPC(div){
             if (d && d.relicStone && typeof rsGetStoneFrameClass === 'function') mobIcoFrame = rsGetStoneFrameClass(it);
             else if (d && d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') mobIcoFrame = getSkillBookFrameClass(d);
             let mobIcoCls = 'mob-wh-ico' + (mobIcoFrame ? (' ' + mobIcoFrame) : '');
-            let mobIcoSty = (it.cnt || 1) > 1 ? ' style="position:relative;"' : '';
+            let mobIcoSty = ((it.cnt || 1) > 1 || (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0)) ? ' style="position:relative;"' : '';
+            let mobSocketDots = (typeof rsBuildSocketDotsHTML === 'function') ? rsBuildSocketDotsHTML(it) : '';
             let rsTopBadge = (d && d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(it) : '';
             let mobCntBadge = (it.cnt || 1) > 1 ? `<span style="position:absolute;top:1px;right:1px;padding:0 3px;font-size:10px;line-height:1.2;font-weight:800;color:#fef08a;background:rgba(15,23,42,0.88);border:1px solid rgba(250,204,21,0.55);border-radius:3px;pointer-events:none;z-index:2;">×${it.cnt}</span>` : '';
             if (disabled) {
-                return `<div class="mob-wh-item is-disabled"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
+                return `<div class="mob-wh-item is-disabled"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${mobSocketDots}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
             }
             if (_whBatchMode) {
                 let side = (act === 'whWithdraw') ? 'wh' : 'inv';
                 let checked = (side === 'wh') ? _whSelWh.has(it.uid) : _whSelInv.has(it.uid);
                 let pill = checked ? '<span class="mob-wh-pill is-in" style="background:rgba(6,182,212,0.35);border-color:#22d3ee;color:#cffafe;">☑ 已選</span>' : '<span class="mob-wh-pill" style="background:rgba(30,41,59,0.8);border-color:#475569;color:#94a3b8;">☐ 選擇</span>';
-                return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host mob-wh-item" style="${checked ? 'border-color:#22d3ee;background:rgba(8,51,68,0.55);' : ''}"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+                return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host mob-wh-item" style="${checked ? 'border-color:#22d3ee;background:rgba(8,51,68,0.55);' : ''}"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${mobSocketDots}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
             }
             let pill = (act === 'whDeposit') ? '<span class="mob-wh-pill is-in">存入 ▶</span>' : '<span class="mob-wh-pill is-out">◀ 取出</span>';
-            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${mobSocketDots}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+        };
+        let mkMobGrid = (it, act, disabled) => {
+            let d = DB.items && DB.items[it.id];
+            let icoUrl = (d && typeof getIconUrl === 'function') ? getIconUrl(d) : '';
+            let glow = (d && typeof getGlowClass === 'function') ? getGlowClass(it, d) : '';
+            let nameColor = (typeof getItemColor === 'function') ? getItemColor(it) : 'text-slate-100';
+            let shortName = (typeof getItemFullName === 'function') ? getItemFullName(it) : ((d && d.n) || it.id);
+            let mobIcoFrame = '';
+            if (d && d.relicStone && typeof rsGetStoneFrameClass === 'function') mobIcoFrame = rsGetStoneFrameClass(it);
+            else if (d && d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') mobIcoFrame = getSkillBookFrameClass(d);
+            let mobSocketDots = (typeof rsBuildSocketDotsHTML === 'function') ? rsBuildSocketDotsHTML(it) : '';
+            let rsTopBadge = (d && d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(it) : '';
+            let mobCntBadge = (it.cnt || 1) > 1 ? `<span style="position:absolute;top:1px;right:1px;padding:0 3px;font-size:10px;line-height:1.15;font-weight:800;color:#fef08a;background:rgba(15,23,42,0.88);border:1px solid rgba(250,204,21,0.55);border-radius:3px;pointer-events:none;z-index:4;">×${it.cnt > 999 ? '999+' : it.cnt}</span>` : '';
+            let side = (act === 'whWithdraw') ? 'wh' : 'inv';
+            let checked = _whBatchMode && ((side === 'wh') ? _whSelWh.has(it.uid) : _whSelInv.has(it.uid));
+            let borderSty = checked ? 'border:1.5px solid #22d3ee;background:rgba(8,51,68,0.65);' : 'border:1px solid rgba(71,85,105,0.65);background:rgba(15,23,42,0.85);';
+            let inner = `<div class="${mobIcoFrame}" style="position:relative;width:50px;height:50px;margin:0 auto;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(2,6,23,0.65);overflow:visible;">${icoUrl ? `<img src="${icoUrl}" class="${glow}" style="width:42px;height:42px;object-fit:contain;" onerror="this.style.display='none'" alt="">` : '📦'}${mobSocketDots}${rsTopBadge}${mobCntBadge}</div><div class="${nameColor}" style="font-size:10px;line-height:1.2;font-weight:700;text-align:center;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;">${shortName}</div>`;
+            if (disabled) {
+                return `<div class="tip-host" data-tip-uid="${it.uid}" data-tip-src="inv" style="display:flex;flex-direction:column;align-items:center;padding:5px 3px;border-radius:8px;opacity:0.45;${borderSty}">${inner}</div>`;
+            }
+            let clickFn = _whBatchMode ? `whToggleSelect('${side}','${it.uid}')` : `${act}('${it.uid}')`;
+            return `<button type="button" onclick="${clickFn}" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host" style="display:flex;flex-direction:column;align-items:center;padding:5px 3px;border-radius:8px;cursor:pointer;min-width:0;${borderSty}">${inner}</button>`;
         };
         let activeIsInv = (_whMobTab !== 'wh');
+        let _isGrid = (typeof window !== 'undefined' && window._whGridMode === true);
+        let _renderMobItem = _isGrid ? mkMobGrid : mkMobRow;
         let activeListHtml = activeIsInv
-            ? (_invItems.length ? _invItems.map(it => mkMobRow(it, 'whDeposit', WH_NO_STORE.includes(it.id))).join('') : `<div class="text-slate-400 text-sm text-center py-10">${_searching ? '背包沒有符合搜尋的物品' : '此分類背包沒有可存入物品'}</div>`)
-            : (_whItems.length ? _whItems.map(it => mkMobRow(it, 'whWithdraw', false)).join('') : `<div class="text-slate-400 text-sm text-center py-10">${_searching ? '倉庫沒有符合搜尋的物品' : '此分類倉庫是空的'}</div>`);
+            ? (_invItems.length ? _invItems.map(it => _renderMobItem(it, 'whDeposit', WH_NO_STORE.includes(it.id))).join('') : `<div class="text-slate-400 text-sm text-center py-10" style="grid-column:1/-1;">${_searching ? '背包沒有符合搜尋的物品' : '此分類背包沒有可存入物品'}</div>`)
+            : (_whItems.length ? _whItems.map(it => _renderMobItem(it, 'whWithdraw', false)).join('') : `<div class="text-slate-400 text-sm text-center py-10" style="grid-column:1/-1;">${_searching ? '倉庫沒有符合搜尋的物品' : '此分類倉庫是空的'}</div>`);
         let subOptsHtml = whSubCatOptions().map(o => `<option value="${o.key}" ${_whSubFilter===o.key?'selected':''}>${o.name}</option>`).join('');
         div.innerHTML = `
         <div class="mob-wh-shell">
@@ -968,6 +1017,7 @@ function renderWarehouseNPC(div){
                     <button type="button" onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="mob-wh-actbtn ${_whBatchMode ? 'bg-emerald-800 border border-emerald-400 text-emerald-100' : 'bg-slate-800 border border-slate-500 text-slate-200'}">${_whBatchMode ? '☑批次中' : '☐批次'}</button>
                     <button type="button" onclick="whOneClickDeposit()" class="mob-wh-actbtn bg-cyan-900 border border-cyan-500 text-cyan-100">📥一鍵存</button>
                     <button type="button" onclick="sortWarehouse()" class="mob-wh-actbtn bg-blue-900 border border-blue-500 text-blue-100">↕整理</button>
+                    <button type="button" onclick="whToggleGridMode()" class="mob-wh-actbtn ${_isGrid ? 'bg-amber-800 border border-amber-400 text-amber-100' : 'bg-slate-800 border border-slate-500 text-slate-200'}" title="切換網格／清單檢視">${_isGrid ? '☰清單' : '⊞網格'}</button>
                 </div>
                 ${_whBatchMode ? `<div class="mob-wh-row" id="wh-batch-bar" style="padding-top:4px;border-top:1px dashed rgba(100,116,139,0.45);">
                     <button type="button" onclick="whSelectAllVisible('${activeIsInv ? 'inv' : 'wh'}')" class="mob-wh-actbtn bg-slate-800 border border-slate-500 text-slate-100">全選本頁</button>
@@ -977,7 +1027,7 @@ function renderWarehouseNPC(div){
                         : `<button type="button" onclick="whBatchWithdraw()" class="mob-wh-actbtn flex-1 bg-amber-800 border border-amber-400 text-amber-50 font-bold">📤 批次取出 (${_whSelWh.size})</button>`}
                 </div>` : ''}
             </div>
-            <div class="mob-wh-list" id="${activeIsInv ? 'wh-inv-list' : 'wh-store-list'}">${activeListHtml}</div>
+            <div class="mob-wh-list" id="${activeIsInv ? 'wh-inv-list' : 'wh-store-list'}"${_isGrid ? ' style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-content:start;padding:6px;"' : ''}>${activeListHtml}</div>
         </div>`;
         let _activeSc = document.getElementById(activeIsInv ? 'wh-inv-list' : 'wh-store-list');
         if (_activeSc) _activeSc.scrollTop = activeIsInv ? _whInvScroll : _whStoreScroll;

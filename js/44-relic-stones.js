@@ -3967,6 +3967,27 @@ function rsBuildStoneDescHTML(stoneInst) {
   return html;
 }
 
+function rsBuildSocketDotsHTML(hostItem) {
+    if (!hostItem || typeof rsGetMaxSockets !== 'function') return '';
+    const maxS = rsGetMaxSockets(hostItem);
+    if (!maxS || maxS <= 0) return '';
+    const stones = Array.isArray(hostItem.relicStones) ? hostItem.relicStones : [];
+    let hasExcl = false;
+    let dots = '';
+    for (let si = 0; si < maxS; si++) {
+        const st = stones[si];
+        if (st && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[st.id]) {
+            const qm = (typeof rsQualityMeta === 'function') ? rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0) : { color: '#38bdf8' };
+            const ex = (typeof rsComputeExclusiveAscension === 'function') && rsComputeExclusiveAscension(hostItem, st);
+            if (ex) hasExcl = true;
+            dots += `<span style="color:${ex ? '#fde047' : qm.color}">${ex ? '✦' : '◆'}</span>`;
+        } else {
+            dots += '<span style="color:#64748b">◇</span>';
+        }
+    }
+    const glow = hasExcl ? 'box-shadow:0 0 6px rgba(251,191,36,0.75);' : '';
+    return `<span class="equipment-slot-sockets" style="position:absolute;left:2px;top:50%;transform:translateY(-50%);display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:2px;border-radius:3px;background:rgba(15,23,42,0.82);font-size:8px;line-height:0.95;pointer-events:none;z-index:8;text-shadow:0 1px 2px #000;${glow}">${dots}</span>`;
+}
 function rsBuildHostSocketsHTML(hostItem) {
   let maxSlots = rsGetMaxSockets(hostItem);
   if (maxSlots <= 0) return '';
