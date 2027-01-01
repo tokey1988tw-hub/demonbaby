@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065029,\"version\":\"4.65.29\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.29\",\"manifestSha256\":\"e7b7935249142ea0d24d25b8ab05a974f234a54fec91df5de556a228cea3d263\",\"notes\":\"v4.65.29：背包與倉庫遺物孔位顯示（◇/◆/✦）、倉庫網格切換、裝備比較視窗圖示與字級對齊\"}",
-  "sig": "V4TCeQ8RI4fCY2kzT6IfWU1bfQjXHAkOW04hUQsaR1Ildmt27sQXSIUVPDiS2oTTbKpht5PKu55+yle6A5BsAA=="
+  "payload": "{\"seq\":4065030,\"version\":\"4.65.30\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.30\",\"manifestSha256\":\"4317375bd21fbd297ca396ced4198006d6421a46e62d582e0472ac6f90053845\",\"notes\":\"v4.65.30：修復反王第 4 關三隻闇魂頭目 T4 遺物石被 js/38 二次 init() 覆寫歸零\"}",
+  "sig": "2FM6H5jUmGFniiRWIXMZKOOg9rnw58BCvXPiW5qWp/XXhNJK1m/VUpau/Zda4//F7mqqJlF1HdOljWU0t1hxCg=="
 }
