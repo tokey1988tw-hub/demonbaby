@@ -3550,3 +3550,183 @@ body.ui-mobile .fn-ex-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
 
+
+/* ===== 手機版：傭兵網格式裝備管理 UI（Phase 1：上下連動＋Bottom Sheet 抽屜）===== */
+body.ui-mobile .merc-eq-root {
+  height: 100%;
+  min-height: 0;
+  gap: 6px;
+  overflow: hidden;
+}
+body.ui-mobile .merc-eq-topbar {
+  padding: 6px 8px;
+  gap: 5px;
+}
+body.ui-mobile .merc-eq-ally-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  padding-bottom: 2px;
+}
+body.ui-mobile .merc-eq-ally-pill {
+  min-height: 34px;
+  flex-shrink: 0;
+}
+body.ui-mobile .merc-eq-topbar-right {
+  width: 100%;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 11px;
+}
+body.ui-mobile .merc-eq-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+body.ui-mobile .merc-eq-col-eq {
+  flex: 0 0 auto;
+  max-height: 44%;
+  padding: 6px;
+}
+body.ui-mobile .merc-eq-col-eq.is-collapsed {
+  max-height: none;
+}
+body.ui-mobile .merc-eq-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+body.ui-mobile .merc-eq-collapsed-bar {
+  font-size: 12px;
+  color: #cbd5e1;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.7);
+}
+body.ui-mobile .merc-eq-grid.is-equipped {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+body.ui-mobile .merc-eq-col-inv {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+}
+body.ui-mobile .merc-eq-inv-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+body.ui-mobile .merc-eq-grid.is-inventory {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+body.ui-mobile .merc-eq-col-detail {
+  display: none;
+}
+body.ui-mobile .merc-eq-search {
+  min-height: 36px;
+  font-size: 13px;
+}
+body.ui-mobile .merc-eq-sort {
+  min-height: 36px;
+}
+body.ui-mobile .merc-eq-chip {
+  min-height: 32px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+#ally-equip-detail-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10260;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.72);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 10px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.merc-eq-sheet-card {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 86vh;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid #b48a42;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 12px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.6);
+}
+.merc-eq-sheet-card .merc-eq-detail-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.merc-eq-sheet-card .merc-eq-act-btn {
+  min-height: 44px;
+  font-size: 14px;
+}
+.merc-eq-sheet-card .merc-eq-detail-actions {
+  flex-shrink: 0;
+}
+
+/* ===== 手機版：傭兵裝備網格防重疊修復 ===== */
+body.ui-mobile #town-interaction-container.is-merc-equip-wide #interaction-content {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+body.ui-mobile .merc-eq-col-eq {
+  flex: 0 0 auto;
+  max-height: 46%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+body.ui-mobile .merc-eq-eq-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+body.ui-mobile .merc-eq-grid.is-equipped {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+body.ui-mobile .merc-eq-grid.is-equipped .merc-eq-slot-pill {
+  font-size: 8px;
+  padding: 1px 3px;
+  max-width: 64%;
+}
+body.ui-mobile .merc-eq-grid.is-equipped .merc-eq-en {
+  font-size: 9px;
+}

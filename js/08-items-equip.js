@@ -1281,7 +1281,7 @@ function playerHasWindHelm() {
     return !!((player.eq && player.eq.helm && player.eq.helm.id === 'hlm_wind') || (player.inv && player.inv.some(i => i.id === 'hlm_wind')));
 }
 
-function equipItem(item) {
+function equipItem(item, forcedSlot) {
     let d = DB.items[item.id];
     // 💎 v7.0 遺物石：不可直接穿戴，改開啟快速鑲嵌／分解彈窗
     if (d && d.relicStone && typeof rsOpenStoneQuickModal === 'function') { rsOpenStoneQuickModal(item.uid); return; }
@@ -1291,8 +1291,12 @@ function equipItem(item) {
     if (d && d.remains && player && player.classicMode) { logSys('<span class="text-amber-300">經典模式不啟用席琳遺骸系統，無法裝備席琳遺骸。</span>'); return; }
     let slot = d.type === 'wpn' ? 'wpn' : d.slot;
     if (d.isArrow) slot = 'arrow'; // 如果是箭矢，強制分配到 arrow 欄位
-    // ⚔️ 迅猛雙斧雙持：已學迅猛雙斧且主手已是單手鈍器時，再裝單手鈍器 → 放副手 offwpn 欄
-    if (slot === 'wpn' && !d.isArrow && warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+    // ⚔️ 迅猛雙斧雙持：已學迅猛雙斧且主手已是單手鈍器時，再裝單手鈍器 → 放副手 offwpn 欄（支援 forcedSlot 精準指定）
+    if (slot === 'wpn' && !d.isArrow) {
+        if (forcedSlot === 'wpn') slot = 'wpn';
+        else if (forcedSlot === 'offwpn' && warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+        else if (warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+    }
 
     // 職業/裝備資格統一走 checkCanEquip（含黑暗妖精規則、負重強化、劍術精通例外），與顯示用判定同一來源
     if (!checkCanEquip(item)) {
@@ -1307,7 +1311,12 @@ function equipItem(item) {
     }
 
     if (slot === 'ring') {
-        if(!player.eq.ring1) slot = 'ring1';
+        if (forcedSlot === 'ring1' || forcedSlot === 'ring2' || forcedSlot === 'ring3' || forcedSlot === 'ring4') {
+            if (forcedSlot === 'ring3' && player.lv < 76) { logSys('<span class="text-amber-300">第 3 戒指欄需達到 Lv.76 才會開放。</span>'); return; }
+            if (forcedSlot === 'ring4' && player.lv < 81) { logSys('<span class="text-amber-300">第 4 戒指欄需達到 Lv.81 才會開放。</span>'); return; }
+            slot = forcedSlot;
+        }
+        else if(!player.eq.ring1) slot = 'ring1';
         else if(!player.eq.ring2) slot = 'ring2';
         else if(player.lv >= 76 && !player.eq.ring3) slot = 'ring3';   // 第3戒指欄：需 Lv76
         else if(player.lv >= 81 && !player.eq.ring4) slot = 'ring4';   // 第4戒指欄：需 Lv81
@@ -1316,7 +1325,11 @@ function equipItem(item) {
 
     // 🦻 耳環欄位分配：一開始 1 個（ear1），Lv59 開放第 2 個（ear2），最多 2 個
     if (slot === 'ear') {
-        if(!player.eq.ear1) slot = 'ear1';
+        if (forcedSlot === 'ear1' || forcedSlot === 'ear2') {
+            if (forcedSlot === 'ear2' && player.lv < 59) { logSys('<span class="text-amber-300">第 2 耳環欄需達到 Lv.59 才會開放。</span>'); return; }
+            slot = forcedSlot;
+        }
+        else if(!player.eq.ear1) slot = 'ear1';
         else if(player.lv >= 59 && !player.eq.ear2) slot = 'ear2';   // 第2耳環欄：需 Lv59
         else slot = 'ear1';
     }
