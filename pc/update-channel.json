@@ -1,4 +1,4 @@
 {
-  "payload": "{\"seq\":4065039,\"version\":\"4.65.39\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.39\",\"manifestSha256\":\"e8f369d4d2312a7419c40c54ded730e4db3631193e2da45f01e0ec0decc05c86\",\"notes\":\"遊戲內容更新 v4.65.39\"}",
-  "sig": "h99Q+qArduEK/HJXplMW4s7aiB6X3gtosLTe8DsH8PZG2lJxoCin5jTS2Lpe6OSY2srg8nHx75QX+3vpm06EDw=="
+  "payload": "{\"seq\":4065040,\"version\":\"4.65.40\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.40\",\"manifestSha256\":\"feebf59c137d480634ecf8768d2157577f7ee86dab2db96ad4436062287fce8c\",\"notes\":\"遊戲內容更新 v4.65.40\"}",
+  "sig": "rxcmWd74EC7qW7UfuqI5IPQo3TOuxUo2pHa8xaHa/sNWuuigxofqdhnZZOgutjtIAC05+7BJPYqBidmzkSI5AQ=="
 }
