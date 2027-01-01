@@ -2892,7 +2892,10 @@ function showMaterialEnhanceModal(uid, isEq) {
         return;
     }
     let reqs = (typeof getMaterialEnhanceReqs === 'function') ? getMaterialEnhanceReqs(d, curEn, item.id) : null;
-    if (!reqs) return;
+    if (!reqs) {
+        if (typeof logSys === 'function') logSys(`<span class="text-rose-400">找不到 ${getItemFullName(item)}（+${curEn} → +${curEn + 1}）的材料強化配方，請回報開發者。</span>`);
+        return;
+    }
 
     let meta = (typeof getMaterialEnhanceMeta === 'function')
         ? getMaterialEnhanceMeta(d, item.id)

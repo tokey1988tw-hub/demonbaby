@@ -1772,6 +1772,7 @@ function getMaterialEnhanceTier(d, itemId) {
     if (id === 'amu_antqueen_neck') return 'mythic_antqueen_acc';
     if (id === 'hlm_antqueen_crown' || id === 'clk_antqueen_gold_awaken' || id === 'clk_antqueen_silver_awaken') return 'mythic_antqueen';
     if (id === 'glv_wyvern_king' || id === 'clk_wyvern_king_wings') return 'mythic_wyvern_king';
+    if (d.slot === 'petwpn' || d.slot === 'petarm') return 'mythic_generic';
     return d.type === 'acc' ? 'mythic_generic_acc' : 'mythic_generic';
 }
 function getMaterialEnhanceMeta(d, itemId) {
