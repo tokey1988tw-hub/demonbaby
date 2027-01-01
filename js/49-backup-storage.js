@@ -26,6 +26,7 @@
     if (EXCLUDE_EXACT.has(k)) return false;
     if (/_lock$/i.test(k)) return false;
     if (/^fb5_repair_backup_/i.test(k)) return false; // 修復暫存快照不打包進備份檔（可在空間工具單獨清理）
+    if (k === 'lineage_wh_grid_v1') return true;
     return /^(lineage_idle_|fb5_|myth_|idle_lineage_|wh_|card|equip_book|misc_book|relic_book|clan|pet)/i.test(k);
   }
 

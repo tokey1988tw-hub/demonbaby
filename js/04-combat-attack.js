@@ -2077,11 +2077,13 @@ function allyFuryRageRatio(ally) {
 // 🆕 v2.6.18 [傭兵能力補完·中影響] 傭兵版最終傷害共用乘數＝🔴紅獅5(×1.1) × (1+😡狂怒5造傷)。對稱玩家 rlFuryMult()，套用於所有傭兵攻擊最終傷害輸出點（讀 ally.curHp·無套裝＝1.0）。
 function allyRlFuryMult(ally) { return (ally && ally._setRedLion5 ? 1.1 : 1.0) * (1 + allyFuryRageRatio(ally)); }
 // 🆕 v2.6.12 #5a 傭兵受擊減傷 buff/套裝乘數（比照玩家 _drMult 的 holy_barrier/dragonscion/fury5/guard3/guard5盾；聖結界由 #1a 維持·龍裔由 allyDragonAct 施HP技時授予·狂怒5為套裝旗標）。物理/魔法受擊共用。
-function allyBuffDmgReduceMult(ally) {
+function allyBuffDmgReduceMult(ally, mob, isMagic, isRanged) {
     let m = 1;
     if (ally && ally.buffs) {
         if (ally.buffs.sk_holy_barrier > 0) m *= 0.7;          // 聖結界：-30%
-        if (typeof lrDmgTakenMult === 'function') m *= lrDmgTakenMult(ally);   // ⚔️👑 v5.4 天堂R 騎士榮耀／恩典庇護／帝國盔甲減傷
+        if (typeof lrDmgTakenMult === 'function') m *= lrDmgTakenMult(ally, !!isMagic, !!isRanged);   // ⚔️👑 v5.4 天堂R 騎士榮耀／恩典庇護／帝國盔甲減傷
+        if (typeof lrP9DmgTakenMult === 'function') m *= lrP9DmgTakenMult(ally);
+        if (typeof lrP10DmgTakenMult === 'function') m *= lrP10DmgTakenMult(ally, mob || null, !!isMagic);
         if (ally.buffs.sk_set_dragonscion > 0) m *= 0.82;      // 🐉 龍血·龍裔：-18%
         if (ally.buffs.sk_set_guardian_shield > 0) m *= 0.75;  // 🛡️ 守護 5/5 席琳聖護盾：-25%
     }
@@ -2899,7 +2901,7 @@ function _enemyAttackAllyInner(mob, ally, isBasicAttack = false) {
     totalDmg -= (d.dr || 0) + teamGuardDrBonus(ally) + rndDrMin + Math.floor(Math.random() * (rndDrMax - rndDrMin + 1));
     if (ally._setIron3) totalDmg = Math.floor(totalDmg * 0.8);   // 🔮 鐵衛 3/5：-20%（傭兵套裝旗標·常數，不讀玩家狀態）
     totalDmg = Math.floor(totalDmg * avatarSelfDmgReduceMult(ally));   // 🔮 v3.4.45 化身（單體）：傭兵自身持有→受傷 -3%
-    totalDmg = Math.floor(totalDmg * allyBuffDmgReduceMult(ally));   // 🆕 v2.6.12 #5a：傭兵聖結界-30%/龍裔-15%/狂怒5-15%（讀傭兵自身 buff/套裝）
+    totalDmg = Math.floor(totalDmg * allyBuffDmgReduceMult(ally, mob, false, !!(mob && mob.ranged)));   // 🆕 v2.6.12 #5a：傭兵聖結界-30%/龍裔-15%/狂怒5-15%（讀傭兵自身 buff/套裝）
     if (mob && mob.ranged && ally.skills && ally.skills.includes('sk_fencer_inf_bullet')) totalDmg = Math.floor(totalDmg * 0.88);   // ⚔️ 劍士【無限：子彈】：承受遠距物理傷害 -12%（鏡像玩家）
     if (heavy && (d.crushDr || 0) > 0) totalDmg = Math.floor(totalDmg * (1 - Math.min(80, d.crushDr) / 100));   // 🏺 v3.1.76 妖魔的兜襠布（傭兵）：受重擊傷害 -crushDr%（上限80%·鏡像玩家 js/04:811）
     if ((d.physDrGated || 0) > 0 && state.ticks >= (ally._physDrCd || 0)) { totalDmg = Math.floor(totalDmg * (1 - Math.min(90, d.physDrGated) / 100)); ally._physDrCd = state.ticks + 30; }   // 🐍 v3.1.76 祭祀儀式陶罐（傭兵）：受一般攻擊傷害 -%·每 3 秒 1 次（每傭兵獨立節流·鏡像玩家 js/04:812）
@@ -3486,7 +3488,7 @@ function _applyMobMagicToAllyInner(mob, sk, ally) {
         dmg = Math.floor(dmg * _shMul);
         if (ally._setIron3) dmg = Math.floor(dmg * 0.8);
         dmg = Math.floor(dmg * avatarSelfDmgReduceMult(ally));   // 🔮 v3.4.45 化身（單體）：傭兵自身持有→受傷 -3%
-        dmg = Math.floor(dmg * allyBuffDmgReduceMult(ally));   // 🆕 v2.6.12 #5a：傭兵聖結界-30%/龍裔-18%/狂怒5-20%/守護3/5（受魔法傷害）
+        dmg = Math.floor(dmg * allyBuffDmgReduceMult(ally, mob, true, false));   // 🆕 v2.6.12 #5a：傭兵聖結界-30%/龍裔-18%/狂怒5-20%/守護3/5（受魔法傷害）
         if (ally.skills && ally.skills.includes('sk_fencer_def_ability')) dmg = Math.floor(dmg * 0.94);   // ⚔️ 劍士【能力防禦】：承受魔法傷害 -6%（鏡像玩家）
         dmg = Math.floor(dmg * mobRageDmgMult(mob) * (typeof egMobOutgoingDmgMult === 'function' ? egMobOutgoingDmgMult(mob) : 1));   // 🔥 狂暴／霸主狂化
         if (typeof ironGuardTauntWeakensAttack === 'function' && ironGuardTauntWeakensAttack(mob)) dmg = Math.floor(dmg * 0.88);   // 🔮 鐵衛 5/5：受嘲諷目標的技能傷害 -12%

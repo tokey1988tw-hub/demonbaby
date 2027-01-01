@@ -1740,7 +1740,7 @@ function allyCastLrActiveSkill(ally, sk) {
 
     let kind = sk.lrP10Atk || sk.lrP9Atk || sk.lrAtk;
     let now = (typeof _lrNowTicks === 'function') ? _lrNowTicks() : (typeof gameTicks !== 'undefined' ? gameTicks : 0);
-    let isMagic = !!(sk.lrP9Atk || (sk.lrP10Atk && kind !== 'warrior_bind_move') || sk.dmgType === 'magic' || sk.ele);
+    let isMagic = !!(kind !== 'elf_spirit_strike' && (sk.lrP9Atk || (sk.lrP10Atk && kind !== 'warrior_bind_move') || sk.dmgType === 'magic' || sk.ele));
     let spTotal = (typeof magicIntSp === 'function' ? magicIntSp(d) : 0) + (typeof magicItemSp === 'function' ? magicItemSp(d) : 0);
     spTotal = Math.max(8, spTotal || (d.extraMp || 10));
     let allyMult = (typeof royalAllyMult === 'function') ? royalAllyMult() : 1;
@@ -1780,31 +1780,34 @@ function allyCastLrActiveSkill(ally, sk) {
             m.justHit = (ele !== 'none') ? ele : 'magic';
         } else {
             let wpn = (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null;
-            let wMax = (wpn && (wpn.s || wpn.l)) || (12 + Math.floor((ally.lv || 50) * 0.4));
+            let wMax = (wpn && (m.s === 'L' ? wpn.dmgL : wpn.dmgS)) || (12 + Math.floor((ally.lv || 50) * 0.4));
             let basePhys = (typeof roll === 'function' ? roll(1, Math.max(4, wMax)) : wMax) + (d.extraDmg || 0) + (d.meleeDmg || d.rangedDmg || 0);
             let pMult = (sk.grade === '神話' || sk.grade === '唯一') ? 2.1 : (sk.grade === '傳說' ? 1.85 : (sk.grade === '英雄' ? 1.65 : 1.45));
             dmg = Math.max(1, Math.floor(basePhys * pMult * allyMult * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
             m.justHit = 'normal';
         }
 
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(m, dmg, ally, !isMagic, isMagic ? (sk.ele || 'none') : (typeof getWpnEle === 'function' ? getWpnEle(ally.eq ? ally.eq.wpn : null, (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null, ally) : 'none'));
+        else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
+        dmg = Math.max(0, Number(dmg) || 0);
         m.curHp -= dmg;
         totalDmg += dmg;
         if (typeof mobWake === 'function') mobWake(m);
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, m, dmg);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, isMagic ? 'magic' : 'melee', ally);
 
-        // 附加各 R 技專屬減益／控制效果
+        // 附加各 R 技專屬減益／控制效果（與 43-lineage-r-skills.js 欄位完全一致）
         if (kind === 'mage_frost_comet') {
             m._lrFrostChillUntil = now + 40;
         } else if (kind === 'mage_ice_eruption') {
             m._lrFrostChillUntil = now + 40;
             if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.freeze = Math.max(m.st.freeze || 0, 20); }
         } else if (kind === 'mage_reverse_heal') {
-            m._lrReverseHealUntil = now + 80;
-            m._lrReverseHealSp = spTotal;
+            m._lrRevHealUntil = now + 80;
+            m._lrRevHealDot = { dmg: Math.max(40, Math.floor(spTotal * 2.5)), left: 80 };
         } else if (kind === 'mage_decay_potion') {
-            m._lrDecayPotionUntil = now + 80;
-            m._lrDecayPotionSp = spTotal;
+            m._lrDecayVulnUntil = now + 80;
+            m._lrDecayDot = { dmg: Math.max(50, Math.floor(spTotal * 3.0)), left: 80 };
         } else if (kind === 'mage_polymorph') {
             m._lrPolyWeakUntil = now + 80;
         } else if (kind === 'mage_greater_reveal') {
@@ -1814,11 +1817,17 @@ function allyCastLrActiveSkill(ally, sk) {
         } else if (kind === 'dark_blind_curse') {
             if (!m.st) m.st = {};
             m.st.blind = Math.max(m.st.blind || 0, 60);
+            m.st.blindVal = Math.max(m.st.blindVal || 0, 14);
+            m._lrBlindCurseUntil = now + 60;
         } else if (kind === 'elf_element_weakness') {
-            m._lrEleWeakUntil = now + 80;
+            m._lrWeakEleUntil = now + 100;
+        } else if (kind === 'elf_spirit_strike') {
+            m._lrNoEvadeUntil = now + 40;
         } else if (kind === 'warrior_bind_move') {
             if (!m.st) m.st = {};
             m.st.slow = Math.max(m.st.slow || 0, 60);
+            m._lrBindMoveUntil = now + 50;
+            m._lrNoEvadeUntil = Math.max(m._lrNoEvadeUntil || 0, now + 50);
         } else if (kind === 'knight_force_stun' || kind === 'knight_shock_assault') {
             if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.stun = Math.max(m.st.stun || 0, 20); }
         }
@@ -1828,6 +1837,7 @@ function allyCastLrActiveSkill(ally, sk) {
             let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
             if (ri !== -1 && typeof killMob === 'function') killMob(ri);
         }
+        if (ally._downed) return;
     });
 
     if (typeof logCombat === 'function') {
@@ -3157,8 +3167,7 @@ function allyCastSlaughter(ally, sk) {
         if (ally._setSwordSaint5) dmg = Math.max(1, Math.floor(dmg * 1.15));                // ⚔️ 劍聖 5/5（傭兵）：物理主動技能最終傷害 +15%
         dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（屠宰者每擊）
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
-        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, false, 'magic');
-        else if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally));
+        if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally));
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
         t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); total += dmg; mobWake(t);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵屠宰者每擊＝近距離技能直擊反射（鏡像玩家 js/07 屠宰者）
@@ -3219,13 +3228,15 @@ function allyDarkCrit(ally, t) {
     let dice = wpn ? (t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
     ally.buffs = ally.buffs || {}; ally.statuses = ally.statuses || {}; ally.eq = ally.eq || {};   // 安全：getPhysicalDmg 會取用 player.buffs/statuses/eq
     let _sv = player; player = ally; let base;
-    try { base = getPhysicalDmg(dice, t, wpn, null, true, false); } finally { player = _sv; }   // forceHeavy：必中必重，套用傭兵自身物理公式
+    try { base = getPhysicalDmg(dice, t, wpn, null, true, false, false, true); } finally { player = _sv; }   // forceHeavy + forceCrit：必中必重必爆，避免外層重複乘算爆傷
     let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(t), 1.0) : mobHardSkin(t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
-    let dmg = Math.max(1, Math.floor(raw * (1 + ((ally.d && ally.d.meleeCritDmg) || 0) / 100) * 10));   // 必定爆擊 ×10
+    let dmg = Math.max(1, Math.floor(raw * 10));   // 必定爆擊 ×10（爆傷已於 getPhysicalDmg forceCrit 內乘算一次）
     if (t.race === '血盟') dmg *= 2;                                                              // 對血盟敵人 x2
     // ⚔️ 屬性剋制已由 getPhysicalDmg(line 1389) 套用過、此處不再重複乘（與玩家會心一擊 js/07 一致）
     ally.mp = 0;   // 只消耗 MP（全部），不扣 HP
     dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
+    if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !(wpn && (wpn.isBow || wpn.ranged)), (typeof getWpnEle === 'function') ? getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally) : 'none');
+    else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
     t.curHp -= dmg; t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); mobWake(t);
     if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, (wpn && (wpn.isBow || wpn.ranged)) ? 'ranged' : 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵會心一擊＝技能直擊反射（鏡像玩家 js/07 darkCrit）
     logCombat(`<span class="font-bold" style="color:#f0abfc;text-shadow:0 0 8px #d946ef;">【協力·${ally._allyName}·會心一擊】</span>對 <span class="${getMobColor(t.lv)}">${t.n}</span> 造成 ${dmg} 點致命傷害！`, 'player-crit');
@@ -3466,7 +3477,7 @@ function allyAutoCastableSkills(ally) {
 }
 const _MERC_AWAKENS = ['sk_dragon_awaken_antares', 'sk_dragon_awaken_falion', 'sk_dragon_awaken_baraka', 'sk_dragon_awaken_lindvior'];
 // 🔮 v3.2.2 攻擊型幻覺光環（會被 recompute 注入玩家 d）：傭兵取得/失去任一 → 需 calcStats 讓玩家即時吃到/退掉。鑽石高崙只給 AC（teamAcBonus 受擊時即時讀）故不在此列。
-const _MERC_ILLU_ATK_AURA = ['sk_illu_avatar', 'sk_illu_ogre', 'sk_illu_lich', 'sk_elf_dancefire'];   // 🔥 v3.8.3 舞躍之火：傭兵取得/失去 → 需刷新玩家 d（recompute 末段注入 teamIlluAura(player).mel 到 d.meleeDmg）
+const _MERC_ILLU_ATK_AURA = ['sk_illu_avatar', 'sk_illu_ogre', 'sk_illu_lich', 'sk_elf_dancefire', 'sk_illu_cube_ogre', 'sk_illu_cube_golem', 'sk_illu_cube_lich', 'sk_illu_cube_avatar'];   // 🔥 v3.8.3 舞躍之火＋Phase10 幻術四立方
 // 傭兵若在來源存檔中處於卷軸變身，該變身成為受雇期間的維持目標。
 // 到期時直接替該傭兵購買並消耗一張卷軸；不挪用主玩家背包中的卷軸，費用仍套用攻城商店折扣。
 function allyMaintainPoly(ally) {
@@ -3514,6 +3525,7 @@ function allyMaintainBuffs(ally) {
             if (typeof TEAM_AURA_SKILLS !== 'undefined' && TEAM_AURA_SKILLS.includes(sid) && _teamAuraHas(sid, ally)) continue;   // 🌟 v3.0.99 團隊光環：隊上其他隊員已維持中→不重複施放（全隊只需一個來源·免白耗MP）
             // 🩹 v3.0.107 移除「以主要玩家 buff 為判斷依據」閘（原 v2.6.50）：_isMercSelfBuff 全是「自我增益」——靈魂昇華(自身 mHP/mMP×1.2)、力量/敏捷/防禦/武器附魔/加速…都只加持「施法者本人」，主玩家身上有不代表傭兵有。原閘害「主角(法師)也放同一 buff 時，傭兵法師永遠不自我增益」（用戶回報：傭兵法師點亮靈魂昇華卻不施放）。MP 浪費已由 opt-in 開關(_mercAutoOn)把關；團隊光環(TEAM_AURA)另由上方 _teamAuraHas 閘控制·不受此改動影響。
             if ((ally.buffs[sid] || 0) > 0) continue;   // 已生效（含 noRefresh 語意）；保留「自身」守衛避免同一秒重複施放/MP 空轉
+            if (sk.buffCdTicks && ally.cds && ally.cds.buffSkillCds && (ally.cds.buffSkillCds[sid] || 0) > 0) continue;   // ⏱️ 長 CD 爆發 Buff 冷卻中不重開
             if (sk.darkStealth && (ally._darkStealthCd || 0) > state.ticks) continue;   // 🖤 v2.7.92 暗隱術（傭兵）：迴避消費後 5 秒冷卻內不再施放（鏡像玩家 js/07 autocast 閘）
             let w = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
             if (sk.reqWpn === 'w2h' && (!w || !w.w2h)) continue;
@@ -3531,6 +3543,10 @@ function allyMaintainBuffs(ally) {
             ally.mp -= cost; allyManaMasteryRefund(ally, cost);
             if (_hpc > 0) ally.curHp = Math.max(1, (ally.curHp || 0) - _hpc);
             ally.buffs[sid] = sk.dur;
+            if (sk.buffCdTicks) { if (!ally.cds) ally.cds = {}; if (!ally.cds.buffSkillCds) ally.cds.buffSkillCds = {}; ally.cds.buffSkillCds[sid] = sk.buffCdTicks; }
+            if (sk.healPctOnCast > 0 && ally.curHp > 0) { ally.curHp = Math.min(ally.mhp || ally.curHp, ally.curHp + Math.floor((ally.mhp || 0) * sk.healPctOnCast)); }
+            if (sid === 'sk_mage_aid_allies' && typeof lrOnAidAlliesCast === 'function') lrOnAidAlliesCast(ally);
+            if (sid === 'sk_paladin_holy_defense' && typeof lrOnHolyDefenseCast === 'function') lrOnHolyDefenseCast(ally);
             if (sk.awaken && ally.mastery !== 'k_awaken') _MERC_AWAKENS.forEach(_ak => { if (_ak !== sid) ally.buffs[_ak] = 0; });
             if (sk.haste) ally.buffs.haste = Math.max(ally.buffs.haste || 0, sk.dur);
             changed = true;
@@ -3716,6 +3732,7 @@ function _alliesTickInner() {
         allyTryBluePotion(ally);   // 🔵 隊長勾選自動藍水時，每名傭兵各自消耗隊長庫存並維持藍水
         if ((ally._atkSkillCd || 0) > 0) ally._atkSkillCd--;   // 🔮 攻擊施法冷卻（職業／變身 cast）
         if (ally.cds && ally.cds.atkSkillCds) for (let _ak in ally.cds.atkSkillCds) { if (ally.cds.atkSkillCds[_ak] > 0) ally.cds.atkSkillCds[_ak]--; }   // ⏱️ v4.65.5 傭兵高階／削弱攻擊技獨立冷卻
+        if (ally.cds && ally.cds.buffSkillCds) for (let _bck in ally.cds.buffSkillCds) { if (ally.cds.buffSkillCds[_bck] > 0) ally.cds.buffSkillCds[_bck]--; }   // ⏱️ 傭兵長 CD 爆發 Buff 獨立冷卻
         if (ally._atkBackoff) for (let _bk in ally._atkBackoff) { if (ally._atkBackoff[_bk] > 0) ally._atkBackoff[_bk]--; }   // ⏱️ v4.65.5 傭兵輪轉失敗退避倒數
         if ((ally._healCastCd || 0) > 0) ally._healCastCd--;   // 🔮 治癒施法冷卻（同一速度公式）
         if ((ally._convertSkillCd || 0) > 0) ally._convertSkillCd--;   // 🔮 轉換施法冷卻（同一速度公式）
