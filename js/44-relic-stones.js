@@ -192,12 +192,22 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       ['傑羅斯', 'relic_zeros_flame_tome'],
       ['沙蟲', 'relic_sandworm_carapace']
     ];
-    for (const [mName, itemId] of _RESTORE_DROPS) {
-      if (!DB.items[itemId]) continue;
-      if (!Array.isArray(MOB_DROPS[mName])) MOB_DROPS[mName] = [];
-      if (!MOB_DROPS[mName].some(r => Array.isArray(r) && r[0] === itemId)) {
-        MOB_DROPS[mName].push([itemId, 0.06]);
+    function _applyRestoreDrops() {
+      if (typeof MOB_DROPS === 'undefined' || !MOB_DROPS || typeof DB === 'undefined' || !DB || !DB.items) return;
+      for (const [mName, itemId] of _RESTORE_DROPS) {
+        if (!DB.items[itemId]) continue;
+        if (!Array.isArray(MOB_DROPS[mName])) MOB_DROPS[mName] = [];
+        if (!MOB_DROPS[mName].some(r => Array.isArray(r) && r[0] === itemId)) {
+          MOB_DROPS[mName].push([itemId, 0.06]);
+        }
       }
+    }
+    _applyRestoreDrops();
+    if (typeof document !== 'undefined' && document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _applyRestoreDrops);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('load', _applyRestoreDrops);
     }
   }
 

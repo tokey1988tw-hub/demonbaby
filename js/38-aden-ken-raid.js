@@ -131,7 +131,7 @@ let _adenKenUiTab = 'raid';
 
     // 7. 頭目與小怪掉落表（席琳結晶／遺物席琳結晶一律由席琳／瘋狂席琳世界全局低率掉落，不於普通世界掉落）
     if (typeof MOB_DROPS !== 'undefined') {
-      Object.assign(MOB_DROPS, {
+      const _akDrops = {
         '精銳黑騎士': [['mat_black_blood', 4]],
         '暗黑皇家術士': [['mat_black_blood', 4]],
         '黑騎士隊長・克特': [
@@ -158,7 +158,19 @@ let _adenKenUiTab = 'raid';
           ['mat_ken_soul_crystal', 80], ['aden_holy_emblem', 25],
           ['item_relic_protect', 10], ['hlm_ken_rauhel', 1.5], ['amr_ken_rauhel', 1.2], ['wpn_ken_rauhel_sword', 1.0]
         ]
-      });
+      };
+      // 🔧 v4.65.30 改為非破壞合併：避免 DOMContentLoaded 二次 init() 覆寫掉 js/44 補回的闇魂 T4 遺物石
+      for (const _mn in _akDrops) {
+        if (!Array.isArray(MOB_DROPS[_mn])) {
+          MOB_DROPS[_mn] = _akDrops[_mn].map(e => e.slice());
+        } else {
+          for (const _ent of _akDrops[_mn]) {
+            if (!MOB_DROPS[_mn].some(r => Array.isArray(r) && r[0] === _ent[0])) {
+              MOB_DROPS[_mn].push(_ent.slice());
+            }
+          }
+        }
+      }
     }
 
     // 8. 註冊至副本引擎（獨立於 DRAGON_RAID_ORDER 六龍選單，專屬由亞丁城內殿進入！）
