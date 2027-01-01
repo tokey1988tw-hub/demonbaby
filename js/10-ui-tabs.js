@@ -3550,6 +3550,10 @@ function toggleJunk(uid) {
     if (!player.junkPrefs) player.junkPrefs = {};
     if (item.lock) { item.junk = false; openModal(item, false); return; }
     if (d.noJunk) { item.junk = false; delete player.junkPrefs[itemSig(item)]; openModal(item, false); return; }   // 🎴 收集冊等 noJunk：無法標示為廢品
+    if (!item.junk && Array.isArray(item.relicStones) && item.relicStones.some(Boolean)) {
+        if (typeof logSys === 'function') logSys('<span class="text-amber-300">💎 已鑲嵌遺物石的裝備不可標記為廢品，請先卸下遺物石。</span>');
+        return;
+    }
     item.junk = !item.junk;
     // 🔧 記憶廢品勾選（依完整簽章 id＋詞綴）：之後獲得「完全相同詞綴」的同種物品自動標記，直到玩家取消勾選為止
     if (item.junk) { player.junkPrefs[itemSig(item)] = true; delete item._userKeep; _bumpJunkSellTimer(); }   // 🗑️ 標為廢品→重置自動賣出倒數（標完 10 秒（掃描節奏；真正的寬限期是 autoSellRules.delaySec，預設 60 秒）才賣）
@@ -3745,7 +3749,7 @@ function autoSellJunk(manual) {   // manual=true → 玩家按「一鍵賣出」
     let toSell = player.inv.filter(i => {
         let d = DB.items[i.id];
         if (i.junk && !i.junkSince) i.junkSince = _now;
-        return i.junk && !i.lock && d && !d.noSell && (manual || (_now - i.junkSince >= _delayMs));
+        return i.junk && !i.lock && d && !d.noSell && !(Array.isArray(i.relicStones) && i.relicStones.some(Boolean)) && (manual || (_now - i.junkSince >= _delayMs));
     });
     if (toSell.length === 0) { if (manual) logSys('<span class="text-slate-400">目前沒有標記為廢品的物品可賣出（請先在 武器／防具／道具 分頁用「🗑️ 快速廢品」標記）。</span>'); return; }   // 無廢品→自動靜默、手動給提示
     let totalGold = 0, totalCount = 0;
@@ -3846,7 +3850,7 @@ function _asEquipType(d) {
 }
 function _autoSellDecision(i, ruleSnapshot, craftRemain) {   // 🔧 v2.6.77 ruleSnapshot：預覽用「快照複本」判定，不讀（也不寫）live 規則；v2.6.91 craftRemain：製作素材保留額度（逐件扣）
     let r = ruleSnapshot || getAutoSellRules(), d = DB.items[i.id];
-    if (!d || i.lock || d.noSell || d.noJunk) return { sell:false };
+    if (!d || i.lock || d.noSell || d.noJunk || (Array.isArray(i.relicStones) && i.relicStones.some(Boolean))) return { sell:false };
     if (i._userKeep) return { sell:false };   // 🛡️ v2.6.69 審計#10：玩家曾手動取消規則標記→豁免自動販賣（重新儲存規則時清除）
     let ov = r.overrides[i.id];
     if (ov === 'keep') return { sell:false };
@@ -4040,6 +4044,8 @@ function sellItem(uid, count, unitPrice) {
             }
         }
     }
+    item = player.inv.find(i => i.uid === uid);
+    if (!item || item.lock) return;
     let _wasGrant = !!(_sd && _sd.grantSkills);   // 賣出授予技能頭盔時需重算
     let sellCount = Math.min(count, item.cnt);
     let totalGot = sellCount * unitPrice;
@@ -4047,6 +4053,7 @@ function sellItem(uid, count, unitPrice) {
     item.cnt -= sellCount;
     logSys(`賣出了 ${sellCount} 個 ${DB.items[item.id].n}，獲得 ${totalGot} 金幣。`);
     if (item.cnt <= 0) {
+        if (typeof rsRecoverStonesOnDestroy === 'function') rsRecoverStonesOnDestroy(item, '販賣保石');
         player.inv = player.inv.filter(i => i.uid !== uid);
         closeModal();
     } else {

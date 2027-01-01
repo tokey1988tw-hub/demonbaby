@@ -1386,12 +1386,17 @@ function whConsumeId(id, n, minEn) {   // 自倉庫扣除最多 n 個（白板/�
         let w = loadWarehouse();
         let need = n, stacks = w.items.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me));   // 🔒 鎖定件不得當材料銷毀
         if (_itemTransaction && !(stacks.reduce((sum, i) => sum + i.cnt, 0) >= n)) _itemTransactionAbort('倉庫材料不足，操作已取消。');
-        stacks.sort((a, b) => (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
-        for (let st of stacks) { if (need <= 0) break; let d = Math.min(st.cnt, need); if (d > 0 && st.bless === true && !st.blessSrc) _craftBlessCount += d; st.cnt -= d; need -= d; }   // 🔧 v3.1.27 倉庫祝福裝備材料件數累加（重鑄所 3.0：儀式／轉移祝福不可當基底繼承）
+        let hasRs = i => (Array.isArray(i.relicStones) && i.relicStones.some(Boolean)) ? 1 : 0;
+        stacks.sort((a, b) => (hasRs(a) - hasRs(b)) || (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
+        let _whConsumedHosts = [];
+        for (let st of stacks) { if (need <= 0) break; let d = Math.min(st.cnt, need); if (d > 0 && st.bless === true && !st.blessSrc) _craftBlessCount += d; st.cnt -= d; need -= d; if (st.cnt <= 0 && hasRs(st)) _whConsumedHosts.push(st); }   // 🔧 v3.1.27 倉庫祝福裝備材料件數累加（重鑄所 3.0：儀式／轉移祝福不可當基底繼承）
         w.items = w.items.filter(i => i.cnt == null || i.cnt > 0);   // ⚠️ null-safe：cnt 未定義的舊存檔物品不得被當成 0 而靜默刪除
         if (!saveWarehouse(w)) {
             if (_itemTransaction) _itemTransactionAbort('倉庫儲存失敗，操作已取消。');
             return 0;
+        }
+        if (_whConsumedHosts.length && typeof rsRecoverStonesOnDestroy === 'function') {
+            for (let host of _whConsumedHosts) rsRecoverStonesOnDestroy(host, '鍛造保石');
         }
         return n - need;
     } catch (e) {
@@ -1410,11 +1415,13 @@ function whRemoveStackByUid(uid, n) {
             if (_itemTransaction) _itemTransactionAbort('來源裝備不足或已鎖定，製作已取消。');
             return false;
         }
-        if ((st.cnt || 1) > n) st.cnt -= n; else w.items.splice(idx, 1);
+        let _gone = !((st.cnt || 1) > n);
+        if (!_gone) st.cnt -= n; else w.items.splice(idx, 1);
         if (!saveWarehouse(w)) {
             if (_itemTransaction) _itemTransactionAbort('倉庫儲存失敗，製作已取消。');
             return false;
         }
+        if (_gone && typeof rsRecoverStonesOnDestroy === 'function') rsRecoverStonesOnDestroy(st, '鍛造保石');
         return true;
     } catch (e) {
         if (_itemTransaction) _itemTransactionAbort(e && e.message || '來源裝備扣除失敗，製作已取消。');
@@ -1429,7 +1436,11 @@ function _consumeCraftSource(src) {
         if (_itemTransaction) _itemTransactionAbort('來源裝備不足或已鎖定，製作已取消。');
         return false;
     }
-    if ((st.cnt || 1) > 1) st.cnt -= 1; else player.inv = player.inv.filter(i => i.uid !== st.uid);
+    if ((st.cnt || 1) > 1) st.cnt -= 1;
+    else {
+        if (typeof rsRecoverStonesOnDestroy === 'function') rsRecoverStonesOnDestroy(st, '鍛造保石');
+        player.inv = player.inv.filter(i => i.uid !== st.uid);
+    }
     return true;
 }
 // 試煉兌換用：背包＋倉庫合併計數 / 扣除
@@ -1615,9 +1626,15 @@ function consumeMaterialById(id, n, minEn) {
     let need = n, stacks = player.inv.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)), _gone = new Set();   // 🔒 鎖定件不得當材料銷毀；minEn 門檻僅扣達標者
     // ⚠️ 排序鍵須與 whConsumeId(倉庫) 完全一致，含 seteff（席琳套裝詞綴）權重 50，否則同一件裝備
     //    放背包會被和白板同權重誤吃、放倉庫卻被正確排到最後。
-    stacks.sort((a, b) => (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
+    let hasRs = i => (Array.isArray(i.relicStones) && i.relicStones.some(Boolean)) ? 1 : 0;
+    stacks.sort((a, b) => (hasRs(a) - hasRs(b)) || (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
     for (let st of stacks) { if (need <= 0) break; let d = Math.min(st.cnt, need); if (d > 0 && st.bless === true && !st.blessSrc) _craftBlessCount += d; st.cnt -= d; need -= d; if (st.cnt <= 0) _gone.add(st.uid); }   // 🔧 v3.1.27 祝福裝備材料件數累加（重鑄所 3.0：儀式／轉移祝福不可當基底繼承）
-    if (_gone.size) player.inv = player.inv.filter(i => !_gone.has(i.uid));   // ⚠️ uid 精準移除（舊寫法 i.cnt>0 會誤刪 cnt 未定義的舊物品）
+    if (_gone.size) {
+        if (typeof rsRecoverStonesOnDestroy === 'function') {
+            for (let st of stacks) { if (_gone.has(st.uid)) rsRecoverStonesOnDestroy(st, '鍛造保石'); }
+        }
+        player.inv = player.inv.filter(i => !_gone.has(i.uid));   // ⚠️ uid 精準移除（舊寫法 i.cnt>0 會誤刪 cnt 未定義的舊物品）
+    }
     if (need > 0) need -= whConsumeId(id, need, _me);   // 🔧 背包不足：自倉庫扣除
     if (_itemTransaction && need > 0) _itemTransactionAbort('製作材料扣除不足，操作已取消。');
 }

@@ -3147,22 +3147,24 @@ function rsAutoDismantleSweep() {
 }
 
 // 強化爆裝時自動回收鑲嵌於該裝備的遺物石（絕不隨裝備消失）
-function rsRecoverStonesOnDestroy(destroyedEquip) {
+function rsRecoverStonesOnDestroy(destroyedEquip, reasonLabel) {
   if (!destroyedEquip || !Array.isArray(destroyedEquip.relicStones) || !destroyedEquip.relicStones.length) return 0;
   let recovered = 0;
   for (let st of destroyedEquip.relicStones) {
-    if (!st || !RELIC_STONE_META[st.id]) continue;
+    if (!st || !st.id) continue;
     let copy = {
       ...st,
       uid: st.uid || (typeof uid === 'function' ? uid() : ('rs_rec_' + Math.random().toString(36).slice(2, 8))),
       cnt: 1, lock: !!st.lock
     };
-    player.inv.push(copy);
+    if (typeof rsPushOrStackStone === 'function') rsPushOrStackStone(copy);
+    else player.inv.push(copy);
     recovered++;
   }
   destroyedEquip.relicStones = [];
   if (recovered > 0 && typeof logSys === 'function') {
-    logSys(`<span class="text-cyan-300 font-bold">💎【爆裝保石】已將鑲嵌中的 ${recovered} 顆遺物石安全退回背包！</span>`);
+    let tag = reasonLabel || '爆裝保石';
+    logSys(`<span class="text-cyan-300 font-bold">💎【${tag}】已將鑲嵌中的 ${recovered} 顆遺物石安全退回背包！</span>`);
   }
   return recovered;
 }
