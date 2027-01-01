@@ -6985,3 +6985,58 @@ body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-gri
   color: #fecaca;
   background: rgba(127, 29, 29, 0.92);
 }
+
+/* ===== 傭兵換裝 UI 微調：返回靠右＋移除收合＋部位細分類膠囊 ===== */
+.merc-eq-topbar-right {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.merc-eq-stat-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+}
+.merc-eq-back-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.merc-eq-subchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 2px;
+}
+.merc-eq-subchip {
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.merc-eq-subchip.is-active {
+  border-color: #fbbf24;
+  background: rgba(180, 83, 9, 0.45);
+  color: #fef3c7;
+}
+.merc-eq-subchip.is-zero {
+  opacity: 0.48;
+}
+.merc-eq-subcnt {
+  font-size: 10px;
+  color: #94a3b8;
+}
+.merc-eq-subchip.is-active .merc-eq-subcnt {
+  color: #fde68a;
+}

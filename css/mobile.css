@@ -3730,3 +3730,35 @@ body.ui-mobile .merc-eq-grid.is-equipped .merc-eq-slot-pill {
 body.ui-mobile .merc-eq-grid.is-equipped .merc-eq-en {
   font-size: 9px;
 }
+
+/* ===== 手機版：返回固定最右＋細分類橫向滑動 ===== */
+body.ui-mobile .merc-eq-topbar-right {
+  width: 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+body.ui-mobile .merc-eq-stat-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px 7px;
+  font-size: 11px;
+}
+body.ui-mobile .merc-eq-back-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-height: 36px;
+  padding: 4px 12px;
+}
+body.ui-mobile .merc-eq-subchips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+body.ui-mobile .merc-eq-subchip {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 12px;
+}

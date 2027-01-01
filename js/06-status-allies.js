@@ -4615,14 +4615,60 @@ const _allyEquipUi = {
     slotN: '',
     tab: 'base',
     selectedSlot: null,
-    filterSlot: 'all',
+    filterCat: 'all',
+    filterSub: 'all',
     sortBy: 'en_desc',
     search: '',
     showUnusable: false,
-    mobileGridCollapsed: false,
     inspect: null, // { kind: 'eq'|'inv', slot?, uid?, targetSlot? }
     sheetOpen: false
 };
+const _ALLY_SUB_FILTERS = {
+    wpn: [
+        { k: 'wpn', n: '主手' },
+        { k: 'offwpn', n: '副手' },
+        { k: 'arrow', n: '箭矢' }
+    ],
+    arm: [
+        { k: 'helm', n: '頭盔' },
+        { k: 'armor', n: '盔甲' },
+        { k: 'shin', n: '脛甲' },
+        { k: 'tshirt', n: 'T恤' },
+        { k: 'cloak', n: '斗篷' },
+        { k: 'gloves', n: '手套' },
+        { k: 'shield', n: '盾/臂' },
+        { k: 'boots', n: '長靴' }
+    ],
+    acc: [
+        { k: 'amulet', n: '項鍊' },
+        { k: 'ear', n: '耳環' },
+        { k: 'ring', n: '戒指' },
+        { k: 'belt', n: '腰帶' },
+        { k: 'eye', n: '魔眼' },
+        { k: 'totem', n: '圖騰' },
+        { k: 'doll', n: '娃娃' }
+    ],
+    rem: [
+        { k: 'rem_claw', n: '爪' },
+        { k: 'rem_eye', n: '眼' },
+        { k: 'rem_skin', n: '皮' },
+        { k: 'rem_flesh', n: '肉' },
+        { k: 'rem_heart', n: '心' },
+        { k: 'rem_bone', n: '骨' },
+        { k: 'rem_fang', n: '牙' },
+        { k: 'rem_scale', n: '鱗' }
+    ]
+};
+function _allyCatAndSubForSlot(slot) {
+    if (!slot) return { cat: 'all', sub: 'all' };
+    if (slot.startsWith('rem_')) return { cat: 'rem', sub: slot };
+    if (slot === 'wpn' || slot === 'offwpn' || slot === 'arrow') return { cat: 'wpn', sub: slot };
+    if (['helm','armor','shin','tshirt','cloak','gloves','shield','boots'].includes(slot)) return { cat: 'arm', sub: slot };
+    if (slot.startsWith('ear')) return { cat: 'acc', sub: 'ear' };
+    if (slot.startsWith('ring')) return { cat: 'acc', sub: 'ring' };
+    if (['amulet','belt','eye','totem','doll'].includes(slot)) return { cat: 'acc', sub: slot };
+    return { cat: 'all', sub: 'all' };
+}
 function _allyIsMobileUi() {
     return typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile');
 }
@@ -4825,13 +4871,20 @@ function _allyCompactSocketsHtml(item, prefix) {
         <div class="merc-eq-sock-list">${rows}</div>
     </div>`;
 }
-function _allySlotMatchesFilter(info, slotFilter) {
-    if (!slotFilter || slotFilter === 'all') return true;
-    if (slotFilter === 'arm') return ['helm','armor','shin','tshirt','cloak','gloves','shield','boots'].includes(info.rawSlot);
-    if (slotFilter === 'acc') return ['amulet','ear','ring','belt','eye','totem'].includes(info.rawSlot);
-    if (slotFilter === 'rem') return !!(info.rawSlot && info.rawSlot.startsWith('rem_'));
-    if (slotFilter === 'offwpn') return info.slots.includes('offwpn');
-    return info.slots.includes(slotFilter) || info.rawSlot === slotFilter || info.group === slotFilter;
+function _allySlotMatchesFilter(info, filterCat, filterSub) {
+    if (!filterCat || filterCat === 'all') return true;
+    const raw = info.rawSlot || '';
+    let catOk = true;
+    if (filterCat === 'wpn') catOk = (raw === 'wpn' || raw === 'arrow' || info.slots.includes('offwpn'));
+    else if (filterCat === 'arm') catOk = ['helm','armor','shin','tshirt','cloak','gloves','shield','boots'].includes(raw);
+    else if (filterCat === 'acc') catOk = ['amulet','ear','ring','belt','eye','totem','doll'].includes(raw);
+    else if (filterCat === 'rem') catOk = raw.startsWith('rem_');
+    if (!catOk) return false;
+    if (!filterSub || filterSub === 'all') return true;
+    if (filterSub === 'offwpn') return info.slots.includes('offwpn');
+    if (filterSub === 'ear') return raw === 'ear' || info.slots.some(s => s.startsWith('ear'));
+    if (filterSub === 'ring') return raw === 'ring' || info.slots.some(s => s.startsWith('ring'));
+    return info.slots.includes(filterSub) || raw === filterSub || info.group === filterSub;
 }
 function _allyComputeStatDiff(source, item, targetSlot) {
     if (!source || !item || !targetSlot) return [];
@@ -5028,7 +5081,7 @@ function openAllyEquipmentManager(slotN, opts) {
         _allyEquipUi.inspect = null;
         _allyEquipUi.sheetOpen = false;
         _allyCloseEquipDetailSheet();
-        if (!opts.keepFilter) _allyEquipUi.filterSlot = 'all';
+        if (!opts.keepFilter) { _allyEquipUi.filterCat = 'all'; _allyEquipUi.filterSub = 'all'; }
     }
     let div = document.getElementById('interaction-content');
     if (div) {
@@ -5047,14 +5100,11 @@ function _allyEqSetTab(tab) {
     let div = document.getElementById('interaction-content');
     if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
 }
-function _allyEqToggleMobileGrid() {
-    _allyEquipUi.mobileGridCollapsed = !_allyEquipUi.mobileGridCollapsed;
-    let div = document.getElementById('interaction-content');
-    if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
-}
 function _allyEqSelectSlot(slot) {
     _allyEquipUi.selectedSlot = slot;
-    _allyEquipUi.filterSlot = slot;
+    let mapped = _allyCatAndSubForSlot(slot);
+    _allyEquipUi.filterCat = mapped.cat;
+    _allyEquipUi.filterSub = mapped.sub;
     _allyEquipUi.inspect = { kind: 'eq', slot: slot };
     if (_allyIsMobileUi()) _allyEquipUi.sheetOpen = true;
     let div = document.getElementById('interaction-content');
@@ -5074,9 +5124,16 @@ function _allyEqPickTargetSlot(targetSlot) {
     let div = document.getElementById('interaction-content');
     if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
 }
-function _allyEqSetFilter(f) {
-    _allyEquipUi.filterSlot = f || 'all';
-    if (f === 'all') _allyEquipUi.selectedSlot = null;
+function _allyEqSetFilterCat(cat) {
+    _allyEquipUi.filterCat = cat || 'all';
+    _allyEquipUi.filterSub = 'all';
+    if (cat === 'all') _allyEquipUi.selectedSlot = null;
+    let div = document.getElementById('interaction-content');
+    if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
+}
+function _allyEqSetFilterSub(sub) {
+    _allyEquipUi.filterSub = sub || 'all';
+    if (sub === 'all') _allyEquipUi.selectedSlot = null;
     let div = document.getElementById('interaction-content');
     if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
 }
@@ -5437,15 +5494,15 @@ function renderAllyEquipmentManager(div, slotN) {
         return def && (def.type === 'wpn' || !!def.slot) && !def.relicStone && !(typeof isRelicStoneItem === 'function' && isRelicStoneItem(item)) && def.slot !== 'petwpn' && def.slot !== 'petarm';
     }).map(item => ({ item, def: DB.items[item.id], info: _allyItemTargetInfo(source, item) }));
     let kw = _allyEquipUi.search.trim().toLowerCase();
-    let filtered = allInv.filter(row => {
+    let basePool = allInv.filter(row => {
         if (!_allyEquipUi.showUnusable && !row.info.canEquip) return false;
-        if (!_allySlotMatchesFilter(row.info, _allyEquipUi.filterSlot)) return false;
         if (kw) {
             let full = (typeof getItemFullName === 'function' ? getItemFullName(row.item) : row.def.n || '').replace(/<[^>]*>/g, '').toLowerCase();
             if (!full.includes(kw)) return false;
         }
         return true;
     });
+    let filtered = basePool.filter(row => _allySlotMatchesFilter(row.info, _allyEquipUi.filterCat, _allyEquipUi.filterSub));
     const qRank = (r) => (r.def.mythic ? 500 : r.def.legend ? 400 : r.def.relic ? 300 : 0) + (Number(r.item.qualityTier) || 0) * 20;
     filtered.sort((a, b) => {
         if (_allyEquipUi.sortBy === 'q_desc') return (qRank(b) - qRank(a)) || ((Number(b.item.en) || 0) - (Number(a.item.en) || 0));
@@ -5454,7 +5511,7 @@ function renderAllyEquipmentManager(div, slotN) {
     });
     let invGridHtml = filtered.length
         ? filtered.map(r => _allyRenderInvTile(source, r.item, r.info, _allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv' && String(_allyEquipUi.inspect.uid) === String(r.item.uid))).join('')
-        : `<div class="merc-eq-inv-empty">沒有符合條件的裝備${_allyEquipUi.filterSlot !== 'all' ? '（可點「全部」取消部位篩選）' : ''}。</div>`;
+        : `<div class="merc-eq-inv-empty">沒有符合條件的裝備${_allyEquipUi.filterCat !== 'all' ? '（可點「全部」取消部位篩選）' : ''}。</div>`;
 
     let filterChips = [
         { k: 'all', n: '全部' },
@@ -5463,42 +5520,50 @@ function renderAllyEquipmentManager(div, slotN) {
         { k: 'acc', n: '飾品' },
         ...(remSlots.length ? [{ k: 'rem', n: '遺骸' }] : [])
     ];
-    let hasSpecificFilter = _allyEquipUi.filterSlot && !filterChips.some(c => c.k === _allyEquipUi.filterSlot);
-    let chipHtml = filterChips.map(c => `<button type="button" class="merc-eq-chip${_allyEquipUi.filterSlot === c.k ? ' is-active' : ''}" onclick="_allyEqSetFilter('${c.k}')">${c.n}</button>`).join('')
-        + (hasSpecificFilter ? `<button type="button" class="merc-eq-chip is-active" onclick="_allyEqSetFilter('all')">${_allyEscHtml(ALLY_EQUIP_SLOT_SHORT[_allyEquipUi.filterSlot] || _allyEquipUi.filterSlot)} ✕</button>` : '');
+    let chipHtml = filterChips.map(c => `<button type="button" class="merc-eq-chip${_allyEquipUi.filterCat === c.k ? ' is-active' : ''}" onclick="_allyEqSetFilterCat('${c.k}')">${c.n}</button>`).join('');
 
-    let isMobile = _allyIsMobileUi();
-    let collapsed = isMobile && _allyEquipUi.mobileGridCollapsed;
-    let selectedLabel = _allyEquipUi.selectedSlot ? (ALLY_EQUIP_SLOT_NAME[_allyEquipUi.selectedSlot] || _allyEquipUi.selectedSlot) : '全部部位';
+    let showOffSub = baseSlots.some(s => s.k === 'offwpn');
+    let subDefs = (_allyEquipUi.filterCat !== 'all' && _ALLY_SUB_FILTERS[_allyEquipUi.filterCat])
+        ? _ALLY_SUB_FILTERS[_allyEquipUi.filterCat].filter(s => s.k !== 'offwpn' || showOffSub)
+        : [];
+    let subChipHtml = subDefs.length
+        ? `<div class="merc-eq-subchips">
+            <button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === 'all' ? ' is-active' : ''}" onclick="_allyEqSetFilterSub('all')">全部</button>
+            ${subDefs.map(s => {
+                let cnt = basePool.filter(r => _allySlotMatchesFilter(r.info, _allyEquipUi.filterCat, s.k)).length;
+                return `<button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === s.k ? ' is-active' : ''}${cnt === 0 ? ' is-zero' : ''}" onclick="_allyEqSetFilterSub('${s.k}')">${s.n}<span class="merc-eq-subcnt">${cnt}</span></button>`;
+            }).join('')}
+           </div>`
+        : '';
 
     div.innerHTML = `<div class="merc-eq-root">
         <div class="merc-eq-topbar">
             <div class="merc-eq-ally-tabs">${switcherHtml}</div>
             <div class="merc-eq-topbar-right">
-                <span class="merc-eq-stat">HP <b>${sMhp}</b></span>
-                <span class="merc-eq-stat">MP <b>${sMmp}</b></span>
-                <span class="merc-eq-stat">AC <b>${Math.round(sd.ac || 0)}</b></span>
-                <span class="merc-eq-stat">MR <b>${Math.round(sd.mr || 0)}</b></span>
-                <span class="merc-eq-stat">裝備 <b>${baseFilled}/${baseTotal}</b>${missingNames.length ? ` <span class="text-amber-300">(缺${missingNames.join('/')})</span>` : ''}</span>
+                <div class="merc-eq-stat-list">
+                    <span class="merc-eq-stat">HP <b>${sMhp}</b></span>
+                    <span class="merc-eq-stat">MP <b>${sMmp}</b></span>
+                    <span class="merc-eq-stat">AC <b>${Math.round(sd.ac || 0)}</b></span>
+                    <span class="merc-eq-stat">MR <b>${Math.round(sd.mr || 0)}</b></span>
+                    <span class="merc-eq-stat">裝備 <b>${baseFilled}/${baseTotal}</b>${missingNames.length ? ` <span class="text-amber-300">(缺${missingNames.join('/')})</span>` : ''}</span>
+                </div>
                 <button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>
             </div>
         </div>
         <div class="merc-eq-layout">
-            <section class="merc-eq-col merc-eq-col-eq${collapsed ? ' is-collapsed' : ''}">
+            <section class="merc-eq-col merc-eq-col-eq">
                 <div class="merc-eq-sec-head">
                     <div class="merc-eq-subtabs">
                         <button type="button" class="merc-eq-subtab${_allyEquipUi.tab === 'base' ? ' is-active' : ''}" onclick="_allyEqSetTab('base')">一般 ${baseFilled}/${baseTotal}</button>
                         ${remSlots.length ? `<button type="button" class="merc-eq-subtab${_allyEquipUi.tab === 'rem' ? ' is-active' : ''}" onclick="_allyEqSetTab('rem')">遺骸 ${remFilled}/${remSlots.length}</button>` : ''}
                     </div>
-                    <button type="button" class="merc-eq-collapse-btn" onclick="_allyEqToggleMobileGrid()">${collapsed ? '展開裝備格' : '收合'}</button>
                 </div>
-                ${collapsed
-                    ? `<div class="merc-eq-collapsed-bar">篩選部位：<b>${_allyEscHtml(selectedLabel)}</b>（點右側展開裝備格）</div>`
-                    : `<div class="merc-eq-eq-scroll"><div class="merc-eq-grid is-equipped">${eqGridHtml}</div></div>`}
+                <div class="merc-eq-eq-scroll"><div class="merc-eq-grid is-equipped">${eqGridHtml}</div></div>
             </section>
             <section class="merc-eq-col merc-eq-col-inv">
                 <div class="merc-eq-inv-tools">
                     <div class="merc-eq-chips">${chipHtml}</div>
+                    ${subChipHtml}
                     <div class="merc-eq-tool-row">
                         <input id="merc-eq-search" type="search" class="merc-eq-search" placeholder="搜尋裝備名稱..." value="${_allyEscHtml(_allyEquipUi.search)}" oninput="_allyEqSetSearch(this.value, this.selectionStart)">
                         <select class="merc-eq-sort" onchange="_allyEqSetSort(this.value)">
