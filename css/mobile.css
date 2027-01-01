@@ -358,6 +358,15 @@ body.ui-mobile.mob-stage-collapsed #mob-stage-overlay {
 body.ui-mobile.mob-stage-collapsed #mob-target-hud {
   display: none !important;
 }
+/* 🗣️ 手機版吉爾塔斯 NPC 對話框：拉高層級至 #mob-stage-overlay(45) 之上，並上移至目標大血條(#mob-target-hud)上方，兩者互不遮擋 */
+body.ui-mobile #battle-view .giltas-npc-speech {
+  z-index: 52 !important;
+  bottom: 112px !important;
+}
+body.ui-mobile .giltas-npc-speech.is-floating-global {
+  z-index: 90 !important;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+}
 body.ui-mobile .mob-stage-toprow {
   display: flex;
   align-items: center;
