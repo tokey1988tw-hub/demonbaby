@@ -4821,10 +4821,10 @@ button.classic-skill-cell { cursor:pointer; }
 /* =========================================================================
    💎 奇岩遺物工匠・歐林 v7.8 重設計專用樣式 (.rs-*)
    ========================================================================= */
-.rs-artisan-root { color: #f1f5f9; display: flex; flex-direction: column; gap: 7px; }
+.rs-artisan-root { color: #f1f5f9; display: flex; flex-direction: column; gap: 4px; }
 .rs-header-bar {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px;
-  padding: 2px 2px 6px; border-bottom: 1px solid rgba(51, 65, 85, 0.75);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 6px;
+  padding: 0 2px 3px; border-bottom: 1px solid rgba(51, 65, 85, 0.75);
 }
 .rs-info-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -4844,7 +4844,7 @@ button.classic-skill-cell { cursor:pointer; }
 }
 .rs-nav-btn {
   display: flex; align-items: center; justify-content: center;
-  min-height: 38px; padding: 6px 4px; cursor: pointer; text-align: center;
+  min-height: 32px; padding: 3px 4px; cursor: pointer; text-align: center;
   border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
   background: transparent; color: #94a3b8;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
@@ -7195,7 +7195,7 @@ body:not(.ui-mobile) #town-interaction-container.is-orim-wide:not(.hidden) {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 6px;
+  gap: 4px;
 }
 .orim-src-tabs {
   display: grid;
@@ -7266,7 +7266,8 @@ body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-stone-grid {
   overflow: hidden;
 }
 .orim-sec-title {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.2;
   font-weight: 700;
   color: #fde68a;
   flex-shrink: 0;
@@ -7308,7 +7309,7 @@ body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-stone-grid {
 .orim-eq-badge.is-up { background: #16a34a; color: #fff; }
 .orim-eq-badge.is-add { background: #0284c7; color: #fff; }
 .orim-eq-plus { color: #475569; font-size: 14px; }
-.orim-toolbar { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+.orim-toolbar { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
 .orim-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .orim-sep { color: #475569; font-size: 11px; }
 .orim-pill {

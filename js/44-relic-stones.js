@@ -7146,9 +7146,6 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
     _rsSelHostUid = hosts[0] ? hosts[0].item.uid : null;
   }
   let selH = hosts.find(h => h.item.uid === _rsSelHostUid) || null;
-  let sixDragonsHtml = (typeof rsBuildSixDragonsBadgeHtml === 'function' && typeof player !== 'undefined')
-    ? rsBuildSixDragonsBadgeHtml(player)
-    : '';
 
   let lastDiffHtml = '';
   if (_rsLastSocketDiff && _rsLastSocketDiff.rows && _rsLastSocketDiff.rows.length) {
@@ -7351,7 +7348,7 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
     _rsCloseOrimSheet();
   }
 
-  return `${sixDragonsHtml}${lastDiffHtml}
+  return `${lastDiffHtml}
     <div class="orim-layout">
       <section class="orim-col orim-col-eq">
         <div class="orim-sec-title">身上裝備孔位</div>
@@ -7628,7 +7625,7 @@ function renderRelicArtisanUI(targetContainer) {
   else if (_rsNpcTab === 'codex') bodyHtml = _rsRenderArtisanCodexWorkspace(qLower);
   else bodyHtml = _rsRenderArtisanPresetsWorkspace();
 
-  container.innerHTML = `<div class="p-2 rs-artisan-root">
+  container.innerHTML = `<div class="rs-artisan-root" style="padding:4px 6px;">
     <div class="rs-header-bar">
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-sm font-bold text-amber-200 truncate">💎 歐林</span>
