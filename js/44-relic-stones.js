@@ -976,6 +976,7 @@ function _rsCleanupOrphanPresetLocks(oldPreset) {
   const clearIfOrphan = (st) => {
     if (st && st.uid && st._rsPresetLock && oldUids.has(String(st.uid)) && !rsIsUidInSavedPresets(st.uid)) {
       delete st._rsPresetLock;
+      if (st._rsPresetAutoLock) { st.lock = false; delete st._rsPresetAutoLock; }
     }
   };
   if (typeof player !== 'undefined' && player) {
@@ -995,6 +996,7 @@ function _rsCleanupOrphanPresetLocks(oldPreset) {
         w.items.forEach(st => {
           if (st && st.uid && st._rsPresetLock && oldUids.has(String(st.uid)) && !rsIsUidInSavedPresets(st.uid)) {
             delete st._rsPresetLock;
+            if (st._rsPresetAutoLock) { st.lock = false; delete st._rsPresetAutoLock; }
             changed = true;
           }
         });
@@ -1036,7 +1038,7 @@ function rsSavePreset(slotIdx, customName) {
   if (!whRes.whOk) return { ok: false, reason: '共用倉庫讀取失敗，無法保存方案' };
   if (!whRes.ok) return { ok: false, reason: `⚠️ 共用倉庫超過預留空間（目前 ${whRes.used}/${whRes.maxLimit} 格，本方案需預留 ${whRes.needReserve} 格），無法保存方案！請先清理倉庫。` };
 
-  stoneRefsToLock.forEach(s => { s.lock = true; s._rsPresetLock = true; });
+  stoneRefsToLock.forEach(s => { if (!s.lock) s._rsPresetAutoLock = true; s.lock = true; s._rsPresetLock = true; });
   let name = (customName && String(customName).trim()) || (presets[idx] && presets[idx].name) || `配置方案 ${idx + 1}`;
   presets[idx] = { name, savedAt: Date.now(), stoneCount, entries };
   if (prevPreset) _rsCleanupOrphanPresetLocks(prevPreset);
@@ -1065,8 +1067,14 @@ function rsLoadPreset(slotIdx) {
   if (!stInfo.valid) {
     return { ok: false, reason: `⚠️ 此方案保存已失效（${stInfo.unlockedCount} 顆已解鎖、${stInfo.missingCount} 顆遺失），請重新上鎖並重新儲存方案！` };
   }
+  if (typeof mapState !== 'undefined' && mapState && mapState.current && !String(mapState.current).startsWith('town_')) {
+    return { ok: false, reason: '離開安全區後無法切換遺物配置方案' };
+  }
   if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
     return { ok: false, reason: '共用倉庫模組未就緒，無法切換方案' };
+  }
+  if ((typeof _itemTransaction === 'undefined' || !_itemTransaction) && typeof runItemTransaction !== 'function') {
+    return { ok: false, reason: '交易保護模組未就緒，為防遺失已取消切換' };
   }
   let _exec = () => {
     let wh = loadWarehouse();
@@ -3357,11 +3365,13 @@ function rsExecuteNamedDismantleNow() {
   return { ok: totalCount > 0, count: totalCount, shards: totalShards };
 }
 
-// ♻️ v4.57 / v4.63.7 每 5 分鐘定期自動分解掃描（由 js/03 gameLoop 定時呼叫；同時處理「指定名稱固定粉碎」與「百分比門檻」，兩者獨立運作、嚴格防誤拆）
-function rsAutoDismantleSweep() {
+// ♻️ v4.57 / v4.65.42 每 1 分鐘定期自動分解掃描（由 js/03 gameLoop 定時呼叫；新石首輪僅標記 _rsSeenAt，至少保留 ~1 分鐘緩衝）
+function rsAutoDismantleSweep(opts) {
   if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return { ok: false, count: 0, shards: 0 };
   let ctx = rsBuildAutoDismantleCtx(player);
   if (ctx.autoThresh <= 0 && !ctx.ids.size) return { ok: false, count: 0, shards: 0 };
+  let _nowMs = Date.now();
+  let _forceImm = !!(opts && opts.forceImmediate);
 
   let candIdx = [];
   for (let i = 0; i < player.inv.length; i++) {
@@ -3369,6 +3379,10 @@ function rsAutoDismantleSweep() {
     if (!it || !isRelicStoneItem(it)) continue;
     let meta = RELIC_STONE_META[it.id];
     if (!meta) continue;
+    if (!_forceImm) {
+      if (!it._rsSeenAt) { it._rsSeenAt = _nowMs; continue; }
+      if (_nowMs - it._rsSeenAt < 55000) continue;
+    }
     let nv = rsNamedVerdict(it, ctx);
     if (nv.action === 'crush') {
       candIdx.push({ idx: i, mode: 'named', rareAuth: !!nv.rareAuth });
@@ -3496,6 +3510,9 @@ function rsSocketStone(hostUid, stoneUid, replaceIdx = -1, invSource = 'bag') {
     if (!h) return { ok: false, reason: '找不到裝備' };
     let whObj = null, whIdx = -1, sStone = null, bagInvIdx = -1;
     if (invSource === 'wh') {
+      if (typeof mapState !== 'undefined' && mapState && mapState.current && !String(mapState.current).startsWith('town_')) {
+        return { ok: false, reason: '離開安全區後無法從共用倉庫鑲嵌遺物石' };
+      }
       if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
         return { ok: false, reason: '共用倉庫模組未就緒' };
       }
@@ -3640,6 +3657,9 @@ function rsSafeReplaceStone(hostUid, slotIdx, newStoneUid, invSource = 'bag') {
     if (oldSt.lock) return { ok: false, reason: '此孔位遺物石已上鎖，請先解鎖再替換' };
     let whObj = null, whIdx = -1, newStone = null, bagInvIdx = -1;
     if (invSource === 'wh') {
+      if (typeof mapState !== 'undefined' && mapState && mapState.current && !String(mapState.current).startsWith('town_')) {
+        return { ok: false, reason: '離開安全區後無法從共用倉庫替換遺物石' };
+      }
       if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
         return { ok: false, reason: '共用倉庫模組未就緒' };
       }
@@ -6014,13 +6034,13 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
   filtered = _rsSortStoneList(filtered, _rsArtSort);
 
   let activeUid = _rsSelRefineUid || _rsSelForgeUid;
-  if (!activeUid || !allStones.some(x => x.st.uid === activeUid)) {
-    activeUid = filtered[0] ? filtered[0].st.uid : (allStones[0] ? allStones[0].st.uid : null);
+  if (!activeUid || !filtered.some(x => x.st.uid === activeUid)) {
+    activeUid = filtered[0] ? filtered[0].st.uid : null;
   }
   _rsSelForgeUid = activeUid;
   if (activeUid) _rsSelRefineUid = activeUid;
 
-  let selEntry = allStones.find(x => x.st.uid === activeUid);
+  let selEntry = filtered.find(x => x.st.uid === activeUid) || null;
   let gold = Number(player.gold) || 0;
 
   let tierRow = tiers.map(t => {
@@ -6216,7 +6236,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       document.body.appendChild(sheet);
     }
     sheet.innerHTML = `<div class="orim-sheet-card"><div class="orim-detail-body">${rightPanelHtml}</div><div class="orim-detail-actions"><button type="button" class="btn orim-act-btn is-ghost" onclick="window._rsOrimCloseSheet()">關閉</button></div></div>`;
-  } else if (!_rsOrimSheetOpen) {
+  } else {
     _rsCloseOrimSheet();
   }
 
@@ -6238,7 +6258,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       <div class="text-[11px] text-slate-400 flex-shrink-0">符合 ${filtered.length} / 總計 ${poolStones.length} 顆${filtered.length > 160 ? '（顯示前 160）' : ''}</div>
       <div id="rs-inv-list-scroll" class="orim-pool-scroll">${gridHtml}</div>
     </section>
-    <aside class="orim-col orim-col-detail"><div class="orim-detail-body">${rightPanelHtml}</div></aside>
+    <aside class="orim-col orim-col-detail"><div class="orim-detail-body">${_rsIsMobileUi() ? '' : rightPanelHtml}</div></aside>
   </div>`;
 }
 
@@ -6375,7 +6395,20 @@ window._rsDismToggleSelect = uid => {
   renderRelicArtisanUI();
 };
 window._rsDismSelectAllFiltered = () => {
-  _rsDismLastFilteredUids.forEach(k => _rsDismSelUids.add(String(k)));
+  let skippedHi = 0;
+  _rsDismLastFilteredUids.forEach(k => {
+    let s = rsFindStoneByUid(String(k));
+    let st = s && s.stone;
+    let m = st && RELIC_STONE_META[st.id];
+    if (st && m && ((m.tier || 1) >= 3 || (st.relicStar || 0) > 0 || (Array.isArray(m.exclusiveTargets) && m.exclusiveTargets.length))) {
+      skippedHi++;
+      return;
+    }
+    _rsDismSelUids.add(String(k));
+  });
+  if (skippedHi > 0) {
+    _rsArtBanner = { tone: 'warn', title: `已自動略過 ${skippedHi} 顆 T3+／★／專屬遺物石（如需分解請手動點選）。` };
+  }
   renderRelicArtisanUI();
 };
 window._rsDismClearSelection = () => {
@@ -6384,6 +6417,23 @@ window._rsDismClearSelection = () => {
 };
 window._rsDismDoBatchSelected = () => {
   if (!_rsDismSelUids.size) return;
+  let hiCnt = 0, hiPctCnt = 0, totCnt = 0;
+  _rsDismSelUids.forEach(k => {
+    let s = rsFindStoneByUid(String(k));
+    let st = s && s.stone;
+    if (!st || st.lock || rsIsUidInSavedPresets(k)) return;
+    let m = RELIC_STONE_META[st.id];
+    let c = Math.max(1, Math.floor(Number(st.cnt) || 1));
+    totCnt += c;
+    if ((m && ((m.tier || 1) >= 3 || (Array.isArray(m.exclusiveTargets) && m.exclusiveTargets.length))) || (st.relicStar || 0) > 0) hiCnt += c;
+    else if (rsEffectivePowerPct(st) >= 45) hiPctCnt += c;
+  });
+  if ((hiCnt > 0 || hiPctCnt > 0) && typeof confirm === 'function') {
+    let warn = [];
+    if (hiCnt > 0) warn.push(`T3+／★洗練／專屬石 ${hiCnt} 顆`);
+    if (hiPctCnt > 0) warn.push(`≥45% 高效能石 ${hiPctCnt} 顆`);
+    if (!confirm(`⚠️ 確定要批次分解這 ${totCnt} 顆遺物石嗎？\n內含高價值項目：${warn.join('、')}\n分解後將永久轉換為遺物碎片，無法復原！`)) return;
+  }
   let r = rsBatchDismantleSelected(Array.from(_rsDismSelUids));
   if (r.ok) {
     _rsDismSelUids.clear();
@@ -6397,7 +6447,7 @@ window._rsDismBatchLockSelected = () => {
   let n = 0;
   _rsDismSelUids.forEach(k => {
     let s = rsFindStoneByUid(k);
-    if (s && s.stone && !s.stone.lock) { s.stone.lock = true; n++; }
+    if (s && s.stone && !s.stone.lock) { s.stone.lock = true; delete s.stone._rsPresetAutoLock; n++; }
   });
   _rsDismSelUids.clear();
   if (n > 0) {
@@ -6408,16 +6458,23 @@ window._rsDismBatchLockSelected = () => {
   renderRelicArtisanUI();
 };
 window._rsDismBatchNamedSelected = () => {
-  let added = 0;
   let seen = new Set();
+  let names = [];
   _rsDismSelUids.forEach(k => {
     let s = rsFindStoneByUid(k);
     if (s && s.stone && !seen.has(s.stone.id)) {
       seen.add(s.stone.id);
-      rsAddNamedAutoDismantle(s.stone.id, false);
-      added++;
+      let m = RELIC_STONE_META[s.stone.id];
+      names.push(m ? m.stoneName : s.stone.id);
     }
   });
+  if (!names.length) return;
+  if (typeof confirm === 'function') {
+    let preview = names.slice(0, 8).join('、') + (names.length > 8 ? `…（共 ${names.length} 種）` : '');
+    if (!confirm(`確定要將以下 ${names.length} 種遺物石加入「固定自動粉碎名單」嗎？\n${preview}\n\n加入後每 1 分鐘將自動粉碎未上鎖的同名石頭（預設保護稀有）。`)) return;
+  }
+  let added = 0;
+  seen.forEach(id => { rsAddNamedAutoDismantle(id, false); added++; });
   _rsDismSelUids.clear();
   if (added > 0) {
     _rsArtBanner = { tone: 'ok', title: `🗑️ 已將 ${added} 種遺物石加入固定自動粉碎名單（預設護稀有）。` };
@@ -6695,7 +6752,7 @@ function _rsRenderArtisanPresetsWorkspace() {
   let selPr = presets[selIdx];
   let selSt = statusMap[selIdx];
   const SLOT_ORDER = [
-    { k: 'wpn', n: '主手' }, { k: 'shield', n: '盾/臂' }, { k: 'helm', n: '頭盔' }, { k: 'armor', n: '盔甲' },
+    { k: 'wpn', n: '主手' }, { k: 'offwpn', n: '副手' }, { k: 'shield', n: '盾/臂' }, { k: 'helm', n: '頭盔' }, { k: 'armor', n: '盔甲' },
     { k: 'cloak', n: '斗篷' }, { k: 'tshirt', n: 'T恤' }, { k: 'gloves', n: '手套' }, { k: 'boots', n: '長靴' },
     { k: 'shin', n: '脛甲' }, { k: 'amulet', n: '項鍊' }, { k: 'ring1', n: '戒1' }, { k: 'ring2', n: '戒2' },
     { k: 'ring3', n: '戒3' }, { k: 'ring4', n: '戒4' }, { k: 'ear1', n: '耳1' }, { k: 'ear2', n: '耳2' },
@@ -6705,6 +6762,9 @@ function _rsRenderArtisanPresetsWorkspace() {
   (selSt.slotDetails || []).forEach(d => {
     if (!detailBySlot[d.eqSlot]) detailBySlot[d.eqSlot] = [];
     detailBySlot[d.eqSlot].push(d);
+  });
+  Object.keys(detailBySlot).forEach(k => {
+    if (!SLOT_ORDER.some(s => s.k === k)) SLOT_ORDER.push({ k, n: _rsEscHtml(String(k)) });
   });
   let previewTiles = SLOT_ORDER.map(s => {
     let list = detailBySlot[s.k] || [];
@@ -6915,6 +6975,22 @@ function _rsFormatGoldShort(g) {
   if (n >= 1e4) return Math.floor(n / 1e4).toLocaleString() + '萬';
   return n.toLocaleString();
 }
+function _rsResolveOrimTargetSocket(hostEq, stone, explicitSockIdx) {
+  if (!hostEq) return 0;
+  let mx = rsGetMaxSockets(hostEq);
+  let cur = Array.isArray(hostEq.relicStones) ? hostEq.relicStones : [];
+  if (explicitSockIdx != null && explicitSockIdx >= 0 && explicitSockIdx < mx) return explicitSockIdx;
+  if (cur.length < mx) return cur.length;
+  let bestIdx = -1, bestEff = Infinity;
+  for (let i = 0; i < cur.length; i++) {
+    let old = cur[i];
+    if (!old || old.lock) continue;
+    if (stone && !rsCanSocketStone(hostEq, stone, i).ok) continue;
+    let oe = rsEffectivePowerPct(old);
+    if (oe < bestEff) { bestEff = oe; bestIdx = i; }
+  }
+  return bestIdx >= 0 ? bestIdx : 0;
+}
 function _rsRenderOrimDetailInner(selH, fit, shards, forSheet, poolItems) {
   if (!selH) {
     return `<div class="orim-detail-empty">請先點選左側已穿戴的裝備。</div>${forSheet ? `<div class="orim-detail-actions"><button type="button" class="btn orim-act-btn is-ghost" onclick="window._rsOrimCloseSheet()">關閉</button></div>` : ''}`;
@@ -6925,7 +7001,8 @@ function _rsRenderOrimDetailInner(selH, fit, shards, forSheet, poolItems) {
   let cur = Array.isArray(e.relicStones) ? e.relicStones : [];
   let hostUidEnc = _rsEscHtml(String(e.uid || ''));
   let plus = (e.en || 0) > 0 ? `+${e.en} ` : '';
-  let activeIdx = (_rsOrimSelSocketIdx != null && _rsOrimSelSocketIdx < mx) ? _rsOrimSelSocketIdx : (cur.length < mx ? cur.length : 0);
+  let _selStoneObjForIdx = _rsOrimSelStoneUid ? (Array.isArray(poolItems) ? poolItems.find(x => x && String(x.uid) === String(_rsOrimSelStoneUid)) : null) : null;
+  let activeIdx = _rsResolveOrimTargetSocket(e, _selStoneObjForIdx, _rsOrimSelSocketIdx);
   let cmap = rsGetEquippedConflictMap();
   let hostKey = e.uid || selH.slot;
   let invSrc = _rsOrimInvSource === 'wh' ? 'wh' : 'bag';
@@ -7164,7 +7241,7 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
     let isExclForHost = !!(hostEq && meta.exclusiveTargets && meta.exclusiveTargets.includes(hostEq.id));
     let canEmptyHost = !!(hostEq && hostStones.length < hostMax && rsCanSocketStone(hostEq, st, -1).ok);
     let replaceableIdxList = hostEq
-      ? hostStones.map((old, i) => (old && rsCanSocketStone(hostEq, st, i).ok) ? i : -1).filter(i => i >= 0)
+      ? hostStones.map((old, i) => (old && !old.lock && rsCanSocketStone(hostEq, st, i).ok) ? i : -1).filter(i => i >= 0)
       : [];
     let canInstall = hostEq
       ? (canEmptyHost || replaceableIdxList.length > 0)
@@ -7172,16 +7249,13 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
           let hs = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
           return (hs.length < rsGetMaxSockets(h.item) && rsCanSocketStone(h.item, st, -1).ok);
         });
-    // P1-2: 逐孔比對同名升級（鎖定對象為目前選取裝備，無選取時才查全身）
+    // P1-2: 逐孔比對同名升級（鎖定對象為目前選取裝備，無選取時才查全身；排除上鎖孔）
     let scopeHosts = selH ? [selH] : hosts;
-    let sameNameUpgrade = scopeHosts.some(h => (h.item.relicStones || []).some((o, i) => o && o.id === st.id && eff > rsEffectivePowerPct(o) && rsCanSocketStone(h.item, st, i).ok));
-    // P1-3: 滿孔且未明確指定孔位時，取可替換孔中效能最低者比對
-    let cmpIdx = activeSockIdx;
-    if (hostEq && explicitSockIdx == null && hostStones.length >= hostMax && replaceableIdxList.length > 0) {
-      cmpIdx = replaceableIdxList.reduce((bestI, i) => rsEffectivePowerPct(hostStones[i]) < rsEffectivePowerPct(hostStones[bestI]) ? i : bestI, replaceableIdxList[0]);
-    }
+    let sameNameUpgrade = scopeHosts.some(h => (h.item.relicStones || []).some((o, i) => o && !o.lock && o.id === st.id && eff > rsEffectivePowerPct(o) && rsCanSocketStone(h.item, st, i).ok));
+    // P1-3: 統一呼叫 _rsResolveOrimTargetSocket，確保清單 ▲ 角標與右欄替換按鈕一致
+    let cmpIdx = hostEq ? _rsResolveOrimTargetSocket(hostEq, st, explicitSockIdx) : activeSockIdx;
     let cmpOldSt = (hostEq && hostStones[cmpIdx]) ? hostStones[cmpIdx] : null;
-    let canCmpSocket = !!(hostEq && cmpOldSt && rsCanSocketStone(hostEq, st, cmpIdx).ok);
+    let canCmpSocket = !!(hostEq && cmpOldSt && !cmpOldSt.lock && rsCanSocketStone(hostEq, st, cmpIdx).ok);
     let targetUpgrade = canCmpSocket && eff > rsEffectivePowerPct(cmpOldSt);
     let canUpgrade = sameNameUpgrade || targetUpgrade;
     let cmp = 'none';
@@ -7636,7 +7710,7 @@ window._rsToggleStoneLock = uid => {
   let s = rsFindStoneByUid(uid);
   if (s && s.stone) {
     s.stone.lock = !s.stone.lock;
-    if (!s.stone.lock) delete s.stone._rsPresetLock;
+    if (!s.stone.lock) { delete s.stone._rsPresetLock; delete s.stone._rsPresetAutoLock; delete s.stone._rsSeenAt; }
     let m = RELIC_STONE_META[s.stone.id];
     let inPreset = rsIsUidInSavedPresets(s.stone.uid);
     if (!s.stone.lock && _rsDismSelUids) { /* keep user control */ }
@@ -7650,6 +7724,11 @@ window._rsToggleStoneLock = uid => {
   renderRelicArtisanUI();
 };
 window._rsToggleWhStoneLock = uid => {
+  if (typeof mapState !== 'undefined' && mapState && mapState.current && !String(mapState.current).startsWith('town_')) {
+    _rsArtBanner = { tone: 'err', title: '❌ 離開安全區後無法切換共用倉庫鎖定狀態' };
+    renderRelicArtisanUI();
+    return;
+  }
   if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') return;
   let w = loadWarehouse();
   if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
@@ -7660,7 +7739,7 @@ window._rsToggleWhStoneLock = uid => {
   let st = (w.items || []).find(i => i && String(i.uid) === String(uid));
   if (!st) return;
   st.lock = !st.lock;
-  if (!st.lock) delete st._rsPresetLock;
+  if (!st.lock) { delete st._rsPresetLock; delete st._rsPresetAutoLock; delete st._rsSeenAt; }
   if (!saveWarehouse(w)) {
     _rsArtBanner = { tone: 'err', title: '❌ 共用倉庫寫入失敗' };
     renderRelicArtisanUI();
@@ -7743,7 +7822,8 @@ window._rsArtisanSocket = (hUid, sUid, rIdx, invSource) => {
   let s = _rsOrimFindStoneInSource(sUid, invSource);
   if (invSource === 'wh' && s && s.stone && s.stone.lock && typeof confirm === 'function') {
     let lm = RELIC_STONE_META[s.stone.id];
-    if (!confirm(`「${lm ? lm.stoneName : s.stone.id}」目前已上鎖 🔒（自共用倉庫取出）。\n確定要鑲嵌嗎？`)) return;
+    let pWarn = rsIsUidInSavedPresets(s.stone.uid) ? '\n⚠️ 此石受方案保護，移出將使關聯方案判定失效！' : '';
+    if (!confirm(`「${lm ? lm.stoneName : s.stone.id}」目前已上鎖 🔒（自共用倉庫取出）。${pWarn}\n確定要鑲嵌嗎？`)) { renderRelicArtisanUI(); return; }
   }
   let sName = (s && RELIC_STONE_META[s.stone.id]) ? `${RELIC_STONE_META[s.stone.id].stoneName} (${rsEffectivePowerPct(s.stone)}%)` : '';
   let tName = (h && DB.items[h.item.id]) ? DB.items[h.item.id].n : '';
@@ -7788,7 +7868,8 @@ window._rsDoSafeReplace = (hUid, idx, sUid, invSource) => {
   let newS = _rsOrimFindStoneInSource(sUid, invSource);
   if (invSource === 'wh' && newS && newS.stone && newS.stone.lock && typeof confirm === 'function') {
     let lm = RELIC_STONE_META[newS.stone.id];
-    if (!confirm(`「${lm ? lm.stoneName : newS.stone.id}」目前已上鎖 🔒（自共用倉庫取出）。\n確定要用於安全替換嗎？`)) return;
+    let pWarn = rsIsUidInSavedPresets(newS.stone.uid) ? '\n⚠️ 此石受方案保護，移出將使關聯方案判定失效！' : '';
+    if (!confirm(`「${lm ? lm.stoneName : newS.stone.id}」目前已上鎖 🔒（自共用倉庫取出）。${pWarn}\n確定要用於安全替換嗎？`)) { renderRelicArtisanUI(); return; }
   }
   let oldName = (oldSt && RELIC_STONE_META[oldSt.id]) ? `${RELIC_STONE_META[oldSt.id].stoneName} (${rsEffectivePowerPct(oldSt)}%)` : '';
   let newName = (newS && RELIC_STONE_META[newS.stone.id]) ? `${RELIC_STONE_META[newS.stone.id].stoneName} (${rsEffectivePowerPct(newS.stone)}%)` : '';
@@ -8086,7 +8167,7 @@ function rsBuildSixDragonsBadgeHtml(ent) {
       <span style="font-weight:800;color:#e2e8f0;">🐉 六龍遺物石共鳴 (${st.count}/6)</span>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         ${tierLabel}
-        <button type="button" onclick="window._rsSwitchArtisanTab('codex')" class="orim-mini-btn is-replace" style="min-height:24px;padding:1px 8px;">📖 遺物共鳴圖鑑</button>
+        <button type="button" onclick="window._rsSwitchArtisanTab('codex')" class="orim-mini-btn is-replace" style="min-height:30px;padding:2px 10px;">📖 遺物共鳴圖鑑</button>
       </div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:4px;">${pills}</div>

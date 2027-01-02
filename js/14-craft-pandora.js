@@ -1519,6 +1519,15 @@ function consumeAnyOf(ids, n, minEn) {
     let need = n, _gone = new Set();
     let invStacks = player.inv.filter(i => idSet.has(i.id) && !i.lock && (!_me || (Number(i.en) || 0) >= _me));
     invStacks.sort((a, b) => (_hasStones(a) - _hasStones(b)) || (score(a) - score(b)));
+    // 🛡️ 預檢：若背包數量不足需動用共用倉庫，先確認倉庫可安全讀取，避免扣完背包才失敗
+    let _bagAvail = invStacks.reduce((s, st) => s + (st.cnt || 1), 0);
+    if (_bagAvail < n) {
+        loadWarehouse();
+        if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫資料無法安全讀取，操作已取消。');
+            return false;
+        }
+    }
     for (let st of invStacks) {
         if (need <= 0) break;
         let d = Math.min(st.cnt || 1, need);

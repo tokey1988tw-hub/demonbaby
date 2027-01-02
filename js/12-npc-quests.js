@@ -326,6 +326,7 @@ function loadWarehouse(){
     }
 }
 function saveWarehouse(w){
+    if (typeof window !== 'undefined' && window.__fb5RestoreLock) return false;
     if (typeof ownsSlot === 'function' && typeof currentSlot !== 'undefined' && currentSlot && !ownsSlot(currentSlot)) {
         if (typeof _handleSlotStolen === 'function') _handleSlotStolen();
         return false;
@@ -598,7 +599,10 @@ function whTxnCommit(w, snap){
 // 一鍵存入：背包中「與倉庫現有物品 詞綴+名字+強化值 完全相同」者自動存入（鎖定物品保護、不可存物品略過）
 function _whLoadForTxn() {
     let w = loadWarehouse();
-    if (!_whLoadOk) { saveWarehouse(w); return null; }
+    if (!_whLoadOk) {
+        if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">⚠ 倉庫資料無法安全讀取，已暫停操作。請先排除儲存問題再試。</span>');
+        return null;
+    }
     return w;
 }
 function whOneClickDeposit(){
@@ -871,6 +875,7 @@ function whBatchWithdraw() {
     });
     _whSelWh.clear();
     logSys(`<span class="text-amber-300 font-bold">📤 倉庫批次取出完成：</span>已一次取出 <b>${moved}</b> 項物品。`);
+    if (skippedPresetLock > 0) logSys(`<span class="text-amber-300 font-bold">🔒 另有 ${skippedPresetLock} 顆歐林方案鎖定遺物石已自動跳過（禁止移動／取出）。</span>`);
     renderTabs(true); updateUI();
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }

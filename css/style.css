@@ -4839,7 +4839,7 @@ button.classic-skill-cell { cursor:pointer; }
   background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(71, 85, 105, 0.7);
 }
 .rs-nav-tabs {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0;
   border-bottom: 1px solid rgba(51, 65, 85, 0.85);
 }
 .rs-nav-btn {
@@ -7235,6 +7235,15 @@ body:not(.ui-mobile) #town-interaction-container.is-orim-wide:not(.hidden) {
 .orim-sock-pills { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; flex-shrink: 0; }
 body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-stone-grid {
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+}
+@media (max-width: 1320px) {
+  body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-layout,
+  body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-layout { gap: 6px; }
+  body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-col,
+  body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-col { padding: 6px; }
+  body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-stone-grid {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
 }
 .orim-layout {
   display: grid;

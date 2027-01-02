@@ -655,7 +655,7 @@ function tick() {
     if (state._junkSellAt == null) state._junkSellAt = state.ticks + JUNK_AUTOSELL_TICKS;   // 🗑️ 自動賣廢品倒數：預設 10 秒（JUNK_AUTOSELL_TICKS）
     if (state.ticks >= state._junkSellAt) { try { if (typeof autoSellJunk === 'function' && (!player || player.autoSellOn !== false)) autoSellJunk(); } catch (e) {} state._junkSellAt = state.ticks + JUNK_AUTOSELL_TICKS; }   // 🗑️ 倒數到→若「自動賣出」開啟(player.autoSellOn!==false·預設開)則賣出標示為廢品的物品並重新排程 10 秒；停止賣出時只重排程不賣。玩家手動標示廢品會把此時間往後推 10 秒（_bumpJunkSellTimer）。⚠️自動路徑 autoSellJunk() 不 saveGame（效能·靠其他存檔點落地）
     if (state._rsAutoDismantleAt == null) state._rsAutoDismantleAt = state.ticks + 600;   // ♻️ v4.65.42 遺物石自動分解：每 1 分鐘（600 ticks）定期掃描背包一次
-    if (state.ticks >= state._rsAutoDismantleAt) { try { if (typeof rsAutoDismantleSweep === 'function') rsAutoDismantleSweep(); } catch (e) {} state._rsAutoDismantleAt = state.ticks + 600; }
+    if (state.ticks >= state._rsAutoDismantleAt) { try { if (!(state && state.ff) && typeof rsAutoDismantleSweep === 'function') rsAutoDismantleSweep(); } catch (e) {} state._rsAutoDismantleAt = state.ticks + 600; }
     
     if(player.statuses.poison > 0 && state.ticks % player.statuses.poisonTick === 0 && !inAbsBarrier()) {
         let _pdmg = player.statuses.poisonDmg;

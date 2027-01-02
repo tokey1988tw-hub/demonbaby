@@ -3606,7 +3606,7 @@ body.ui-mobile .merc-eq-col-inv {
 }
 body.ui-mobile .merc-eq-inv-scroll {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 96px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -3794,6 +3794,9 @@ body.ui-mobile .orim-col-pool {
   min-height: 0;
   padding: 6px;
 }
+body.ui-mobile .orim-pool-scroll {
+  min-height: 96px;
+}
 body.ui-mobile .orim-filter-row.is-sub {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -3863,8 +3866,8 @@ body.ui-mobile .orim-preset-layout { display: flex; flex-direction: column; flex
 body.ui-mobile .orim-preset-col-cards { flex: 0 1 auto; max-height: 40%; min-height: 0; }
 body.ui-mobile .orim-preset-col-preview { flex: 1 1 auto; min-height: 0; }
 body.ui-mobile .orim-preset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-body.ui-mobile .orim-tile-ico-btn { width: 26px; height: 26px; font-size: 11px; }
-body.ui-mobile .orim-st-mini-ctrls { gap: 4px; }
+body.ui-mobile .orim-tile-ico-btn { width: 22px; height: 22px; font-size: 10px; }
+body.ui-mobile .orim-st-mini-ctrls { gap: 2px; }
 body.ui-mobile button.orim-preset-gem { min-height: 32px; padding: 4px 8px; }
 body.ui-mobile .orim-dism-settle .orim-mini-btn,
 body.ui-mobile .orim-preset-mob-pills .orim-pill { min-height: 36px; }
@@ -3880,3 +3883,9 @@ body.ui-mobile .orim-codex-grid { grid-template-columns: 1fr; }
 /* ===== 📱 手機 390px 5 分頁導覽列防溢出 ===== */
 body.ui-mobile .rs-nav-btn { min-width: 0; min-height: 40px; padding: 4px 2px; }
 body.ui-mobile .rs-nav-title { font-size: 11px; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* ===== 📱 矮視窗保護（鍵盤彈出或小螢幕裝置） ===== */
+@media (max-height: 700px) {
+  body.ui-mobile .merc-eq-col-eq,
+  body.ui-mobile .orim-col-eq { max-height: 30%; }
+}

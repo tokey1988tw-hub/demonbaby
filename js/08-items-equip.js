@@ -1294,7 +1294,10 @@ function equipItem(item, forcedSlot) {
     // ⚔️ 迅猛雙斧雙持：已學迅猛雙斧且主手已是單手鈍器時，再裝單手鈍器 → 放副手 offwpn 欄（支援 forcedSlot 精準指定）
     if (slot === 'wpn' && !d.isArrow) {
         if (forcedSlot === 'wpn') slot = 'wpn';
-        else if (forcedSlot === 'offwpn' && warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+        else if (forcedSlot === 'offwpn') {
+            if (warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+            else { logSys('<span class="text-amber-300">目前不符合副手雙持條件，無法裝備至副手欄。</span>'); return; }
+        }
         else if (warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
     }
 

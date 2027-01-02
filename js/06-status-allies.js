@@ -4898,11 +4898,11 @@ function _allySlotMatchesFilter(info, filterCat, filterSub) {
 }
 function _allyComputeStatDiff(source, item, targetSlot) {
     if (!source || !item || !targetSlot) return [];
-    let before = null, after = null;
+    let before = null, after = null, _displacedNames = [];
     try {
         let snap1 = JSON.parse(JSON.stringify(source));
         let snap2 = JSON.parse(JSON.stringify(source));
-        _withAllyEquipmentContext(snap1, () => { recomputeStats(); });
+        _withAllyEquipmentContext(snap1, () => { recomputeStats(); }, { silent: true });
         before = Object.assign({}, snap1.d || {}, { mhp: snap1.mhp || (snap1.d && snap1.d.mhp) || 0, mmp: snap1.mmp || (snap1.d && snap1.d.mmp) || 0 });
         _withAllyEquipmentContext(snap2, () => {
             let def = DB.items[item.id];
@@ -4915,8 +4915,18 @@ function _allyComputeStatDiff(source, item, targetSlot) {
             snap2.inv.push(transfer);
             equipItem(transfer, targetSlot);
             recomputeStats();
-        });
+        }, { silent: true });
         after = Object.assign({}, snap2.d || {}, { mhp: snap2.mhp || (snap2.d && snap2.d.mhp) || 0, mmp: snap2.mmp || (snap2.d && snap2.d.mmp) || 0 });
+        let _afterAll = Object.values(snap2.eq || {}).filter(Boolean);
+        Object.keys(snap1.eq || {}).forEach(s => {
+            if (s === targetSlot) return;
+            let oldIt = snap1.eq[s];
+            if (!oldIt || oldIt.id === 'wpn_shaha_arrow') return;
+            let stillOn = _afterAll.some(x => (oldIt.uid && x.uid === oldIt.uid) || (!oldIt.uid && x.id === oldIt.id));
+            if (!stillOn) {
+                _displacedNames.push((typeof getItemFullName === 'function' ? getItemFullName(oldIt) : (DB.items[oldIt.id]?.n || oldIt.id)));
+            }
+        });
     } catch (e) { return []; }
     const metrics = [
         { k: 'mhp', n: 'HP', inv: false },
@@ -4939,6 +4949,7 @@ function _allyComputeStatDiff(source, item, targetSlot) {
         let good = m.inv ? (diff < 0) : (diff > 0);
         out.push({ label: m.n, diff, good, text: `${m.n} ${diff > 0 ? '+' : ''}${diff}` });
     }
+    out.displacedNames = _displacedNames || [];
     return out;
 }
 function _allyManagerInTown() { return !!(mapState && String(mapState.current || '').startsWith('town_')); }
@@ -4967,13 +4978,17 @@ function _allyManagerSource(slotN, notify) {
         return { slotN:slotN, ally:ally, doc:doc, source:source };
     } catch (e) { if (notify) logSys('<span class="text-red-400">隊員來源存檔讀取失敗。</span>'); return null; }
 }
-function _withAllyEquipmentContext(source, work) {
+function _withAllyEquipmentContext(source, work, opts) {
+    let silent = !!(opts && opts.silent);
     let livePlayer = player, oldCalc = calcStats, oldTabs = renderTabs;
     let oldSkills = typeof renderSkillSelects === 'function' ? renderSkillSelects : null;
     let oldClose = typeof closeModal === 'function' ? closeModal : null;
     let oldSave = typeof saveGame === 'function' ? saveGame : null;
     let oldUpd = typeof updateUI === 'function' ? updateUI : null;
+    let oldLog = (silent && typeof logSys === 'function') ? logSys : null;
+    let oldSnd = (silent && typeof playSound === 'function') ? playSound : null;
     let oldRecompute = typeof _recomputingAlly === 'undefined' ? false : _recomputingAlly;
+    let oldTxn = typeof _itemTransaction === 'undefined' ? null : _itemTransaction;
     player = source;
     _recomputingAlly = true;
     calcStats = function() { recomputeStats(); };
@@ -4982,6 +4997,9 @@ function _withAllyEquipmentContext(source, work) {
     if (oldClose) closeModal = function() {};
     if (oldSave) saveGame = function() {};
     if (oldUpd) updateUI = function() {};
+    if (oldLog) logSys = function() {};
+    if (oldSnd) playSound = function() {};
+    if (silent && typeof _itemTransaction !== 'undefined') _itemTransaction = null;
     try { return work(); }
     finally {
         player = livePlayer;
@@ -4992,17 +5010,23 @@ function _withAllyEquipmentContext(source, work) {
         if (oldClose) closeModal = oldClose;
         if (oldSave) saveGame = oldSave;
         if (oldUpd) updateUI = oldUpd;
+        if (oldLog) logSys = oldLog;
+        if (oldSnd) playSound = oldSnd;
+        if (silent && typeof _itemTransaction !== 'undefined') _itemTransaction = oldTxn;
     }
 }
 function _saveManagedAllyEquipment(slotN, mutate) {
     let ctx = _allyManagerSource(slotN, true);
     if (!ctx) return false;
+    let saveKey = 'lineage_idle_save_' + ctx.slotN;
+    let prevRaw = null;
+    try { if (typeof _lsGetStrict === 'function') prevRaw = _lsGetStrict(saveKey); } catch (_) {}
     let before = JSON.stringify({ inv:ctx.source.inv, eq:ctx.source.eq });
     try { _withAllyEquipmentContext(ctx.source, () => mutate(ctx.source)); }
     catch (e) { logSys('<span class="text-red-400">隊員裝備操作失敗，未寫入來源存檔。</span>'); return false; }
     if (before === JSON.stringify({ inv:ctx.source.inv, eq:ctx.source.eq })) return false;
     try {
-        if (!_lzSet('lineage_idle_save_' + ctx.slotN, _saveWrap(JSON.stringify(ctx.doc)))) throw new Error('write failed');
+        if (!_lzSet(saveKey, _saveWrap(JSON.stringify(ctx.doc)))) throw new Error('write failed');
     } catch (e) {
         if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
             _itemTransactionAbort('隊員來源存檔寫入失敗');
@@ -5011,15 +5035,28 @@ function _saveManagedAllyEquipment(slotN, mutate) {
         return false;
     }
     try {
+        let sgOk = saveGame();
+        if (sgOk === false) throw new Error('leader saveGame failed');
+    } catch (e) {
+        try {
+            if (prevRaw != null) {
+                if (typeof _lzSetStoredRaw === 'function') _lzSetStoredRaw(saveKey, prevRaw);
+                else if (typeof localStorage !== 'undefined') localStorage.setItem(saveKey, prevRaw);
+                try { if (typeof _lzDecodeCache !== 'undefined' && _lzDecodeCache && _lzDecodeCache.delete) _lzDecodeCache.delete(saveKey); } catch (_) {}
+            }
+        } catch (_) {}
+        if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+            _itemTransactionAbort('隊長存檔寫入失敗');
+        }
+        logSys('<span class="text-red-400">隊長存檔寫入失敗，已嘗試還原隊員裝備。</span>');
+        return false;
+    }
+    try {
         let refreshed = refreshAllyOnce(ctx.slotN);
         if (refreshed && refreshed.msg) logSys(refreshed.msg);
-        saveGame();
         updateUI();
-    } catch (e) {
-        if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
-            _itemTransactionAbort('隊員資料同步失敗');
-        }
-        try { console.error('[allyEquipSync]', e); } catch (_) {}
+    } catch (uiErr) {
+        try { console.error('[allyEquipUiSync]', uiErr); } catch (_) {}
     }
     return true;
 }
@@ -5227,7 +5264,10 @@ function _allyEqSelectSlot(slot) {
     _allyEquipUi.filterCat = mapped.cat;
     _allyEquipUi.filterSub = mapped.sub;
     _allyEquipUi.inspect = { kind: 'eq', slot: slot };
-    if (_allyIsMobileUi()) _allyEquipUi.sheetOpen = true;
+    if (_allyIsMobileUi()) {
+        let ctx = _allyEquipUi.readOnly ? _allyPreviewSource(_allyEquipUi.slotN) : _allyManagerSource(_allyEquipUi.slotN, false);
+        _allyEquipUi.sheetOpen = !!(ctx && ctx.source && ctx.source.eq && ctx.source.eq[slot]);
+    }
     let div = document.getElementById('interaction-content');
     if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
 }
@@ -5431,6 +5471,7 @@ function allyUnequipAll(slotN) {
         if (it.bless === 'cursed') { cursedCnt++; return; }
         removable.push(s);
     });
+    removable.sort((a, b) => (a === 'offwpn' ? -1 : (b === 'offwpn' ? 1 : (a === 'wpn' ? -1 : (b === 'wpn' ? 1 : 0)))));
     if (!removable.length) {
         logSys(`<span class="text-amber-300">${cursedCnt ? `身上僅有 ${cursedCnt} 件被詛咒的裝備，無法卸下。` : '目前沒有可卸除的裝備。'}</span>`);
         return false;
@@ -5450,9 +5491,14 @@ function allyUnequipAll(slotN) {
                 removable.forEach(s => {
                     if (source.eq && source.eq[s] && source.eq[s].bless !== 'cursed' && source.eq[s].id !== 'wpn_shaha_arrow') {
                         unequipItem(s);
-                        if (!source.eq || !source.eq[s]) done++;
                     }
                 });
+                // 補卸因副手遞補主手等連動遺留的非詛咒可卸裝
+                Object.keys(source.eq || {}).forEach(s => {
+                    let it = source.eq[s];
+                    if (it && it.bless !== 'cursed' && it.id !== 'wpn_shaha_arrow') unequipItem(s);
+                });
+                done = beforeEquip.filter(row => !_allyStillEquipped(source, row.item)).length;
                 if (!_allyReturnDisplacedEquipment(source, leader, beforeEquip)) throw new Error('displaced item missing');
                 leaderChanged = JSON.stringify(leader.inv) !== JSON.stringify(leaderBefore);
             } catch (e) {
@@ -5658,9 +5704,10 @@ function _allyBuildDetailInnerHtml(ctx, forSheet, srcPool) {
     let curEq = targetSlot && source.eq ? source.eq[targetSlot] : null;
     let targetNm = targetSlot ? (ALLY_EQUIP_SLOT_NAME[targetSlot] || targetSlot) : '—';
     let diffRows = (info.canEquip && targetSlot) ? _allyComputeStatDiff(source, invItem, targetSlot) : [];
-    let diffHtml = diffRows.length
+    let diffHtml = (diffRows.displacedNames && diffRows.displacedNames.length ? `<div class="text-xs text-amber-300 font-bold mb-1">⚠️ 將同時卸下：${diffRows.displacedNames.map(_allyEscHtml).join('、')}</div>` : '')
+        + (diffRows.length
         ? `<div class="merc-eq-diff-row">${diffRows.map(d => `<span class="merc-eq-diff-pill ${d.good ? 'is-up' : 'is-down'}">${_allyEscHtml(d.text)} ${d.good ? '▲' : '▼'}</span>`).join('')}</div>`
-        : (info.canEquip ? `<div class="text-xs text-slate-400">關鍵數值無明顯變動</div>` : `<div class="text-xs text-rose-300 font-bold">不可穿戴原因：${_allyEscHtml(info.reason)}</div>`);
+        : (info.canEquip ? `<div class="text-xs text-slate-400">關鍵數值無明顯變動</div>` : `<div class="text-xs text-rose-300 font-bold">不可穿戴原因：${_allyEscHtml(info.reason)}</div>`));
     let slotPickerHtml = (info.slots.length > 1)
         ? `<div class="merc-eq-target-pick"><span class="text-xs text-slate-400">替換目標：</span>${info.slots.map(s => `<button type="button" class="merc-eq-pick-btn ${s === targetSlot ? 'is-active' : ''}" onclick="_allyEqPickTargetSlot('${s}')">${_allyEscHtml(ALLY_EQUIP_SLOT_SHORT[s] || s)}</button>`).join('')}</div>`
         : '';
@@ -5750,7 +5797,7 @@ function renderAllyEquipmentManager(div, slotN) {
             let s = String(a._slot);
             let active = s === String(ctx.slotN);
             let nm = a._allyName || a.name || ('存檔 ' + s);
-            return `<button type="button" class="merc-eq-ally-pill${active ? ' is-active' : ''}" onclick="openAllyEquipmentManager('${s}', { keepFilter: true })">${_allyEscHtml(nm)} <span class="opacity-75">Lv.${Math.floor(Number(a.lv) || 1)}</span></button>`;
+            return `<button type="button" class="merc-eq-ally-pill${active ? ' is-active' : ''}" onclick="openAllyEquipmentManager('${s}', { keepFilter: true, noSaveScroll: true })">${_allyEscHtml(nm)} <span class="opacity-75">Lv.${Math.floor(Number(a.lv) || 1)}</span></button>`;
         }).join('');
 
     // Equipped grid
@@ -5853,6 +5900,16 @@ function renderAllyEquipmentManager(div, slotN) {
         ? `${canRecruitNow ? `<button type="button" class="btn merc-eq-recruit-btn" onclick="_allyRecruitFromPreview('${ctx.slotN}')">召喚出戰</button>` : ''}<button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>`
         : `<button type="button" class="btn merc-eq-unequip-all-btn" ${removableCnt ? '' : 'disabled'} onclick="allyUnequipAll('${ctx.slotN}')">一鍵全卸</button><button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>`;
 
+    let prevInvScroll = div.querySelector('.merc-eq-inv-scroll')?.scrollTop || 0;
+    let prevEqScroll = div.querySelector('.merc-eq-eq-scroll')?.scrollTop || 0;
+    let prevTabsScroll = div.querySelector('.merc-eq-ally-tabs')?.scrollLeft || 0;
+    let sameCtx = (_allyEquipUi._lastRenderSlot === String(ctx.slotN) && _allyEquipUi._lastRenderSrc === _allyEquipUi.invSource && _allyEquipUi._lastRenderCat === _allyEquipUi.filterCat && _allyEquipUi._lastRenderSub === _allyEquipUi.filterSub);
+    _allyEquipUi._lastRenderSlot = String(ctx.slotN);
+    _allyEquipUi._lastRenderSrc = _allyEquipUi.invSource;
+    _allyEquipUi._lastRenderCat = _allyEquipUi.filterCat;
+    _allyEquipUi._lastRenderSub = _allyEquipUi.filterSub;
+    let isMobUi = _allyIsMobileUi();
+
     div.innerHTML = `<div class="merc-eq-root">
         <div class="merc-eq-topbar">
             <div class="merc-eq-ally-tabs">${switcherHtml}</div>
@@ -5879,10 +5936,20 @@ function renderAllyEquipmentManager(div, slotN) {
             </section>
             ${invSectionHtml}
             <aside class="merc-eq-col merc-eq-col-detail">
-                ${_allyBuildDetailInnerHtml(ctx, false, rawPool)}
+                ${isMobUi ? '' : _allyBuildDetailInnerHtml(ctx, false, rawPool)}
             </aside>
         </div>
     </div>`;
+    {
+        let tabEl = div.querySelector('.merc-eq-ally-tabs');
+        if (tabEl && prevTabsScroll > 0) tabEl.scrollLeft = prevTabsScroll;
+    }
+    if (sameCtx) {
+        let invEl = div.querySelector('.merc-eq-inv-scroll');
+        let eqEl = div.querySelector('.merc-eq-eq-scroll');
+        if (invEl && prevInvScroll > 0) invEl.scrollTop = prevInvScroll;
+        if (eqEl && prevEqScroll > 0) eqEl.scrollTop = prevEqScroll;
+    }
     _allyRenderDetailSheet(ctx, rawPool);
 }
 // 隊長可於安全區替出戰隊員處理其專屬試煉；任務道具的持有、交付與完成獎勵都由隊長背包處理。
