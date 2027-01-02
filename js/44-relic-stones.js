@@ -968,9 +968,46 @@ function rsInspectPresetStatus(preset) {
   return { valid, status, total, readyCount, unlockedCount, missingCount, inWhCount, inEqCount, inBagCount, slotDetails };
 }
 
+function _rsCleanupOrphanPresetLocks(oldPreset) {
+  if (!oldPreset || !Array.isArray(oldPreset.entries)) return;
+  let oldUids = new Set();
+  oldPreset.entries.forEach(ent => (ent.stones || []).forEach(s => { if (s && s.uid) oldUids.add(String(s.uid)); }));
+  if (!oldUids.size) return;
+  const clearIfOrphan = (st) => {
+    if (st && st.uid && st._rsPresetLock && oldUids.has(String(st.uid)) && !rsIsUidInSavedPresets(st.uid)) {
+      delete st._rsPresetLock;
+    }
+  };
+  if (typeof player !== 'undefined' && player) {
+    if (player.eq) {
+      for (let sl in player.eq) {
+        let h = player.eq[sl];
+        if (h && Array.isArray(h.relicStones)) h.relicStones.forEach(clearIfOrphan);
+      }
+    }
+    if (Array.isArray(player.inv)) player.inv.forEach(clearIfOrphan);
+  }
+  try {
+    if (typeof loadWarehouse === 'function' && typeof saveWarehouse === 'function') {
+      let w = loadWarehouse();
+      if ((typeof _whLoadOk === 'undefined' || _whLoadOk) && w && Array.isArray(w.items)) {
+        let changed = false;
+        w.items.forEach(st => {
+          if (st && st.uid && st._rsPresetLock && oldUids.has(String(st.uid)) && !rsIsUidInSavedPresets(st.uid)) {
+            delete st._rsPresetLock;
+            changed = true;
+          }
+        });
+        if (changed) saveWarehouse(w);
+      }
+    }
+  } catch (e) {}
+}
+
 function rsSavePreset(slotIdx, customName) {
   let idx = Math.max(0, Math.min(2, parseInt(slotIdx, 10) || 0));
   let presets = _rsEnsurePresets();
+  let prevPreset = presets[idx];
   let entries = [];
   let stoneRefsToLock = [];
   let stoneCount = 0;
@@ -1002,6 +1039,7 @@ function rsSavePreset(slotIdx, customName) {
   stoneRefsToLock.forEach(s => { s.lock = true; s._rsPresetLock = true; });
   let name = (customName && String(customName).trim()) || (presets[idx] && presets[idx].name) || `配置方案 ${idx + 1}`;
   presets[idx] = { name, savedAt: Date.now(), stoneCount, entries };
+  if (prevPreset) _rsCleanupOrphanPresetLocks(prevPreset);
   if (typeof renderTabs === 'function') renderTabs(true);
   if (typeof saveGame === 'function') saveGame();
   if (typeof logSys === 'function') logSys(`<span class="text-cyan-300 font-bold">📋【遺物方案】</span>已儲存「${name}」（共 ${stoneCount} 顆遺物石，已自動上鎖保護 🔒；若手動解鎖將判定保存失效）。`);
@@ -1011,7 +1049,9 @@ function rsSavePreset(slotIdx, customName) {
 function rsClearPreset(slotIdx) {
   let idx = Math.max(0, Math.min(2, parseInt(slotIdx, 10) || 0));
   let presets = _rsEnsurePresets();
+  let prevPreset = presets[idx];
   presets[idx] = null;
+  if (prevPreset) _rsCleanupOrphanPresetLocks(prevPreset);
   if (typeof saveGame === 'function') saveGame();
   return { ok: true };
 }
@@ -1037,19 +1077,23 @@ function rsLoadPreset(slotIdx) {
     let targetUids = new Set();
     preset.entries.forEach(ent => (ent.stones || []).forEach(s => { if (s && s.uid) targetUids.add(String(s.uid)); }));
 
-    // P1-2: 先解析全部目標裝備，任一找不到立即拒絕，絕不先拆光身上石頭
+    // P1-2: 先解析全部目標裝備（欄位 fallback 須吻合 hostId 且不重複解析同一件裝備）
     let resolvedEntries = [];
+    let usedHosts = new Set();
     for (const ent of preset.entries) {
       let host = null;
       if (player.eq) {
         for (let sl in player.eq) {
           if (player.eq[sl] && player.eq[sl].uid === ent.hostUid) { host = player.eq[sl]; break; }
         }
-        if (!host && ent.eqSlot && player.eq[ent.eqSlot]) host = player.eq[ent.eqSlot];
+        if (!host && ent.eqSlot && player.eq[ent.eqSlot] && (!ent.hostId || player.eq[ent.eqSlot].id === ent.hostId)) {
+          host = player.eq[ent.eqSlot];
+        }
       }
-      if (!host) {
+      if (!host || usedHosts.has(host)) {
         return { ok: false, reason: `找不到方案目標裝備（${ent.eqSlot || ent.hostId}），請先穿回對應裝備再套用！` };
       }
+      usedHosts.add(host);
       resolvedEntries.push({ ent, host });
     }
 
@@ -1106,6 +1150,7 @@ function rsLoadPreset(slotIdx) {
             else {
               wh.items[wIdx].cnt = av - 1;
               wh.items[wIdx].uid = (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)));
+              delete wh.items[wIdx]._rsPresetLock;
             }
           } else {
             let bIdx = (player.inv || []).findIndex(i => i && String(i.uid) === key);
@@ -1113,6 +1158,7 @@ function rsLoadPreset(slotIdx) {
               stoneObj = _rsCloneStoneForSocket(player.inv[bIdx]);
               if ((player.inv[bIdx].cnt || 1) > 1) {
                 player.inv[bIdx].uid = (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)));
+                delete player.inv[bIdx]._rsPresetLock;
               }
               rsConsumeOneStoneAt(bIdx);
             }
@@ -6506,13 +6552,16 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
 
   // P0-1: 全選可拆僅作用於實際顯示的前 160 筆
   let displayedList = filtered.slice(0, 160);
+  let displayedUidSet = new Set(displayedList.map(st => String(st.uid)));
   _rsDismLastFilteredUids = displayedList.filter(st => !st.lock && !rsIsUidInSavedPresets(st.uid)).map(st => String(st.uid));
-  let selCount = 0, selShards = 0;
+  let selCount = 0, selShards = 0, hiddenSelCount = 0;
   bagStones.forEach(st => {
-    if (_rsDismSelUids.has(String(st.uid)) && !st.lock && !rsIsUidInSavedPresets(st.uid)) {
+    let k = String(st.uid);
+    if (_rsDismSelUids.has(k) && !st.lock && !rsIsUidInSavedPresets(st.uid)) {
       let c = Math.max(1, Math.floor(Number(st.cnt) || 1));
       selCount += c;
       selShards += rsShardYieldForStone(st) * c;
+      if (!displayedUidSet.has(k)) hiddenSelCount += c;
     }
   });
 
@@ -6579,7 +6628,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
         ${truncHintHtml}
         <div id="rs-inv-list-scroll" class="orim-pool-scroll"><div class="orim-stone-grid">${gridTiles}</div></div>
         <div class="orim-dism-settle">
-          <div class="text-xs text-slate-200 font-bold">已選 <b class="text-emerald-300">${selCount}</b> 顆｜預估 <b class="text-cyan-300">💎 +${selShards} 片</b></div>
+          <div class="text-xs text-slate-200 font-bold">已選 <b class="text-emerald-300">${selCount}</b> 顆${hiddenSelCount > 0 ? ` <span class="text-amber-300">（含 ${hiddenSelCount} 顆未顯示）</span>` : ''}｜預估 <b class="text-cyan-300">💎 +${selShards} 片</b></div>
           <div class="orim-dism-settle-btns">
             <button type="button" class="btn orim-mini-btn" ${selCount === 0 ? 'disabled' : ''} onclick="window._rsDismBatchLockSelected()">🔒上鎖</button>
             <button type="button" class="btn orim-mini-btn" ${selCount === 0 ? 'disabled' : ''} onclick="window._rsDismBatchNamedSelected()">🗑️粉碎名單</button>
@@ -7104,40 +7153,41 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
   let hostEq = selH ? selH.item : null;
   let hostStones = (hostEq && Array.isArray(hostEq.relicStones)) ? hostEq.relicStones : [];
   let hostMax = hostEq ? rsGetMaxSockets(hostEq) : 0;
-  let activeSockIdx = (_rsOrimSelSocketIdx != null && _rsOrimSelSocketIdx < hostMax) ? _rsOrimSelSocketIdx : (hostStones.length < hostMax ? hostStones.length : 0);
+  let explicitSockIdx = (_rsOrimSelSocketIdx != null && _rsOrimSelSocketIdx < hostMax) ? _rsOrimSelSocketIdx : null;
+  let activeSockIdx = explicitSockIdx != null ? explicitSockIdx : (hostStones.length < hostMax ? hostStones.length : 0);
   let targetOldSt = (hostEq && hostStones[activeSockIdx]) ? hostStones[activeSockIdx] : null;
   let targetOldEff = targetOldSt ? rsEffectivePowerPct(targetOldSt) : -1;
-
-  let equippedEffById = new Map();
-  for (const h of hosts) {
-    let list = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
-    for (const eqSt of list) {
-      if (!eqSt || !RELIC_STONE_META[eqSt.id]) continue;
-      let p = rsEffectivePowerPct(eqSt);
-      let prev = equippedEffById.get(eqSt.id);
-      if (prev == null || p > prev) equippedEffById.set(eqSt.id, p);
-    }
-  }
 
   let evalRows = sourceStones.map(st => {
     let meta = RELIC_STONE_META[st.id];
     let eff = rsEffectivePowerPct(st);
     let isExclForHost = !!(hostEq && meta.exclusiveTargets && meta.exclusiveTargets.includes(hostEq.id));
     let canEmptyHost = !!(hostEq && hostStones.length < hostMax && rsCanSocketStone(hostEq, st, -1).ok);
-    let canReplaceAnyHost = !!(hostEq && hostStones.some((old, i) => old && rsCanSocketStone(hostEq, st, i).ok));
+    let replaceableIdxList = hostEq
+      ? hostStones.map((old, i) => (old && rsCanSocketStone(hostEq, st, i).ok) ? i : -1).filter(i => i >= 0)
+      : [];
     let canInstall = hostEq
-      ? (canEmptyHost || canReplaceAnyHost)
+      ? (canEmptyHost || replaceableIdxList.length > 0)
       : hosts.some(h => {
           let hs = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
           return (hs.length < rsGetMaxSockets(h.item) && rsCanSocketStone(h.item, st, -1).ok);
         });
-    let sameNameUpgrade = equippedEffById.has(st.id) && eff > equippedEffById.get(st.id);
-    let canTargetSocket = !!(hostEq && targetOldSt && rsCanSocketStone(hostEq, st, activeSockIdx).ok);
-    let targetUpgrade = canTargetSocket && eff > targetOldEff;
+    // P1-2: 逐孔比對同名升級（鎖定對象為目前選取裝備，無選取時才查全身）
+    let scopeHosts = selH ? [selH] : hosts;
+    let sameNameUpgrade = scopeHosts.some(h => (h.item.relicStones || []).some((o, i) => o && o.id === st.id && eff > rsEffectivePowerPct(o) && rsCanSocketStone(h.item, st, i).ok));
+    // P1-3: 滿孔且未明確指定孔位時，取可替換孔中效能最低者比對
+    let cmpIdx = activeSockIdx;
+    if (hostEq && explicitSockIdx == null && hostStones.length >= hostMax && replaceableIdxList.length > 0) {
+      cmpIdx = replaceableIdxList.reduce((bestI, i) => rsEffectivePowerPct(hostStones[i]) < rsEffectivePowerPct(hostStones[bestI]) ? i : bestI, replaceableIdxList[0]);
+    }
+    let cmpOldSt = (hostEq && hostStones[cmpIdx]) ? hostStones[cmpIdx] : null;
+    let canCmpSocket = !!(hostEq && cmpOldSt && rsCanSocketStone(hostEq, st, cmpIdx).ok);
+    let targetUpgrade = canCmpSocket && eff > rsEffectivePowerPct(cmpOldSt);
     let canUpgrade = sameNameUpgrade || targetUpgrade;
     let cmp = 'none';
-    if (canUpgrade || (!targetOldSt && canEmptyHost)) cmp = 'up';
-    else if (canTargetSocket && eff < targetOldEff) cmp = 'down';
+    if (canUpgrade) cmp = 'up';
+    else if (!cmpOldSt && canEmptyHost) cmp = 'add';
+    else if (canCmpSocket && eff < rsEffectivePowerPct(cmpOldSt)) cmp = 'down';
     return { stone: st, meta, eff, isExclForHost, canInstall, canUpgrade, cmp };
   });
 
@@ -7194,13 +7244,15 @@ function _rsRenderOrimSocketWorkspace(qLower, shards) {
       let pShort = _rsOrimPartShort(meta);
       let pillHtml = isExclForHost
         ? `<span class="orim-st-pill is-ex">★專</span>`
-        : (cmp === 'up' || canUpgrade
+        : (canUpgrade
           ? `<span class="orim-st-pill is-up">▲${pShort}</span>`
-          : (cmp === 'down'
-            ? `<span class="orim-st-pill is-down">▼${pShort}</span>`
-            : `<span class="orim-st-pill">${pShort}</span>`));
+          : (cmp === 'add'
+            ? `<span class="orim-st-pill is-eq">＋${pShort}</span>`
+            : (cmp === 'down'
+              ? `<span class="orim-st-pill is-down">▼${pShort}</span>`
+              : `<span class="orim-st-pill">${pShort}</span>`)));
       let brText = st.relicStar ? `★${st.relicStar}` : (cnt > 1 ? `×${cnt}` : '');
-      return `<button type="button" class="orim-st-tile${isSel ? ' is-selected' : ''}" style="--orim-q:${qm.color};" onclick="window._rsOrimSelectStone('${sUidEnc}')" title="${_rsEscHtml(`[T${meta.tier || 1}] ${meta.stoneName} (${eff}%)`)}">
+      return `<button type="button" class="orim-st-tile${isSel ? ' is-selected' : ''}" style="--orim-q:${qm.color};" data-uid="${sUidEnc}" onclick="window._rsOrimSelectStone(this.dataset.uid)" title="${_rsEscHtml(`[T${meta.tier || 1}] ${meta.stoneName} (${eff}%)`)}">
         ${pillHtml}
         <span class="orim-st-pct" style="color:${qm.color};">${eff}%</span>
         ${ico ? `<img src="${ico}" class="orim-st-ico" onerror="this.style.display='none';" alt="">` : ''}
@@ -7291,14 +7343,19 @@ function _rsRenderArtisanCodexWorkspace(qLower) {
   }
   let ownedIds = new Set(eqItemIds);
   eqStoneIds.forEach(id => ownedIds.add(id));
+  const _addOwnedRec = (it) => {
+    if (!it) return;
+    if (it.id) ownedIds.add(it.id);
+    if (Array.isArray(it.relicStones)) it.relicStones.forEach(s => { if (s && s.id) ownedIds.add(s.id); });
+  };
   if (typeof player !== 'undefined' && player && Array.isArray(player.inv)) {
-    player.inv.forEach(it => { if (it && it.id) ownedIds.add(it.id); });
+    player.inv.forEach(_addOwnedRec);
   }
   try {
     if (typeof loadWarehouse === 'function') {
       let w = loadWarehouse();
       if ((typeof _whLoadOk === 'undefined' || _whLoadOk) && w && Array.isArray(w.items)) {
-        w.items.forEach(it => { if (it && it.id) ownedIds.add(it.id); });
+        w.items.forEach(_addOwnedRec);
       }
     }
   } catch (e) {}
