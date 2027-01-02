@@ -6875,8 +6875,8 @@ body:has(#offline-reward-modal) #battle-view.is-dead::after {
 /* ===== 傭兵網格換裝 UI 強化：桌面貼齊中央 #col-center＋獨立捲動＋遺物石孔洞點點 ===== */
 body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide:not(.hidden) {
   position: fixed !important;
-  left: var(--merc-wide-left, 50%) !important;
-  top: var(--merc-wide-top, 50%) !important;
+  left: var(--merc-wide-left, calc(50vw - min(46vw, 670px))) !important;
+  top: var(--merc-wide-top, calc(50vh - min(46vh, 460px))) !important;
   width: var(--merc-wide-w, min(92vw, 1340px)) !important;
   height: var(--merc-wide-h, min(92vh, 920px)) !important;
   max-width: none !important;
@@ -6890,7 +6890,7 @@ body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide:not(.hidden)
   padding-right: 0 !important;
 }
 body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-layout {
-  grid-template-columns: minmax(300px, 355px) minmax(360px, 1fr) minmax(310px, 380px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 10px;
 }
 body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-grid.is-inventory {
@@ -7039,4 +7039,135 @@ body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-gri
 }
 .merc-eq-subchip.is-active .merc-eq-subcnt {
   color: #fde68a;
+}
+
+/* ===== 傭兵介面 Phase 2：大廳迷你裝備速覽條、共用倉庫分頁、唯讀預覽雙欄、一鍵全卸 ===== */
+.merc-mini-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.merc-mini-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.merc-mini-slot {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background: rgba(2, 6, 23, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.merc-mini-slot img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+}
+.merc-mini-slot.is-empty {
+  border-style: dashed;
+  border-color: #334155;
+  background: rgba(15, 23, 42, 0.45);
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+}
+.merc-mini-en {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #fbbf24;
+  text-shadow: 0 1px 2px #000;
+  line-height: 1.1;
+}
+.merc-mini-slot .merc-eq-pips {
+  bottom: 3px;
+  right: 1px;
+  gap: 1px;
+}
+.merc-mini-slot .merc-eq-pip {
+  width: 4px;
+  height: 4px;
+}
+.merc-mini-summary {
+  font-size: 11px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.merc-eq-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.merc-eq-unequip-all-btn {
+  min-height: 32px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(127, 29, 29, 0.8);
+  border-color: #b91c1c;
+  color: #fecaca;
+  white-space: nowrap;
+}
+.merc-eq-unequip-all-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.merc-eq-recruit-btn {
+  min-height: 32px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #065f46;
+  border-color: #10b981;
+  color: #d1fae5;
+  white-space: nowrap;
+}
+.merc-eq-ro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #38bdf8;
+  background: rgba(12, 74, 110, 0.55);
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 700;
+}
+.merc-eq-src-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.merc-eq-src-tab {
+  min-height: 30px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.merc-eq-src-tab.is-active {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.65);
+  color: #e0f2fe;
+}
+body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-layout.is-readonly {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }

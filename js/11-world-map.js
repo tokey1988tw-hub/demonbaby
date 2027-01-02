@@ -2366,6 +2366,8 @@ function interactNPC(npcId, townId) {
     if (npc.classicHide && player.classicMode) return;   // 🔥 經典模式：漢 不可互動（縱深防護，正常情況卡片已不渲染；v3.0.77 碧恩經典可用）
     if (npc.classicOnly && !player.classicMode) return;   // 🕊️ 經典限定 NPC（聖使阿卡塔）：一般模式不可互動（縱深防護，渲染層已過濾）
     _activePanel = null;   // 開啟新面板：先清除自動刷新標記，由對應 render 視需要重新設定
+    if (typeof _allyApplyWideModal === 'function') _allyApplyWideModal(false);
+    if (typeof _allyCloseEquipDetailSheet === 'function') _allyCloseEquipDetailSheet();
 
     // 🔧 v2.6.77 倉庫 NPC：浮動倉庫直接覆蓋在村莊 NPC 清單上，不切入舊式 NPC 互動畫面
     //    → 關閉倉庫後直接回到村莊頁面，不會再露出「返回村莊」的互動頁（參考用戶 2667 修正版）
@@ -3139,6 +3141,8 @@ function renderTownNPCMap(townId) {
 // 🗼🌀 v3.2.89 開啟城鎮浮動視窗並注入任意內容（傲慢之塔／時空裂痕入口共用·與 interactNPC 同一個 #town-interaction-container 浮動視窗）
 function openTownFloatWindow(name, title, renderFn) {
     if (typeof _activePanel !== 'undefined') _activePanel = null;
+    if (typeof _allyApplyWideModal === 'function') _allyApplyWideModal(false);
+    if (typeof _allyCloseEquipDetailSheet === 'function') _allyCloseEquipDetailSheet();
     let c = document.getElementById('town-npc-container'); if (c) c.classList.add('hidden');
     let tic = document.getElementById('town-interaction-container');
     if (!tic) return;

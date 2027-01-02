@@ -4617,10 +4617,12 @@ const _allyEquipUi = {
     selectedSlot: null,
     filterCat: 'all',
     filterSub: 'all',
+    invSource: 'bag', // 'bag' | 'wh'
+    readOnly: false,
     sortBy: 'en_desc',
     search: '',
     showUnusable: false,
-    inspect: null, // { kind: 'eq'|'inv', slot?, uid?, targetSlot? }
+    inspect: null, // { kind: 'eq'|'inv', slot?, uid?, targetSlot?, src? }
     sheetOpen: false
 };
 const _ALLY_SUB_FILTERS = {
@@ -4676,7 +4678,7 @@ function _allyApplyWideModal(enable) {
     if (typeof document === 'undefined') return;
     let tic = document.getElementById('town-interaction-container');
     if (!tic) return;
-    if (!enable || _allyIsMobileUi()) {
+    if (!enable) {
         tic.classList.remove('is-merc-equip-wide');
         tic.style.removeProperty('--merc-wide-left');
         tic.style.removeProperty('--merc-wide-top');
@@ -4688,9 +4690,16 @@ function _allyApplyWideModal(enable) {
         }
         return;
     }
+    const clearGeom = (el) => {
+        el.style.removeProperty('--merc-wide-left');
+        el.style.removeProperty('--merc-wide-top');
+        el.style.removeProperty('--merc-wide-w');
+        el.style.removeProperty('--merc-wide-h');
+    };
     const syncBounds = () => {
         let el = document.getElementById('town-interaction-container');
-        if (!el || _allyIsMobileUi() || !el.classList.contains('is-merc-equip-wide')) return;
+        if (!el || !el.classList.contains('is-merc-equip-wide')) return;
+        if (_allyIsMobileUi()) { clearGeom(el); return; }
         let cc = document.getElementById('col-center');
         if (cc) {
             let r = cc.getBoundingClientRect();
@@ -4702,12 +4711,13 @@ function _allyApplyWideModal(enable) {
                 return;
             }
         }
-        el.style.removeProperty('--merc-wide-left');
-        el.style.removeProperty('--merc-wide-top');
-        el.style.removeProperty('--merc-wide-w');
-        el.style.removeProperty('--merc-wide-h');
+        clearGeom(el);
     };
     tic.classList.add('is-merc-equip-wide');
+    if (_allyIsMobileUi()) {
+        clearGeom(tic);
+        return;
+    }
     syncBounds();
     if (!window._mercWideResizeHandler) {
         window._mercWideResizeHandler = syncBounds;
@@ -4934,10 +4944,10 @@ function _allyComputeStatDiff(source, item, targetSlot) {
 function _allyManagerInTown() { return !!(mapState && String(mapState.current || '').startsWith('town_')); }
 function _allySourceOpenElsewhere(slotN) {
     try {
-        if (typeof _roleReadObject !== 'function' || typeof _rolePruneSessions !== 'function' || typeof ROLE_SESSION_REGISTRY_KEY === 'undefined') return null;
+        if (typeof _roleReadObject !== 'function' || typeof _rolePruneSessions !== 'function' || typeof ROLE_SESSION_REGISTRY_KEY === 'undefined') return { unknown: true };
         let sessions = _rolePruneSessions(_roleReadObject(ROLE_SESSION_REGISTRY_KEY));
         return Object.keys(sessions).map(id => ({ id:id, row:sessions[id] })).find(x => x.id !== _roleSessionId && x.row && String(x.row.slot) === String(slotN)) || null;
-    } catch (e) { return null; }
+    } catch (e) { return { unknown: true }; }
 }
 function _allyManagerSource(slotN, notify) {
     slotN = String(slotN);
@@ -4945,7 +4955,8 @@ function _allyManagerSource(slotN, notify) {
     let ally = (player.allies || []).find(a => a && String(a._slot) === slotN);
     if (!ally) { if (notify) logSys('<span class="text-red-400">該角色目前不在隊伍中。</span>'); return null; }
     let active = _allySourceOpenElsewhere(slotN);
-    if (active) { if (notify) logSys(`<span class="text-amber-300">${ally._allyName || ally.name} 正在另一個遊戲分頁中，為避免存檔互相覆蓋，暫時不能管理。</span>`); return null; }
+    if (active && active.unknown) { if (notify) logSys('<span class="text-amber-300">無法確認多開分頁狀態，為避免存檔互相覆蓋，暫時拒絕修改隊員裝備。</span>'); return null; }
+    if (active) { if (notify) logSys(`<span class="text-amber-300">${_allyEscHtml(ally._allyName || ally.name)} 正在另一個遊戲分頁中，為避免存檔互相覆蓋，暫時不能管理。</span>`); return null; }
     try {
         let stored = _saveUnwrap(_lzGet('lineage_idle_save_' + slotN));
         if (!stored || !stored.payload || (stored.signed && !stored.ok)) { if (notify) logSys('<span class="text-red-400">隊員來源存檔無法安全讀取。</span>'); return null; }
@@ -4960,6 +4971,8 @@ function _withAllyEquipmentContext(source, work) {
     let livePlayer = player, oldCalc = calcStats, oldTabs = renderTabs;
     let oldSkills = typeof renderSkillSelects === 'function' ? renderSkillSelects : null;
     let oldClose = typeof closeModal === 'function' ? closeModal : null;
+    let oldSave = typeof saveGame === 'function' ? saveGame : null;
+    let oldUpd = typeof updateUI === 'function' ? updateUI : null;
     let oldRecompute = typeof _recomputingAlly === 'undefined' ? false : _recomputingAlly;
     player = source;
     _recomputingAlly = true;
@@ -4967,6 +4980,8 @@ function _withAllyEquipmentContext(source, work) {
     renderTabs = function() {};
     if (oldSkills) renderSkillSelects = function() {};
     if (oldClose) closeModal = function() {};
+    if (oldSave) saveGame = function() {};
+    if (oldUpd) updateUI = function() {};
     try { return work(); }
     finally {
         player = livePlayer;
@@ -4975,6 +4990,8 @@ function _withAllyEquipmentContext(source, work) {
         renderTabs = oldTabs;
         if (oldSkills) renderSkillSelects = oldSkills;
         if (oldClose) closeModal = oldClose;
+        if (oldSave) saveGame = oldSave;
+        if (oldUpd) updateUI = oldUpd;
     }
 }
 function _saveManagedAllyEquipment(slotN, mutate) {
@@ -4986,15 +5003,25 @@ function _saveManagedAllyEquipment(slotN, mutate) {
     if (before === JSON.stringify({ inv:ctx.source.inv, eq:ctx.source.eq })) return false;
     try {
         if (!_lzSet('lineage_idle_save_' + ctx.slotN, _saveWrap(JSON.stringify(ctx.doc)))) throw new Error('write failed');
+    } catch (e) {
+        if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+            _itemTransactionAbort('隊員來源存檔寫入失敗');
+        }
+        logSys('<span class="text-red-400">隊員裝備寫入失敗，請確認儲存空間後重試。</span>');
+        return false;
+    }
+    try {
         let refreshed = refreshAllyOnce(ctx.slotN);
         if (refreshed && refreshed.msg) logSys(refreshed.msg);
         saveGame();
         updateUI();
-        return true;
     } catch (e) {
-        logSys('<span class="text-red-400">隊員裝備寫入失敗，請確認儲存空間後重試。</span>');
-        return false;
+        if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+            _itemTransactionAbort('隊員資料同步失敗');
+        }
+        try { console.error('[allyEquipSync]', e); } catch (_) {}
     }
+    return true;
 }
 function _allyCloneInventory(inv) {
     return JSON.parse(JSON.stringify(Array.isArray(inv) ? inv : []));
@@ -5016,6 +5043,9 @@ function _allyStillEquipped(source, item) {
 function _allyAddToLeaderInventory(leader, item) {
     if (!Array.isArray(leader.inv)) leader.inv = [];
     let copy = { ...item, cnt:Math.max(1, Math.floor(item.cnt || 1)), uid:item.uid || uid() };
+    let uidClash = leader.inv.some(r => r && r.uid && String(r.uid) === String(copy.uid))
+        || Object.values(leader.eq || {}).some(r => r && r.uid && String(r.uid) === String(copy.uid));
+    if (uidClash) copy.uid = uid();
     copy.junk = false;
     delete copy.junkSince;
     delete copy._autoSellQty;
@@ -5036,6 +5066,19 @@ function _allyReturnDisplacedEquipment(source, leader, beforeEquip) {
         let old = row.item;
         if (_allyStillEquipped(source, old)) continue;
         let remaining = Math.max(1, Math.floor(old.cnt || 1));
+        if (old.uid) {
+            for (let i = source.inv.length - 1; i >= 0 && remaining > 0; i--) {
+                let entry = source.inv[i];
+                if (!entry || !entry.uid || String(entry.uid) !== String(old.uid)) continue;
+                let count = Math.max(1, Math.floor(entry.cnt || 1));
+                let take = Math.min(count, remaining);
+                let moved = { ...entry, cnt:take, uid:take === count ? entry.uid : uid() };
+                if (take === count) source.inv.splice(i, 1);
+                else entry.cnt = count - take;
+                _allyAddToLeaderInventory(leader, moved);
+                remaining -= take;
+            }
+        }
         for (let i = source.inv.length - 1; i >= 0 && remaining > 0; i--) {
             let entry = source.inv[i];
             if (!entry || !sameItemSig(entry, old)) continue;
@@ -5072,9 +5115,87 @@ function _allyCanEquipLeaderItem(source, item) {
     try { return !!_withAllyEquipmentContext(source, () => checkCanEquip(item)); }
     catch (e) { return false; }
 }
+function _allyPreviewSource(slotN) {
+    slotN = String(slotN);
+    let info = _mercReadVerifiedSaveDoc(slotN);
+    if (!info.ok || !info.doc || !info.doc.p) return null;
+    let source = info.doc.p;
+    source.inv = Array.isArray(source.inv) ? source.inv : [];
+    source.eq = source.eq || {};
+    let liveAlly = (player.allies || []).find(a => a && String(a._slot) === slotN) || null;
+    return { slotN: slotN, ally: liveAlly || source, doc: info.doc, source: source, readOnly: true };
+}
+function _allyBuildMiniEquipStripHtml(source) {
+    if (!source) return '';
+    const eq = source.eq || {};
+    const keys = [
+        { k: 'wpn', n: '主手' },
+        { k: 'armor', n: '盔甲' },
+        { k: 'helm', n: '頭盔' },
+        { k: 'boots', n: '長靴' },
+        { k: 'amulet', n: '項鍊' },
+        { k: 'doll', n: '娃娃' }
+    ];
+    let cells = keys.map(m => {
+        let it = eq[m.k];
+        if (!it) {
+            return `<span class="merc-mini-slot is-empty" title="${m.n}（空）">${m.n}</span>`;
+        }
+        let def = typeof DB !== 'undefined' && DB.items ? DB.items[it.id] : null;
+        let imgUrl = def && typeof getIconUrl === 'function' ? getIconUrl(def) : '';
+        let f = _allyItemBadgeFlags(it, def);
+        return `<span class="merc-mini-slot" style="--merc-q:${f.qualityColor};" title="${_allyEscHtml(m.n + '：' + (def ? def.n : it.id))}">
+            <img src="${imgUrl}" onerror="this.style.display='none';" alt="">
+            ${f.topRight ? `<span class="merc-mini-en">${_allyEscHtml(f.topRight)}</span>` : ''}
+            ${_allySocketPipsHtml(f)}
+            <span class="merc-eq-qbar"></span>
+        </span>`;
+    }).join('');
+    let { baseSlots } = _allyEquipSlotsForSource(source);
+    let filled = baseSlots.filter(s => !s.locked && eq[s.k]).length;
+    let total = baseSlots.filter(s => !s.locked).length;
+    let missing = baseSlots.filter(s => !s.locked && s.k !== 'arrow' && s.k !== 'offwpn' && !eq[s.k]).slice(0, 2).map(s => s.n);
+    return `<div class="merc-mini-wrap">
+        <div class="merc-mini-strip">${cells}</div>
+        <div class="merc-mini-summary">裝備 <b>${filled}/${total}</b>${missing.length ? ` <span class="text-amber-300">(缺${missing.join('/')})</span>` : ''}</div>
+    </div>`;
+}
+function openAllyEquipmentPreview(slotN) {
+    slotN = String(slotN || '');
+    _allyEquipUi.slotN = slotN;
+    _allyEquipUi.readOnly = true;
+    _allyEquipUi.selectedSlot = null;
+    _allyEquipUi.inspect = null;
+    _allyEquipUi.sheetOpen = false;
+    _allyCloseEquipDetailSheet();
+    let div = document.getElementById('interaction-content');
+    if (div) {
+        _allyGuildSaveScroll(div, slotN);
+        renderAllyEquipmentManager(div, slotN);
+    }
+}
+function _allyRecruitFromPreview(slotN) {
+    slotN = String(slotN || '');
+    if (!isAllyActive(slotN) && typeof toggleAlly === 'function') toggleAlly(slotN);
+    if (isAllyActive(slotN)) {
+        _allyEquipUi.readOnly = false;
+        openAllyEquipmentManager(slotN, { noSaveScroll: true });
+    } else {
+        let div = document.getElementById('interaction-content');
+        if (div) renderAllyEquipmentManager(div, slotN);
+    }
+}
+function _allyEqSetInvSource(src) {
+    _allyEquipUi.invSource = (src === 'wh') ? 'wh' : 'bag';
+    if (_allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv') _allyEquipUi.inspect = null;
+    _allyCloseEquipDetailSheet();
+    let div = document.getElementById('interaction-content');
+    if (div) renderAllyEquipmentManager(div, _allyEquipUi.slotN);
+}
 function openAllyEquipmentManager(slotN, opts) {
     slotN = String(slotN || '');
     opts = opts || {};
+    _allyEquipUi.readOnly = false;
     if (_allyEquipUi.slotN !== slotN) {
         _allyEquipUi.slotN = slotN;
         _allyEquipUi.selectedSlot = null;
@@ -5158,28 +5279,69 @@ function _allyEqSetSearch(val, pos) {
         try { if (typeof pos === 'number') inp.setSelectionRange(pos, pos); } catch (e) {}
     }
 }
-function allyEquipItem(slotN, encodedUid, targetSlot) {
+function allyEquipItem(slotN, encodedUid, targetSlot, invSource) {
+    if (_allyEquipUi.readOnly) return false;
+    invSource = (invSource === 'wh') ? 'wh' : 'bag';
     let itemUid = decodeURIComponent(String(encodedUid || ''));
+    if (!_allyManagerSource(slotN, true)) return false;
     // 🔒 上鎖裝備二次確認必須在進入交易鎖之前執行
-    let preItem = (player.inv || []).find(i => i && String(i.uid) === itemUid);
-    if (!preItem) { logSys('<span class="text-slate-400">該物品已不在隊長背包中。</span>'); return; }
+    let preItem = null;
+    if (invSource === 'wh') {
+        if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
+            logSys('<span class="text-red-400">共用倉庫模組未就緒。</span>'); return false;
+        }
+        let preWh = loadWarehouse();
+        if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+            logSys('<span class="text-red-400">共用倉庫讀取失敗，請先排除儲存問題。</span>'); return false;
+        }
+        preItem = (preWh.items || []).find(i => i && String(i.uid) === itemUid);
+        if (!preItem) { logSys('<span class="text-slate-400">該物品已不在共用倉庫中。</span>'); return false; }
+    } else {
+        preItem = (player.inv || []).find(i => i && String(i.uid) === itemUid);
+        if (!preItem) { logSys('<span class="text-slate-400">該物品已不在隊長背包中。</span>'); return false; }
+    }
     if (preItem.lock && typeof confirm === 'function') {
         let pName = (typeof getItemFullName === 'function') ? getItemFullName(preItem) : ((DB.items[preItem.id] || {}).n || preItem.id);
-        if (!confirm(`「${pName}」目前已上鎖 🔒。\n確定要將這件裝備交給傭兵穿戴嗎？`)) return;
+        let srcHint = invSource === 'wh' ? '（自共用倉庫取出，替換下來的舊裝備將退回隊長背包）' : '';
+        if (!confirm(`「${pName}」目前已上鎖 🔒。${srcHint}\n確定要將這件裝備交給傭兵穿戴嗎？`)) return false;
     }
     let _exec = () => {
         let leader = player, leaderBefore = _allyCloneInventory(leader.inv), leaderChanged = false;
+        let whBefore = null, whWritten = false;
+        const _runAsLeader = (fn) => { let cur = player; player = leader; try { return fn(); } finally { player = cur; } };
+        const _inTx = () => (typeof _itemTransaction !== 'undefined' && !!_itemTransaction);
         let saved = _saveManagedAllyEquipment(slotN, source => {
             let snapshot = _allySnapshotEquipment(source);
+            let whObj = null;
             try {
-                let item = (leader.inv || []).find(i => i && String(i.uid) === itemUid);
-                if (!item) { logSys('<span class="text-slate-400">該物品已不在隊長背包中。</span>'); return; }
+                let item = null;
+                if (invSource === 'wh') {
+                    whObj = _runAsLeader(() => loadWarehouse());
+                    if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+                        logSys('<span class="text-red-400">共用倉庫讀取失敗，操作已取消。</span>'); return;
+                    }
+                    whBefore = JSON.parse(JSON.stringify(whObj));
+                    item = (whObj.items || []).find(i => i && String(i.uid) === itemUid);
+                    if (!item) { logSys('<span class="text-slate-400">該物品已不在共用倉庫中。</span>'); return; }
+                } else {
+                    item = (leader.inv || []).find(i => i && String(i.uid) === itemUid);
+                    if (!item) { logSys('<span class="text-slate-400">該物品已不在隊長背包中。</span>'); return; }
+                }
                 let def = DB.items[item.id];
                 if (!def) { logSys('<span class="text-red-400">找不到該物品資料。</span>'); return; }
                 if (!_allyCanEquipLeaderItem(source, item)) { logSys('<span class="text-slate-400">這名傭兵無法穿戴該裝備。</span>'); return; }
                 if (def.isArrow && source.eq.wpn && DB.items[source.eq.wpn.id] && DB.items[source.eq.wpn.id].shahaBow) {
                     logSys('<span class="text-slate-400">沙哈之弓會自動使用無限箭矢，無需更換箭矢。</span>');
                     return;
+                }
+                if (targetSlot) {
+                    let slotLists = _allyEquipSlotsForSource(source);
+                    let allSlots = (slotLists.baseSlots || []).concat(slotLists.remSlots || []);
+                    let slotMeta = allSlots.find(s => s && s.k === targetSlot);
+                    if (slotMeta && slotMeta.locked) {
+                        logSys('<span class="text-amber-300">該部位尚未解鎖，無法穿戴。</span>');
+                        return;
+                    }
                 }
                 if (targetSlot && source.eq && source.eq[targetSlot] && source.eq[targetSlot].bless === 'cursed') {
                     logSys('<span class="text-red-400 font-bold">目標部位的裝備被詛咒纏身，無法替換！</span>');
@@ -5190,7 +5352,7 @@ function allyEquipItem(slotN, encodedUid, targetSlot) {
                 let transfer = { ...item, cnt:count, uid:uid(), _allyTransferToken:token };
                 let beforeEquip = _allyEquippedEntries(source.eq);
 
-                // 同種箭矢換裝時不可讓舊箭先併入隊長提供的箭矢，否則無法正確退回隊長。
+                // 同種箭矢換裝時不可讓舊箭先併入新箭矢，否則無法正確退回隊長背包。
                 if (def.isArrow && source.eq.arrow && source.eq.arrow.id !== 'wpn_shaha_arrow') {
                     source.inv.push(source.eq.arrow);
                     source.eq.arrow = null;
@@ -5198,32 +5360,127 @@ function allyEquipItem(slotN, encodedUid, targetSlot) {
                 source.inv.push(transfer);
                 equipItem(transfer, targetSlot || undefined);
                 let equipped = Object.values(source.eq || {}).find(now => now && now._allyTransferToken === token);
-                if (!equipped) { _allyRestoreEquipment(source, snapshot); return; }
+                if (!equipped || (targetSlot && (!source.eq || source.eq[targetSlot] !== equipped))) {
+                    _allyRestoreEquipment(source, snapshot);
+                    logSys('<span class="text-amber-300">該裝備無法穿戴至指定部位。</span>');
+                    return;
+                }
                 delete equipped._allyTransferToken;
-                if (!_allyConsumeLeaderItem(leader, item, count)) throw new Error('leader item missing');
-                if (!_allyReturnDisplacedEquipment(source, leader, beforeEquip)) throw new Error('displaced item missing');
+                if (beforeEquip.some(r => r.item.bless === 'cursed' && !_allyStillEquipped(source, r.item))) {
+                    _allyRestoreEquipment(source, snapshot);
+                    logSys('<span class="text-red-400 font-bold">無法頂替身上的詛咒裝備！</span>');
+                    return;
+                }
+
+                if (invSource === 'wh') {
+                    let wIdx = (whObj.items || []).findIndex(i => i && String(i.uid) === itemUid);
+                    if (wIdx < 0) throw new Error('warehouse item missing');
+                    let wEnt = whObj.items[wIdx], avail = Math.max(1, Math.floor(wEnt.cnt || 1));
+                    if (avail < count) throw new Error('warehouse item count insufficient');
+                    if (avail === count) whObj.items.splice(wIdx, 1);
+                    else wEnt.cnt = avail - count;
+                    if (!_runAsLeader(() => saveWarehouse(whObj))) throw new Error('warehouse save failed');
+                    whWritten = true;
+                } else {
+                    if (!_allyConsumeLeaderItem(leader, item, count)) throw new Error('leader item missing');
+                }
+                if (!_allyReturnDisplacedEquipment(source, leader, beforeEquip)) {
+                    throw new Error('displaced item missing');
+                }
                 leaderChanged = true;
             } catch (e) {
                 _allyRestoreEquipment(source, snapshot);
                 leader.inv = _allyCloneInventory(leaderBefore);
                 leaderChanged = false;
+                if (_inTx() && typeof _itemTransactionAbort === 'function') {
+                    _itemTransactionAbort('隊員換裝失敗');
+                }
+                if (!_inTx() && invSource === 'wh' && whWritten && whBefore) {
+                    let rbOk = false;
+                    try { rbOk = _runAsLeader(() => { loadWarehouse(); return saveWarehouse(whBefore); }); } catch (e2) {}
+                    if (!rbOk) logSys('<span class="text-red-400 font-bold">警告：共用倉庫回滾失敗，請重新整理確認物品。</span>');
+                }
                 logSys('<span class="text-red-400">隊長與傭兵的裝備轉移失敗，已還原物品。</span>');
             }
         });
-        if (!saved && leaderChanged) { leader.inv = _allyCloneInventory(leaderBefore); updateUI(); }
-        if (saved) {
-            _allyCloseEquipDetailSheet();
-            if (_allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv') _allyEquipUi.inspect = targetSlot ? { kind: 'eq', slot: targetSlot } : null;
-            calcStats(); updateUI(); openAllyEquipmentManager(slotN, { noSaveScroll: true });
+        if (!saved && !_inTx() && invSource === 'wh' && whWritten && whBefore) {
+            try { _runAsLeader(() => { loadWarehouse(); return saveWarehouse(whBefore); }); } catch (e2) {}
         }
+        if (!saved && leaderChanged) { leader.inv = _allyCloneInventory(leaderBefore); updateUI(); }
         return saved;
     };
-    if (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function') {
-        return runItemTransaction('傭兵換裝', _exec);
+    let ok = (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function')
+        ? runItemTransaction(invSource === 'wh' ? '傭兵倉庫換裝' : '傭兵換裝', _exec)
+        : _exec();
+    if (ok) {
+        _allyCloseEquipDetailSheet();
+        if (_allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv') _allyEquipUi.inspect = targetSlot ? { kind: 'eq', slot: targetSlot } : null;
+        calcStats(); updateUI(); openAllyEquipmentManager(slotN, { noSaveScroll: true });
     }
-    return _exec();
+    return ok;
+}
+function allyUnequipAll(slotN) {
+    if (_allyEquipUi.readOnly) return false;
+    let pre = _allyManagerSource(slotN, true);
+    if (!pre) return false;
+    let eq = pre.source.eq || {};
+    let removable = [], cursedCnt = 0;
+    Object.keys(eq).forEach(s => {
+        let it = eq[s];
+        if (!it || it.id === 'wpn_shaha_arrow') return;
+        if (it.bless === 'cursed') { cursedCnt++; return; }
+        removable.push(s);
+    });
+    if (!removable.length) {
+        logSys(`<span class="text-amber-300">${cursedCnt ? `身上僅有 ${cursedCnt} 件被詛咒的裝備，無法卸下。` : '目前沒有可卸除的裝備。'}</span>`);
+        return false;
+    }
+    if (typeof confirm === 'function') {
+        let nm = pre.ally._allyName || pre.source.name || ('存檔 ' + slotN);
+        let skipMsg = cursedCnt > 0 ? `\n（另有 ${cursedCnt} 件被詛咒裝備將自動跳過）` : '';
+        if (!confirm(`確定要卸下「${nm}」身上的全部 ${removable.length} 件裝備嗎？\n所有卸下裝備將退回隊長背包。${skipMsg}`)) return false;
+    }
+    let done = 0;
+    let _exec = () => {
+        let leader = player, leaderBefore = _allyCloneInventory(leader.inv), leaderChanged = false;
+        done = 0;
+        let saved = _saveManagedAllyEquipment(slotN, source => {
+            let snapshot = _allySnapshotEquipment(source), beforeEquip = _allyEquippedEntries(source.eq);
+            try {
+                removable.forEach(s => {
+                    if (source.eq && source.eq[s] && source.eq[s].bless !== 'cursed' && source.eq[s].id !== 'wpn_shaha_arrow') {
+                        unequipItem(s);
+                        if (!source.eq || !source.eq[s]) done++;
+                    }
+                });
+                if (!_allyReturnDisplacedEquipment(source, leader, beforeEquip)) throw new Error('displaced item missing');
+                leaderChanged = JSON.stringify(leader.inv) !== JSON.stringify(leaderBefore);
+            } catch (e) {
+                _allyRestoreEquipment(source, snapshot);
+                leader.inv = _allyCloneInventory(leaderBefore);
+                leaderChanged = false;
+                done = 0;
+                if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+                    _itemTransactionAbort('一鍵全卸失敗');
+                }
+                logSys('<span class="text-red-400">一鍵全卸失敗，已還原所有裝備。</span>');
+            }
+        });
+        if (!saved && leaderChanged) { leader.inv = _allyCloneInventory(leaderBefore); updateUI(); }
+        return saved;
+    };
+    let ok = (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function')
+        ? runItemTransaction('傭兵一鍵全卸', _exec)
+        : _exec();
+    if (ok) {
+        _allyCloseEquipDetailSheet();
+        logSys(`<span class="text-emerald-300 font-bold">已卸下傭兵 ${done} 件裝備並退回隊長背包${cursedCnt > 0 ? `（跳過 ${cursedCnt} 件詛咒裝）` : ''}。</span>`);
+        calcStats(); updateUI(); openAllyEquipmentManager(slotN, { noSaveScroll: true });
+    }
+    return ok;
 }
 function allyUnequipItem(slotN, slot) {
+    if (_allyEquipUi.readOnly) return false;
     let _exec = () => {
         let leader = player, leaderBefore = _allyCloneInventory(leader.inv), leaderChanged = false;
         let saved = _saveManagedAllyEquipment(slotN, source => {
@@ -5239,20 +5496,23 @@ function allyUnequipItem(slotN, slot) {
                 _allyRestoreEquipment(source, snapshot);
                 leader.inv = _allyCloneInventory(leaderBefore);
                 leaderChanged = false;
+                if (typeof _itemTransaction !== 'undefined' && _itemTransaction && typeof _itemTransactionAbort === 'function') {
+                    _itemTransactionAbort('隊員卸裝失敗');
+                }
                 logSys('<span class="text-red-400">隊長與傭兵的裝備轉移失敗，已還原物品。</span>');
             }
         });
         if (!saved && leaderChanged) { leader.inv = _allyCloneInventory(leaderBefore); updateUI(); }
-        if (saved) {
-            _allyCloseEquipDetailSheet();
-            calcStats(); updateUI(); openAllyEquipmentManager(slotN, { noSaveScroll: true });
-        }
         return saved;
     };
-    if (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function') {
-        return runItemTransaction('傭兵卸裝', _exec);
+    let ok = (typeof _itemTransaction !== 'undefined' && !_itemTransaction && typeof runItemTransaction === 'function')
+        ? runItemTransaction('傭兵卸裝', _exec)
+        : _exec();
+    if (ok) {
+        _allyCloseEquipDetailSheet();
+        calcStats(); updateUI(); openAllyEquipmentManager(slotN, { noSaveScroll: true });
     }
-    return _exec();
+    return ok;
 }
 function _allyRenderSlotTile(slotMeta, eqItem, isSelected) {
     let shortLbl = slotMeta.n || ALLY_EQUIP_SLOT_SHORT[slotMeta.k] || slotMeta.k;
@@ -5329,7 +5589,7 @@ function _allyRenderInvTile(source, item, info, isSelected) {
     let gemsHtml = _allySocketPipsHtml(f);
     let unusableCls = info.canEquip ? '' : ' is-unusable';
     let selCls = isSelected ? ' is-selected' : '';
-    let encUid = encodeURIComponent(String(item.uid || ''));
+    let encUid = encodeURIComponent(String(item.uid || '')).replace(/'/g, '%27');
     return `<button type="button" class="merc-eq-tile is-inv${unusableCls}${selCls} tip-host" data-tip-id="${_allyEscHtml(item.id)}" style="--merc-q:${f.qualityColor};" onclick="_allyEqInspectInv('${encUid}')" title="${_allyEscHtml((def ? def.n : item.id) + (info.canEquip ? '' : `（${info.reason}）`))}">
         <span class="merc-eq-slot-pill${cmpCls}">${cmpPrefix}${_allyEscHtml(slotLbl)}</span>
         ${f.topRight ? `<span class="merc-eq-en">${_allyEscHtml(f.topRight)}</span>` : ''}
@@ -5339,11 +5599,12 @@ function _allyRenderInvTile(source, item, info, isSelected) {
         <span class="merc-eq-qbar"></span>
     </button>`;
 }
-function _allyBuildDetailInnerHtml(ctx, forSheet) {
+function _allyBuildDetailInnerHtml(ctx, forSheet, srcPool) {
     let source = ctx.source;
+    let isRO = !!ctx.readOnly;
     let ins = _allyEquipUi.inspect;
     if (!ins) {
-        return `<div class="merc-eq-detail-empty">點選左側「傭兵裝備格」查看目前穿戴詳情，<br>或點選「隊長背包格」立即預覽數值比對與替換。</div>`;
+        return `<div class="merc-eq-detail-empty">${isRO ? '點選左側「裝備格」查看這名角色的詳細裝備與遺物石孔洞。' : '點選左側「傭兵裝備格」查看目前穿戴詳情，<br>或點選「背包裝備／共用倉庫」立即預覽數值比對與替換。'}</div>`;
     }
     let descOf = (it) => {
         try { return _withAllyEquipmentContext(source, () => buildItemDescHTML(it)); }
@@ -5356,18 +5617,18 @@ function _allyBuildDetailInnerHtml(ctx, forSheet) {
         if (!eq) {
             return `<div class="merc-eq-detail-card">
                 <div class="merc-eq-detail-hdr"><span class="merc-eq-slot-tag">${_allyEscHtml(slotNm)}</span><span class="text-slate-400 text-sm">目前未穿戴裝備</span></div>
-                <div class="text-xs text-slate-400 mt-2">請從隊長背包裝備池點選可穿戴至「${_allyEscHtml(slotNm)}」的裝備。</div>
-            </div>`;
+                <div class="text-xs text-slate-400 mt-2">${isRO ? '此角色目前尚未穿戴此部位裝備。' : `請從隊長背包或共用倉庫點選可穿戴至「${_allyEscHtml(slotNm)}」的裝備。`}</div>
+            </div>${forSheet ? `<div class="merc-eq-detail-actions"><button type="button" class="btn merc-eq-act-btn is-ghost" onclick="_allyCloseEquipDetailSheet()">關閉</button></div>` : ''}`;
         }
         let def = DB.items[eq.id];
         let isShaha = eq.id === 'wpn_shaha_arrow';
         let isCursed = eq.bless === 'cursed';
         let imgUrl = def && typeof getIconUrl === 'function' ? getIconUrl(def) : '';
-        let actionBtn = isShaha
+        let actionBtn = isRO ? '' : (isShaha
             ? `<button type="button" class="btn merc-eq-act-btn is-disabled" disabled>∞ 沙哈無限箭（自動維護）</button>`
             : isCursed
                 ? `<button type="button" class="btn merc-eq-act-btn is-disabled" disabled>🔒 詛咒中・無法卸除</button>`
-                : `<button type="button" class="btn merc-eq-act-btn is-danger" onclick="allyUnequipItem('${ctx.slotN}','${slot}')">卸下 ${_allyEscHtml(slotNm)}（退回隊長背包）</button>`;
+                : `<button type="button" class="btn merc-eq-act-btn is-danger" onclick="allyUnequipItem('${ctx.slotN}','${slot}')">卸下 ${_allyEscHtml(slotNm)}（退回隊長背包）</button>`);
         return `<div class="merc-eq-detail-card">
             <div class="merc-eq-detail-head">
                 <img src="${imgUrl}" onerror="this.style.display='none';" class="merc-eq-detail-ico">
@@ -5379,15 +5640,17 @@ function _allyBuildDetailInnerHtml(ctx, forSheet) {
             ${_allyCompactSocketsHtml(eq, '')}
             <div class="merc-eq-desc-box">${descOf(eq)}</div>
         </div>
-        <div class="merc-eq-detail-actions">
+        ${(actionBtn || forSheet) ? `<div class="merc-eq-detail-actions">
             ${actionBtn}
             ${forSheet ? `<button type="button" class="btn merc-eq-act-btn is-ghost" onclick="_allyCloseEquipDetailSheet()">關閉</button>` : ''}
-        </div>`;
+        </div>` : ''}`;
     }
     // ins.kind === 'inv'
-    let invItem = (player.inv || []).find(i => i && String(i.uid) === String(ins.uid));
+    let invSrc = _allyEquipUi.invSource === 'wh' ? 'wh' : 'bag';
+    let list = Array.isArray(srcPool) ? srcPool : (player.inv || []);
+    let invItem = list.find(i => i && String(i.uid) === String(ins.uid));
     if (!invItem) {
-        return `<div class="merc-eq-detail-empty">此物品已不在隊長背包中。</div>`;
+        return `<div class="merc-eq-detail-empty">此物品已不在${invSrc === 'wh' ? '共用倉庫' : '隊長背包'}中。</div>${forSheet ? `<div class="merc-eq-detail-actions"><button type="button" class="btn merc-eq-act-btn is-ghost" onclick="_allyCloseEquipDetailSheet()">關閉</button></div>` : ''}`;
     }
     let def = DB.items[invItem.id];
     let info = _allyItemTargetInfo(source, invItem);
@@ -5401,13 +5664,14 @@ function _allyBuildDetailInnerHtml(ctx, forSheet) {
     let slotPickerHtml = (info.slots.length > 1)
         ? `<div class="merc-eq-target-pick"><span class="text-xs text-slate-400">替換目標：</span>${info.slots.map(s => `<button type="button" class="merc-eq-pick-btn ${s === targetSlot ? 'is-active' : ''}" onclick="_allyEqPickTargetSlot('${s}')">${_allyEscHtml(ALLY_EQUIP_SLOT_SHORT[s] || s)}</button>`).join('')}</div>`
         : '';
-    let encUid = encodeURIComponent(String(invItem.uid || ''));
+    let encUid = encodeURIComponent(String(invItem.uid || '')).replace(/'/g, '%27');
     let curCursed = !!(curEq && curEq.bless === 'cursed');
+    let srcTag = invSrc === 'wh' ? '共用倉庫' : '隊長背包';
     let equipBtn = !info.canEquip
         ? `<button type="button" class="btn merc-eq-act-btn is-disabled" disabled>${_allyEscHtml(info.reason)}</button>`
         : curCursed
             ? `<button type="button" class="btn merc-eq-act-btn is-disabled" disabled>🔒 原裝詛咒中・無法替換</button>`
-            : `<button type="button" class="btn merc-eq-act-btn is-primary" onclick="allyEquipItem('${ctx.slotN}','${encUid}','${targetSlot || ''}')">${curEq ? '替換至' : '穿戴至'} ${_allyEscHtml(targetNm)}${invItem.lock ? ' 🔒' : ''}</button>`;
+            : `<button type="button" class="btn merc-eq-act-btn is-primary" onclick="allyEquipItem('${ctx.slotN}','${encUid}','${targetSlot || ''}','${invSrc}')">${curEq ? '替換至' : '穿戴至'} ${_allyEscHtml(targetNm)}${invItem.lock ? ' 🔒' : ''}</button>`;
     let curCardHtml = curEq
         ? `<div class="merc-eq-cur-strip">
             <div class="text-xs text-slate-400">目前穿戴［${_allyEscHtml(targetNm)}］</div>
@@ -5421,7 +5685,7 @@ function _allyBuildDetailInnerHtml(ctx, forSheet) {
         <div class="merc-eq-detail-head">
             <img src="${imgUrl}" onerror="this.style.display='none';" class="merc-eq-detail-ico">
             <div class="min-w-0 flex-1">
-                <div class="merc-eq-slot-tag is-new">選取裝備・將穿戴至 ${_allyEscHtml(targetNm)}</div>
+                <div class="merc-eq-slot-tag is-new">來自${srcTag}・將穿戴至 ${_allyEscHtml(targetNm)}</div>
                 <div class="font-bold text-sm ${getItemColor(invItem)}">${getItemFullName(invItem)}${invItem.lock ? ' <span class="text-amber-300 text-xs">🔒已鎖定</span>' : ''}</div>
             </div>
         </div>
@@ -5436,7 +5700,7 @@ function _allyBuildDetailInnerHtml(ctx, forSheet) {
         ${forSheet ? `<button type="button" class="btn merc-eq-act-btn is-ghost" onclick="_allyCloseEquipDetailSheet()">關閉</button>` : ''}
     </div>`;
 }
-function _allyRenderDetailSheet(ctx) {
+function _allyRenderDetailSheet(ctx, srcPool) {
     if (!_allyIsMobileUi() || !_allyEquipUi.sheetOpen || !_allyEquipUi.inspect) {
         _allyCloseEquipDetailSheet();
         return;
@@ -5448,16 +5712,19 @@ function _allyRenderDetailSheet(ctx) {
         sheet.onclick = (e) => { if (e.target === sheet) _allyCloseEquipDetailSheet(); };
         document.body.appendChild(sheet);
     }
-    sheet.innerHTML = `<div class="merc-eq-sheet-card">${_allyBuildDetailInnerHtml(ctx, true)}</div>`;
+    sheet.innerHTML = `<div class="merc-eq-sheet-card">${_allyBuildDetailInnerHtml(ctx, true, srcPool)}</div>`;
 }
 function renderAllyEquipmentManager(div, slotN) {
-    let ctx = _allyManagerSource(slotN, true);
+    let isRO = !!_allyEquipUi.readOnly;
+    let ctx = isRO ? _allyPreviewSource(slotN) : _allyManagerSource(slotN, true);
     if (!ctx) { _allyCloseEquipDetailSheet(); _allyApplyWideModal(false); renderAllyNPC(div); return; }
     _allyApplyWideModal(true);
     _allyEquipUi.slotN = String(ctx.slotN);
     let source = ctx.source;
     let { baseSlots, remSlots } = _allyEquipSlotsForSource(source);
     if (_allyEquipUi.tab === 'rem' && !remSlots.length) _allyEquipUi.tab = 'base';
+    if (_allyEquipUi.filterSub === 'offwpn' && !baseSlots.some(s => s.k === 'offwpn')) _allyEquipUi.filterSub = 'all';
+    if (_allyEquipUi.filterCat === 'rem' && !remSlots.length) { _allyEquipUi.filterCat = 'all'; _allyEquipUi.filterSub = 'all'; }
     let baseFilled = baseSlots.filter(s => !s.locked && source.eq && source.eq[s.k]).length;
     let baseTotal = baseSlots.filter(s => !s.locked).length;
     let remFilled = remSlots.filter(s => source.eq && source.eq[s.k]).length;
@@ -5476,65 +5743,115 @@ function renderAllyEquipmentManager(div, slotN) {
         sMmp = Math.floor(ctx.ally.mmp || sd.mmp || 0);
     }
 
-    // 1-tap switcher tabs
-    let switcherHtml = (player.allies || []).filter(Boolean).map(a => {
-        let s = String(a._slot);
-        let active = s === String(ctx.slotN);
-        let nm = a._allyName || a.name || ('存檔 ' + s);
-        return `<button type="button" class="merc-eq-ally-pill${active ? ' is-active' : ''}" onclick="openAllyEquipmentManager('${s}', { keepFilter: true })">${_allyEscHtml(nm)} <span class="opacity-75">Lv.${a.lv || 1}</span></button>`;
-    }).join('');
+    // 1-tap switcher tabs (readOnly shows preview badge)
+    let switcherHtml = isRO
+        ? `<span class="merc-eq-ro-badge">👁 唯讀預覽：${_allyEscHtml(source.name || ('存檔 ' + ctx.slotN))} Lv.${Math.floor(Number(source.lv) || 1)}</span>`
+        : (player.allies || []).filter(Boolean).map(a => {
+            let s = String(a._slot);
+            let active = s === String(ctx.slotN);
+            let nm = a._allyName || a.name || ('存檔 ' + s);
+            return `<button type="button" class="merc-eq-ally-pill${active ? ' is-active' : ''}" onclick="openAllyEquipmentManager('${s}', { keepFilter: true })">${_allyEscHtml(nm)} <span class="opacity-75">Lv.${Math.floor(Number(a.lv) || 1)}</span></button>`;
+        }).join('');
 
     // Equipped grid
     let activeSlots = _allyEquipUi.tab === 'rem' ? remSlots : baseSlots;
     let eqGridHtml = activeSlots.map(s => _allyRenderSlotTile(s, source.eq && source.eq[s.k], _allyEquipUi.selectedSlot === s.k)).join('');
 
-    // Leader inventory pool
-    let allInv = (player.inv || []).filter(item => {
-        let def = item && DB.items[item.id];
-        return def && (def.type === 'wpn' || !!def.slot) && !def.relicStone && !(typeof isRelicStoneItem === 'function' && isRelicStoneItem(item)) && def.slot !== 'petwpn' && def.slot !== 'petarm';
-    }).map(item => ({ item, def: DB.items[item.id], info: _allyItemTargetInfo(source, item) }));
-    let kw = _allyEquipUi.search.trim().toLowerCase();
-    let basePool = allInv.filter(row => {
-        if (!_allyEquipUi.showUnusable && !row.info.canEquip) return false;
-        if (kw) {
-            let full = (typeof getItemFullName === 'function' ? getItemFullName(row.item) : row.def.n || '').replace(/<[^>]*>/g, '').toLowerCase();
-            if (!full.includes(kw)) return false;
-        }
-        return true;
-    });
-    let filtered = basePool.filter(row => _allySlotMatchesFilter(row.info, _allyEquipUi.filterCat, _allyEquipUi.filterSub));
-    const qRank = (r) => (r.def.mythic ? 500 : r.def.legend ? 400 : r.def.relic ? 300 : 0) + (Number(r.item.qualityTier) || 0) * 20;
-    filtered.sort((a, b) => {
-        if (_allyEquipUi.sortBy === 'q_desc') return (qRank(b) - qRank(a)) || ((Number(b.item.en) || 0) - (Number(a.item.en) || 0));
-        if (_allyEquipUi.sortBy === 'slot') return a.info.shortLabel.localeCompare(b.info.shortLabel, 'zh-Hant') || ((Number(b.item.en) || 0) - (Number(a.item.en) || 0));
-        return ((Number(b.item.en) || 0) - (Number(a.item.en) || 0)) || (qRank(b) - qRank(a));
-    });
-    let invGridHtml = filtered.length
-        ? filtered.map(r => _allyRenderInvTile(source, r.item, r.info, _allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv' && String(_allyEquipUi.inspect.uid) === String(r.item.uid))).join('')
-        : `<div class="merc-eq-inv-empty">沒有符合條件的裝備${_allyEquipUi.filterCat !== 'all' ? '（可點「全部」取消部位篩選）' : ''}。</div>`;
+    let removableCnt = Object.values(source.eq || {}).filter(it => it && it.id !== 'wpn_shaha_arrow' && it.bless !== 'cursed').length;
+    let canRecruitNow = isRO && !isAllyActive(ctx.slotN) && !currentRoleMercenaryEmployer() && ((player.allies || []).filter(Boolean).length < allyActiveCap());
 
-    let filterChips = [
-        { k: 'all', n: '全部' },
-        { k: 'wpn', n: '武器' },
-        { k: 'arm', n: '防具' },
-        { k: 'acc', n: '飾品' },
-        ...(remSlots.length ? [{ k: 'rem', n: '遺骸' }] : [])
-    ];
-    let chipHtml = filterChips.map(c => `<button type="button" class="merc-eq-chip${_allyEquipUi.filterCat === c.k ? ' is-active' : ''}" onclick="_allyEqSetFilterCat('${c.k}')">${c.n}</button>`).join('');
+    // Source pool (only in manage mode)
+    let bagCount = 0, whCount = 0, whOk = true, rawPool = [], invSectionHtml = '';
+    if (!isRO) {
+        const isEquipCandidate = (item) => {
+            let def = item && DB.items[item.id];
+            return def && (def.type === 'wpn' || !!def.slot) && !def.relicStone && !(typeof isRelicStoneItem === 'function' && isRelicStoneItem(item)) && def.slot !== 'petwpn' && def.slot !== 'petarm';
+        };
+        let bagItems = (player.inv || []).filter(isEquipCandidate);
+        bagCount = bagItems.length;
+        let whItems = [];
+        try {
+            if (typeof loadWarehouse === 'function') {
+                let w = loadWarehouse();
+                whOk = (typeof _whLoadOk === 'undefined' || _whLoadOk);
+                if (whOk && w && Array.isArray(w.items)) whItems = w.items.filter(isEquipCandidate);
+            }
+        } catch (e) { whOk = false; }
+        whCount = whItems.length;
+        rawPool = (_allyEquipUi.invSource === 'wh') ? whItems : bagItems;
 
-    let showOffSub = baseSlots.some(s => s.k === 'offwpn');
-    let subDefs = (_allyEquipUi.filterCat !== 'all' && _ALLY_SUB_FILTERS[_allyEquipUi.filterCat])
-        ? _ALLY_SUB_FILTERS[_allyEquipUi.filterCat].filter(s => s.k !== 'offwpn' || showOffSub)
-        : [];
-    let subChipHtml = subDefs.length
-        ? `<div class="merc-eq-subchips">
-            <button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === 'all' ? ' is-active' : ''}" onclick="_allyEqSetFilterSub('all')">全部</button>
-            ${subDefs.map(s => {
-                let cnt = basePool.filter(r => _allySlotMatchesFilter(r.info, _allyEquipUi.filterCat, s.k)).length;
-                return `<button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === s.k ? ' is-active' : ''}${cnt === 0 ? ' is-zero' : ''}" onclick="_allyEqSetFilterSub('${s.k}')">${s.n}<span class="merc-eq-subcnt">${cnt}</span></button>`;
-            }).join('')}
-           </div>`
-        : '';
+        let allInv = rawPool.map(item => ({ item, def: DB.items[item.id], info: _allyItemTargetInfo(source, item) }));
+        let kw = _allyEquipUi.search.trim().toLowerCase();
+        let basePool = allInv.filter(row => {
+            if (!_allyEquipUi.showUnusable && !row.info.canEquip) return false;
+            if (kw) {
+                let full = (typeof getItemFullName === 'function' ? getItemFullName(row.item) : row.def.n || '').replace(/<[^>]*>/g, '').toLowerCase();
+                if (!full.includes(kw)) return false;
+            }
+            return true;
+        });
+        let filtered = basePool.filter(row => _allySlotMatchesFilter(row.info, _allyEquipUi.filterCat, _allyEquipUi.filterSub));
+        const qRank = (r) => (r.def.mythic ? 500 : r.def.legend ? 400 : r.def.relic ? 300 : 0) + (Number(r.item.qualityTier) || 0) * 20;
+        filtered.sort((a, b) => {
+            if (_allyEquipUi.sortBy === 'q_desc') return (qRank(b) - qRank(a)) || ((Number(b.item.en) || 0) - (Number(a.item.en) || 0));
+            if (_allyEquipUi.sortBy === 'slot') return a.info.shortLabel.localeCompare(b.info.shortLabel, 'zh-Hant') || ((Number(b.item.en) || 0) - (Number(a.item.en) || 0));
+            return ((Number(b.item.en) || 0) - (Number(a.item.en) || 0)) || (qRank(b) - qRank(a));
+        });
+        let invGridHtml = (_allyEquipUi.invSource === 'wh' && !whOk)
+            ? `<div class="merc-eq-inv-empty text-red-300">共用倉庫讀取失敗，請先確認倉庫資料正常再操作。</div>`
+            : filtered.length
+                ? filtered.map(r => _allyRenderInvTile(source, r.item, r.info, _allyEquipUi.inspect && _allyEquipUi.inspect.kind === 'inv' && String(_allyEquipUi.inspect.uid) === String(r.item.uid))).join('')
+                : `<div class="merc-eq-inv-empty">沒有符合條件的裝備${_allyEquipUi.filterCat !== 'all' ? '（可點「全部」取消部位篩選）' : ''}。</div>`;
+
+        let filterChips = [
+            { k: 'all', n: '全部' },
+            { k: 'wpn', n: '武器' },
+            { k: 'arm', n: '防具' },
+            { k: 'acc', n: '飾品' },
+            ...(remSlots.length ? [{ k: 'rem', n: '遺骸' }] : [])
+        ];
+        let chipHtml = filterChips.map(c => `<button type="button" class="merc-eq-chip${_allyEquipUi.filterCat === c.k ? ' is-active' : ''}" onclick="_allyEqSetFilterCat('${c.k}')">${c.n}</button>`).join('');
+        let showOffSub = baseSlots.some(s => s.k === 'offwpn');
+        let subDefs = (_allyEquipUi.filterCat !== 'all' && _ALLY_SUB_FILTERS[_allyEquipUi.filterCat])
+            ? _ALLY_SUB_FILTERS[_allyEquipUi.filterCat].filter(s => s.k !== 'offwpn' || showOffSub)
+            : [];
+        let subChipHtml = subDefs.length
+            ? `<div class="merc-eq-subchips">
+                <button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === 'all' ? ' is-active' : ''}" onclick="_allyEqSetFilterSub('all')">全部</button>
+                ${subDefs.map(s => {
+                    let cnt = basePool.filter(r => _allySlotMatchesFilter(r.info, _allyEquipUi.filterCat, s.k)).length;
+                    return `<button type="button" class="merc-eq-subchip${_allyEquipUi.filterSub === s.k ? ' is-active' : ''}${cnt === 0 ? ' is-zero' : ''}" onclick="_allyEqSetFilterSub('${s.k}')">${s.n}<span class="merc-eq-subcnt">${cnt}</span></button>`;
+                }).join('')}
+               </div>`
+            : '';
+
+        invSectionHtml = `<section class="merc-eq-col merc-eq-col-inv">
+            <div class="merc-eq-inv-tools">
+                <div class="merc-eq-src-tabs">
+                    <button type="button" class="merc-eq-src-tab${_allyEquipUi.invSource === 'bag' ? ' is-active' : ''}" onclick="_allyEqSetInvSource('bag')">🎒 隊長背包 (${bagCount})</button>
+                    <button type="button" class="merc-eq-src-tab${_allyEquipUi.invSource === 'wh' ? ' is-active' : ''}" onclick="_allyEqSetInvSource('wh')">🏦 共用倉庫 (${whOk ? whCount : '!'})</button>
+                </div>
+                <div class="merc-eq-chips">${chipHtml}</div>
+                ${subChipHtml}
+                <div class="merc-eq-tool-row">
+                    <input id="merc-eq-search" type="search" class="merc-eq-search" placeholder="搜尋裝備名稱..." value="${_allyEscHtml(_allyEquipUi.search)}" oninput="if(!event.isComposing)_allyEqSetSearch(this.value, this.selectionStart)" oncompositionend="_allyEqSetSearch(this.value, this.selectionStart)">
+                    <select class="merc-eq-sort" onchange="_allyEqSetSort(this.value)">
+                        <option value="en_desc"${_allyEquipUi.sortBy === 'en_desc' ? ' selected' : ''}>強化↓</option>
+                        <option value="q_desc"${_allyEquipUi.sortBy === 'q_desc' ? ' selected' : ''}>品質↓</option>
+                        <option value="slot"${_allyEquipUi.sortBy === 'slot' ? ' selected' : ''}>部位</option>
+                    </select>
+                    <label class="merc-eq-toggle"><input type="checkbox" ${_allyEquipUi.showUnusable ? 'checked' : ''} onchange="_allyEqSetShowUnusable(this.checked)"><span>含不可穿</span></label>
+                </div>
+            </div>
+            <div class="merc-eq-inv-scroll">
+                <div class="merc-eq-grid is-inventory">${invGridHtml}</div>
+            </div>
+        </section>`;
+    }
+
+    let topBtnsHtml = isRO
+        ? `${canRecruitNow ? `<button type="button" class="btn merc-eq-recruit-btn" onclick="_allyRecruitFromPreview('${ctx.slotN}')">召喚出戰</button>` : ''}<button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>`
+        : `<button type="button" class="btn merc-eq-unequip-all-btn" ${removableCnt ? '' : 'disabled'} onclick="allyUnequipAll('${ctx.slotN}')">一鍵全卸</button><button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>`;
 
     div.innerHTML = `<div class="merc-eq-root">
         <div class="merc-eq-topbar">
@@ -5547,10 +5864,10 @@ function renderAllyEquipmentManager(div, slotN) {
                     <span class="merc-eq-stat">MR <b>${Math.round(sd.mr || 0)}</b></span>
                     <span class="merc-eq-stat">裝備 <b>${baseFilled}/${baseTotal}</b>${missingNames.length ? ` <span class="text-amber-300">(缺${missingNames.join('/')})</span>` : ''}</span>
                 </div>
-                <button type="button" class="btn merc-eq-back-btn" onclick="closeAllyEquipmentManager()">返回</button>
+                <div class="merc-eq-top-btns">${topBtnsHtml}</div>
             </div>
         </div>
-        <div class="merc-eq-layout">
+        <div class="merc-eq-layout${isRO ? ' is-readonly' : ''}">
             <section class="merc-eq-col merc-eq-col-eq">
                 <div class="merc-eq-sec-head">
                     <div class="merc-eq-subtabs">
@@ -5560,30 +5877,13 @@ function renderAllyEquipmentManager(div, slotN) {
                 </div>
                 <div class="merc-eq-eq-scroll"><div class="merc-eq-grid is-equipped">${eqGridHtml}</div></div>
             </section>
-            <section class="merc-eq-col merc-eq-col-inv">
-                <div class="merc-eq-inv-tools">
-                    <div class="merc-eq-chips">${chipHtml}</div>
-                    ${subChipHtml}
-                    <div class="merc-eq-tool-row">
-                        <input id="merc-eq-search" type="search" class="merc-eq-search" placeholder="搜尋裝備名稱..." value="${_allyEscHtml(_allyEquipUi.search)}" oninput="_allyEqSetSearch(this.value, this.selectionStart)">
-                        <select class="merc-eq-sort" onchange="_allyEqSetSort(this.value)">
-                            <option value="en_desc"${_allyEquipUi.sortBy === 'en_desc' ? ' selected' : ''}>強化↓</option>
-                            <option value="q_desc"${_allyEquipUi.sortBy === 'q_desc' ? ' selected' : ''}>品質↓</option>
-                            <option value="slot"${_allyEquipUi.sortBy === 'slot' ? ' selected' : ''}>部位</option>
-                        </select>
-                        <label class="merc-eq-toggle"><input type="checkbox" ${_allyEquipUi.showUnusable ? 'checked' : ''} onchange="_allyEqSetShowUnusable(this.checked)"><span>含不可穿</span></label>
-                    </div>
-                </div>
-                <div class="merc-eq-inv-scroll">
-                    <div class="merc-eq-grid is-inventory">${invGridHtml}</div>
-                </div>
-            </section>
+            ${invSectionHtml}
             <aside class="merc-eq-col merc-eq-col-detail">
-                ${_allyBuildDetailInnerHtml(ctx, false)}
+                ${_allyBuildDetailInnerHtml(ctx, false, rawPool)}
             </aside>
         </div>
     </div>`;
-    _allyRenderDetailSheet(ctx);
+    _allyRenderDetailSheet(ctx, rawPool);
 }
 // 隊長可於安全區替出戰隊員處理其專屬試煉；任務道具的持有、交付與完成獎勵都由隊長背包處理。
 function _saveManagedAllyQuest(slotN, mutate) {
@@ -6021,12 +6321,14 @@ function renderAllyNPC(div, opts) {
                     <button type="button" onclick="resolveChainedMercenaryParty('${n}')" style="min-height:32px;padding:4px 10px;border-radius:6px;background:#b45309;border:1px solid #f59e0b;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;flex-shrink:0;">🔓 釋放</button>
                 </div>`;
             }
+            let _miniStrip = (_vInfo.ok && _vInfo.doc && _vInfo.doc.p) ? _allyBuildMiniEquipStripHtml(_vInfo.doc.p) : '';
             activeCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
                     <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
                     <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:${(_la && _la._benched) ? 'rgba(180,83,9,0.35)' : 'rgba(16,185,129,0.2)'};border:1px solid ${(_la && _la._benched) ? 'rgba(245,158,11,0.75)' : 'rgba(16,185,129,0.5)'};color:${(_la && _la._benched) ? '#fde68a' : '#6ee7b7'};font-weight:700;">${(_la && _la._benched) ? '⏸ 待命中(魅力不足)' : '出戰中'}</span>
                 </div>
                 <div style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${_statParts.join(' <span style="color:#475569;">·</span> ') || '<span style="color:#94a3b8;">—</span>'}</div>
+                ${_miniStrip}
                 ${_questLine}${_chainBar}
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
                     <button type="button" onclick="openAllyEquipmentManager('${n}')" class="btn text-sm font-bold bg-sky-950 border-sky-700 text-sky-100" style="min-height:40px;padding:6px 4px;" title="在安全區使用隊長背包管理此隊員的裝備">裝備</button>
@@ -6051,11 +6353,16 @@ function renderAllyNPC(div, opts) {
                     : '';
                 let _btnDisabled = (_isFull || !!_myEmployer);
                 let _btnLabel = _myEmployer ? '受僱中' : (_isFull ? '名額已滿' : '召喚出戰');
+                let _recMini = (_vInfo.ok && _vInfo.doc && _vInfo.doc.p) ? _allyBuildMiniEquipStripHtml(_vInfo.doc.p) : '';
                 recruitCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                         <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
-                        <button type="button" onclick="toggleAlly('${n}')" ${_btnDisabled ? 'disabled' : ''} class="btn text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200" style="min-height:40px;padding:6px 16px;${_btnDisabled ? 'opacity:0.45;cursor:not-allowed;' : ''}">${_btnLabel}</button>
+                        <div style="display:flex;gap:6px;flex-shrink:0;">
+                            <button type="button" onclick="openAllyEquipmentPreview('${n}')" class="btn text-sm font-bold bg-slate-800 border-slate-600 text-sky-200" style="min-height:40px;padding:6px 10px;">👁 預覽</button>
+                            <button type="button" onclick="toggleAlly('${n}')" ${_btnDisabled ? 'disabled' : ''} class="btn text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200" style="min-height:40px;padding:6px 14px;${_btnDisabled ? 'opacity:0.45;cursor:not-allowed;' : ''}">${_btnLabel}</button>
+                        </div>
                     </div>
+                    ${_recMini}
                     ${_subHint}
                 </div>`);
             }

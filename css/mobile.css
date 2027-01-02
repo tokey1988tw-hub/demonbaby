@@ -3592,29 +3592,6 @@ body.ui-mobile .merc-eq-col-eq {
   max-height: 44%;
   padding: 6px;
 }
-body.ui-mobile .merc-eq-col-eq.is-collapsed {
-  max-height: none;
-}
-body.ui-mobile .merc-eq-collapse-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 30px;
-  padding: 2px 10px;
-  border-radius: 6px;
-  border: 1px solid #475569;
-  background: #1e293b;
-  color: #fde68a;
-  font-size: 11px;
-  font-weight: 700;
-}
-body.ui-mobile .merc-eq-collapsed-bar {
-  font-size: 12px;
-  color: #cbd5e1;
-  padding: 4px 6px;
-  border-radius: 6px;
-  background: rgba(30, 41, 59, 0.7);
-}
 body.ui-mobile .merc-eq-grid.is-equipped {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   overflow-y: auto;
@@ -3761,4 +3738,29 @@ body.ui-mobile .merc-eq-subchip {
   min-height: 30px;
   padding: 3px 9px;
   font-size: 12px;
+}
+
+/* ===== 手機版：傭兵 Phase 2（迷你裝備條、來源分頁、唯讀預覽全寬）===== */
+body.ui-mobile .merc-mini-wrap {
+  gap: 5px;
+}
+body.ui-mobile .merc-mini-strip {
+  gap: 3px;
+}
+body.ui-mobile .merc-mini-slot {
+  width: 30px;
+  height: 30px;
+}
+body.ui-mobile .merc-eq-src-tab {
+  min-height: 34px;
+  font-size: 12px;
+}
+body.ui-mobile .merc-eq-unequip-all-btn,
+body.ui-mobile .merc-eq-recruit-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+body.ui-mobile .merc-eq-layout.is-readonly .merc-eq-col-eq {
+  flex: 1 1 auto;
+  max-height: none;
 }
