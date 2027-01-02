@@ -4839,7 +4839,7 @@ button.classic-skill-cell { cursor:pointer; }
   background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(71, 85, 105, 0.7);
 }
 .rs-nav-tabs {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
   border-bottom: 1px solid rgba(51, 65, 85, 0.85);
 }
 .rs-nav-btn {
@@ -7171,3 +7171,331 @@ body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-gri
 body:not(.ui-mobile) #town-interaction-container.is-merc-equip-wide .merc-eq-layout.is-readonly {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }
+
+
+/* ===== 💎 遺物工匠・歐林 網格式三欄介面＋安全替換按鈕 ===== */
+body:not(.ui-mobile) #town-interaction-container.is-orim-wide:not(.hidden) {
+  position: fixed !important;
+  left: var(--orim-wide-left, calc(50vw - min(46vw, 670px))) !important;
+  top: var(--orim-wide-top, calc(50vh - min(46vh, 460px))) !important;
+  width: var(--orim-wide-w, min(92vw, 1340px)) !important;
+  height: var(--orim-wide-h, min(92vh, 920px)) !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: none !important;
+}
+#town-interaction-container.is-orim-wide #interaction-content {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding-right: 0 !important;
+}
+#town-interaction-container.is-orim-wide .rs-artisan-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 6px;
+}
+.orim-src-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.orim-src-tab {
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.orim-src-tab.is-active {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.65);
+  color: #e0f2fe;
+}
+.orim-eq-qbar { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: var(--orim-q, #475569); }
+.orim-st-pill { position: absolute; top: 2px; left: 2px; font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 3px; background: rgba(30, 41, 59, 0.9); color: #e2e8f0; }
+.orim-st-pill.is-up { background: #16a34a; color: #fff; }
+.orim-st-pill.is-down { background: #dc2626; color: #fff; }
+.orim-st-pill.is-ex { background: #a16207; color: #fef08a; }
+.orim-st-pill.is-eq { background: #0369a1; color: #e0f2fe; }
+.orim-forge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.orim-sock-pills { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; flex-shrink: 0; }
+body:not(.ui-mobile) #town-interaction-container.is-orim-wide .orim-stone-grid {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+}
+.orim-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.05fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.orim-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+.orim-sec-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  flex-shrink: 0;
+}
+.orim-eq-scroll, .orim-pool-scroll, .orim-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.orim-eq-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.orim-eq-tile {
+  position: relative;
+  aspect-ratio: 1 / 1.08;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.orim-eq-tile.is-empty { opacity: 0.45; cursor: default; }
+.orim-eq-tile.is-selected { border: 2px solid #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); }
+.orim-eq-lbl { position: absolute; top: 2px; left: 3px; font-size: 9px; color: #cbd5e1; background: rgba(2, 6, 23, 0.75); padding: 0 3px; border-radius: 3px; }
+.orim-eq-en { position: absolute; top: 2px; right: 3px; font-size: 10px; font-weight: 700; color: #fde047; }
+.orim-eq-ico { width: 32px; height: 32px; object-fit: contain; }
+.orim-eq-dots { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 9px; line-height: 1; }
+.orim-eq-badge { position: absolute; top: 14px; right: 2px; font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 3px; }
+.orim-eq-badge.is-up { background: #16a34a; color: #fff; }
+.orim-eq-badge.is-add { background: #0284c7; color: #fff; }
+.orim-eq-plus { color: #475569; font-size: 14px; }
+.orim-toolbar { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+.orim-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.orim-sep { color: #475569; font-size: 11px; }
+.orim-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  min-height: 26px; padding: 2px 7px; border-radius: 5px;
+  border: 1px solid #475569; background: #1e293b; color: #cbd5e1;
+  font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.orim-pill.is-active { border-color: #38bdf8; background: rgba(12, 74, 110, 0.78); color: #e0f2fe; }
+.orim-pill.is-excl.is-active { border-color: #facc15; background: rgba(113, 63, 18, 0.78); color: #fef08a; }
+.orim-pill.is-zero { opacity: 0.45; }
+.orim-cnt { font-size: 10px; opacity: 0.8; }
+.orim-search { flex: 1 1 120px; min-width: 100px; min-height: 30px; padding: 3px 8px; border-radius: 5px; background: #020617; border: 1px solid #475569; color: #f1f5f9; font-size: 12px; }
+.orim-sort { min-height: 30px; padding: 2px 6px; border-radius: 5px; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 11px; }
+.orim-stone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+.orim-st-tile {
+  position: relative; aspect-ratio: 1 / 1.05; border-radius: 7px;
+  border: 1px solid #334155; background: #0b1120;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; overflow: hidden; padding: 2px;
+}
+.orim-st-tile.is-selected { border: 2px solid #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.4); }
+.orim-st-ico { width: 34px; height: 34px; object-fit: contain; }
+.orim-st-pct { position: absolute; top: 2px; right: 3px; font-size: 9px; font-weight: 700; color: #f8fafc; background: rgba(2, 6, 23, 0.72); padding: 0 3px; border-radius: 3px; }
+.orim-st-badge { position: absolute; top: 2px; left: 2px; font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 3px; }
+.orim-st-badge.is-up { background: #16a34a; color: #fff; }
+.orim-st-badge.is-add { background: #0284c7; color: #fff; }
+.orim-st-badge.is-ex { background: #a16207; color: #fef08a; }
+.orim-st-bot { position: absolute; bottom: 4px; left: 3px; font-size: 9px; font-weight: 700; color: #cbd5e1; }
+.orim-st-cnt { position: absolute; bottom: 4px; right: 3px; font-size: 9px; font-weight: 700; color: #fde047; }
+.orim-st-qbar { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: var(--orim-q, #64748b); }
+.orim-empty, .orim-detail-empty { padding: 14px; text-align: center; font-size: 12px; color: #94a3b8; }
+.orim-detail-body { display: flex; flex-direction: column; gap: 8px; }
+.orim-detail-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1px solid #334155; padding-bottom: 4px; }
+.orim-detail-cnt { font-size: 11px; color: #94a3b8; flex-shrink: 0; }
+.orim-sock-list { display: flex; flex-direction: column; gap: 6px; }
+.orim-sock-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 8px; border-radius: 7px; border: 1px solid #334155; background: #0b1120; cursor: pointer;
+}
+.orim-sock-row.is-selected { border-color: #38bdf8; background: rgba(12, 74, 110, 0.35); }
+.orim-sock-row.is-empty { border-style: dashed; color: #94a3b8; font-size: 12px; }
+.orim-sock-main { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.orim-sock-ico { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+.orim-sock-info { min-width: 0; }
+.orim-sock-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orim-sock-sub { font-size: 10px; color: #94a3b8; }
+.orim-sock-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.orim-mini-btn {
+  min-height: 26px; padding: 2px 6px; border-radius: 5px;
+  border: 1px solid #475569; background: #1e293b; color: #e2e8f0;
+  font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.orim-mini-btn.is-replace { border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
+.orim-mini-btn.is-unsock { border-color: #64748b; background: #334155; color: #f8fafc; }
+.orim-mini-btn.is-free { border-color: #10b981; background: #065f46; color: #d1fae5; }
+.orim-mini-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.orim-preview-card { padding: 8px; border-radius: 7px; border: 1px solid #334155; background: rgba(2, 6, 23, 0.72); display: flex; flex-direction: column; gap: 6px; }
+.orim-preview-head { display: flex; align-items: center; gap: 8px; }
+.orim-preview-ico { width: 38px; height: 38px; object-fit: contain; flex-shrink: 0; }
+.orim-preview-desc { font-size: 11.5px; color: #cbd5e1; line-height: 1.45; }
+.orim-detail-actions { display: flex; gap: 6px; flex-shrink: 0; padding-top: 6px; border-top: 1px solid #334155; }
+.orim-act-btn { flex: 1 1 auto; min-height: 36px; font-size: 12px; font-weight: 700; border-radius: 6px; }
+.orim-act-btn.is-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+.orim-act-btn.is-replace { background: #0e7490; border-color: #22d3ee; color: #ecfeff; }
+.orim-act-btn.is-refine { background: #6d28d9; border-color: #a78bfa; color: #f5f3ff; flex: 0 0 auto; }
+.orim-act-btn.is-ghost { background: #1e293b; border-color: #475569; color: #cbd5e1; flex: 0 0 auto; }
+.orim-act-btn.is-disabled { background: #1e293b; border-color: #334155; color: #64748b; }
+
+
+/* ===== 💎 歐林 Phase 2：♻️ 分解多選網格 ＋ 📋 方案視覺預覽 ===== */
+.orim-dism-subtabs, .orim-preset-mob-pills { display: none; }
+.orim-dism-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.55fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.orim-dism-rules { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; }
+.orim-dism-tile.is-checked { border: 2px solid #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.45); background: rgba(6, 78, 59, 0.35); }
+.orim-dism-tile.is-locked-dim { opacity: 0.62; }
+.orim-st-mini-ctrls { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; z-index: 2; }
+.orim-tile-ico-btn {
+  width: 18px; height: 18px; padding: 0; border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.5); background: rgba(2, 6, 23, 0.82);
+  color: #e2e8f0; font-size: 9px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.orim-dism-pct { position: absolute; bottom: 16px; right: 3px; font-size: 9px; font-weight: 700; }
+.orim-dism-settle {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  flex-shrink: 0; padding-top: 6px; border-top: 1px solid #334155;
+}
+.orim-dism-settle-btns { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.orim-wh-reserve-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 10px; border-radius: 7px; font-size: 12px; flex-shrink: 0;
+  border: 1px solid #0284c7; background: rgba(12, 74, 110, 0.38); color: #e0f2fe;
+}
+.orim-wh-reserve-bar.is-warn { border-color: #ef4444; background: rgba(127, 29, 29, 0.45); color: #fecaca; }
+.orim-preset-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.orim-preset-col-cards { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.orim-preset-card {
+  padding: 9px; border-radius: 8px; border: 1px solid #334155; background: rgba(15, 23, 42, 0.85);
+  display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+}
+.orim-preset-card.is-selected { border: 1.5px solid #34d399; background: rgba(6, 78, 59, 0.25); }
+.orim-preset-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.orim-preset-mini {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 2px 4px; border-radius: 5px; border: 1px solid #334155; background: #020617;
+  font-size: 9px; color: #e2e8f0;
+}
+.orim-preset-mini img { width: 20px; height: 20px; object-fit: contain; }
+.orim-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.orim-preset-slot {
+  padding: 5px; border-radius: 7px; border: 1px solid #334155; background: #0b1120;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 78px;
+}
+.orim-preset-slot.is-empty { opacity: 0.5; }
+.orim-preset-slot-hdr { width: 100%; display: flex; justify-content: space-between; font-size: 10px; color: #cbd5e1; }
+.orim-preset-eq-ico { width: 24px; height: 24px; object-fit: contain; }
+.orim-preset-gems { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.orim-preset-gem {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 1px 4px; border-radius: 4px; font-size: 9px; font-weight: 700;
+  border: 1px solid #475569; background: #0f172a; color: #e2e8f0;
+}
+.orim-preset-gem.is-bad { border-color: #ef4444; background: rgba(127, 29, 29, 0.7); color: #fecaca; }
+.orim-preset-gem.is-btn { cursor: pointer; }
+.orim-dism-rules, .orim-preset-col-cards { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.orim-preset-gem img { width: 14px; height: 14px; object-fit: contain; }
+
+
+/* ===== 📖 遺物共鳴圖鑑（未達成灰字 ➔ 組合成功亮黃字）===== */
+.orim-codex-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.38fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.orim-codex-dragon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.orim-codex-dragon {
+  padding: 7px; border-radius: 8px; border: 1px solid #334155; background: rgba(15, 23, 42, 0.72);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.orim-codex-dragon.is-lit { border-color: var(--dr-c, #facc15); box-shadow: 0 0 10px rgba(250, 204, 21, 0.22); background: rgba(30, 27, 75, 0.55); }
+.orim-codex-dragon-hdr { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; }
+.orim-codex-dragon-stones { display: flex; flex-direction: column; gap: 3px; }
+.orim-codex-stone-chip {
+  display: flex; align-items: center; gap: 5px; padding: 2px 5px; border-radius: 5px;
+  font-size: 11px; border: 1px solid #1e293b; background: rgba(2, 6, 23, 0.65); color: #94a3b8;
+}
+.orim-codex-stone-chip.is-eq { border-color: rgba(250, 204, 21, 0.65); color: #facc15; font-weight: 700; }
+.orim-codex-stone-chip.is-own { border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; }
+.orim-codex-stone-chip img { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; }
+.orim-codex-chip-name { min-width: 0; white-space: normal; word-break: break-word; line-height: 1.35; }
+.orim-codex-chip-tag { margin-left: auto; font-size: 9px; opacity: 0.85; flex-shrink: 0; }
+.orim-codex-tiers { padding: 8px; border-radius: 8px; border: 1px solid #334155; background: rgba(2, 6, 23, 0.72); display: flex; flex-direction: column; gap: 5px; }
+.orim-codex-tier {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 7px; border-radius: 6px; border: 1px solid #1e293b; background: rgba(15, 23, 42, 0.6);
+  font-size: 11.5px; color: #94a3b8;
+}
+.orim-codex-tier.is-active {
+  border-color: rgba(250, 204, 21, 0.65); background: rgba(113, 63, 18, 0.28); color: #facc15; font-weight: 700;
+}
+.orim-codex-tier-badge { font-size: 10px; flex-shrink: 0; }
+.orim-codex-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.orim-codex-card {
+  padding: 8px; border-radius: 8px; border: 1px solid #334155; background: rgba(15, 23, 42, 0.76);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.orim-codex-card.is-active {
+  border: 1.5px solid #facc15; background: linear-gradient(180deg, rgba(113, 63, 18, 0.34), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.22);
+}
+.orim-codex-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.orim-codex-pair { display: flex; align-items: flex-start; gap: 5px; min-width: 0; flex: 1; }
+.orim-codex-ico { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; margin-top: 2px; }
+.orim-codex-name { font-size: 12px; font-weight: 700; color: #e2e8f0; white-space: normal; word-break: break-word; line-height: 1.38; }
+.orim-codex-card.is-active .orim-codex-name { color: #fef08a; }
+.orim-codex-target { font-size: 10.5px; color: #94a3b8; white-space: normal; word-break: break-word; line-height: 1.4; margin-top: 2px; }
+.orim-codex-desc { font-size: 11px; line-height: 1.45; color: #94a3b8; }
+.orim-codex-card.is-active .orim-codex-desc { color: #facc15; font-weight: 700; }
+.orim-codex-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid #475569; color: #94a3b8; flex-shrink: 0; }
+.orim-codex-badge.is-active { border-color: #facc15; background: rgba(161, 98, 7, 0.55); color: #fef08a; }
+.orim-codex-badge.is-ready { border-color: #38bdf8; background: rgba(12, 74, 110, 0.55); color: #bae6fd; }

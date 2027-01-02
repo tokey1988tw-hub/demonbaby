@@ -2386,6 +2386,10 @@ function interactNPC(npcId, townId) {
     let contentDiv = document.getElementById('interaction-content');
     contentDiv.innerHTML = '';
 
+    if (typeof _allyApplyWideModal === 'function') _allyApplyWideModal(false);
+    if (typeof _allyCloseEquipDetailSheet === 'function') _allyCloseEquipDetailSheet();
+    if (typeof _rsApplyWideModal === 'function') _rsApplyWideModal(false);
+    if (typeof _rsCloseOrimSheet === 'function') _rsCloseOrimSheet();
     // 根據 NPC 的類型，載入不同的 UI
     if (npc.type === 'shop' || npc.id === 'npc_gilen') {
         renderTownShop(contentDiv, npc.id);
@@ -2528,6 +2532,8 @@ function interactNPC(npcId, townId) {
 function closeNpcInteraction() {
     if (typeof _allyApplyWideModal === 'function') _allyApplyWideModal(false);
     if (typeof _allyCloseEquipDetailSheet === 'function') _allyCloseEquipDetailSheet();
+    if (typeof _rsApplyWideModal === 'function') _rsApplyWideModal(false);
+    if (typeof _rsCloseOrimSheet === 'function') _rsCloseOrimSheet();
     // ⚠️ 勿在此關閉浮動倉庫視窗：本函式在城鎮內「切換 NPC 面板」時也會被呼叫，
     //    那樣會變成點任何一個 NPC 都把倉庫關掉。倉庫的關閉點在 changeMap 的「離開安全區」分支。
     let tic = document.getElementById('town-interaction-container');
@@ -3143,6 +3149,8 @@ function openTownFloatWindow(name, title, renderFn) {
     if (typeof _activePanel !== 'undefined') _activePanel = null;
     if (typeof _allyApplyWideModal === 'function') _allyApplyWideModal(false);
     if (typeof _allyCloseEquipDetailSheet === 'function') _allyCloseEquipDetailSheet();
+    if (typeof _rsApplyWideModal === 'function') _rsApplyWideModal(false);
+    if (typeof _rsCloseOrimSheet === 'function') _rsCloseOrimSheet();
     let c = document.getElementById('town-npc-container'); if (c) c.classList.add('hidden');
     let tic = document.getElementById('town-interaction-container');
     if (!tic) return;

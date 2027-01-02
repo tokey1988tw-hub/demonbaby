@@ -3764,3 +3764,115 @@ body.ui-mobile .merc-eq-layout.is-readonly .merc-eq-col-eq {
   flex: 1 1 auto;
   max-height: none;
 }
+
+
+/* ===== 💎 手機版：遺物工匠・歐林 網格介面與安全替換抽屜 ===== */
+body.ui-mobile #town-interaction-container.is-orim-wide #interaction-content {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+body.ui-mobile .orim-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+body.ui-mobile .orim-col-eq {
+  flex: 0 0 auto;
+  max-height: 38%;
+  padding: 6px;
+}
+body.ui-mobile .orim-eq-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+body.ui-mobile .orim-col-pool {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+}
+body.ui-mobile .orim-filter-row.is-sub {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+body.ui-mobile .orim-stone-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+body.ui-mobile .orim-col-detail {
+  display: none;
+}
+body.ui-mobile .orim-forge-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+body.ui-mobile .orim-src-tab {
+  min-height: 34px;
+}
+#orim-detail-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10260;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.74);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 10px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.orim-sheet-card {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 86vh;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid #38bdf8;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 12px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.65);
+}
+.orim-sheet-card .orim-act-btn { min-height: 44px; font-size: 13px; }
+.orim-sheet-card .orim-mini-btn { min-height: 34px; padding: 3px 8px; font-size: 12px; }
+
+
+/* ===== 💎 手機版歐林 Phase 2：分解子頁切換＋方案快切 ===== */
+body.ui-mobile .orim-dism-subtabs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex-shrink: 0;
+}
+body.ui-mobile .orim-dism-layout { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-dism-layout[data-subtab="grid"] .orim-dism-col-rules { display: none; }
+body.ui-mobile .orim-dism-layout[data-subtab="rules"] .orim-dism-col-grid { display: none; }
+body.ui-mobile .orim-dism-col-rules, body.ui-mobile .orim-dism-col-grid { flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-dism-settle .orim-act-btn { min-height: 44px; }
+body.ui-mobile .orim-preset-mob-pills {
+  display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; flex-shrink: 0;
+}
+body.ui-mobile .orim-preset-layout { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-preset-col-cards { flex: 0 1 auto; max-height: 40%; min-height: 0; }
+body.ui-mobile .orim-preset-col-preview { flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-preset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+body.ui-mobile .orim-tile-ico-btn { width: 26px; height: 26px; font-size: 11px; }
+body.ui-mobile .orim-st-mini-ctrls { gap: 4px; }
+body.ui-mobile button.orim-preset-gem { min-height: 32px; padding: 4px 8px; }
+body.ui-mobile .orim-dism-settle .orim-mini-btn,
+body.ui-mobile .orim-preset-mob-pills .orim-pill { min-height: 36px; }
+
+
+/* ===== 📖 手機版：遺物共鳴圖鑑雙子頁 ===== */
+body.ui-mobile .orim-codex-layout { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-codex-layout[data-subtab="dragons"] .orim-codex-col-excl { display: none; }
+body.ui-mobile .orim-codex-layout[data-subtab="exclusive"] .orim-codex-col-dragons { display: none; }
+body.ui-mobile .orim-codex-col-dragons, body.ui-mobile .orim-codex-col-excl { flex: 1 1 auto; min-height: 0; }
+body.ui-mobile .orim-codex-grid { grid-template-columns: 1fr; }

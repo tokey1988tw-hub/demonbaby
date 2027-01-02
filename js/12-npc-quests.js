@@ -679,6 +679,10 @@ function whWithdraw(uidv, qty){
     let idx = w.items.findIndex(i => i.uid === uidv);
     if(idx < 0) return;
     let it = w.items[idx];
+    if (it && it.lock && (it._rsPresetLock || (typeof rsIsUidInSavedPresets === 'function' && rsIsUidInSavedPresets(it.uid)))) {
+        if (typeof logSys === 'function') logSys('<span class="text-amber-300 font-bold">🔒 此遺物石已鎖定於歐林方案，禁止移動／取出；如需移動請先於歐林介面解鎖（解鎖後該方案將判定保存失效）。</span>');
+        return;
+    }
     // 🔧 複數物品可選數量：改讀面板「數量」輸入框（取代 prompt·避免手機/GitHub Pages/重複操作時跳出框失效→變成只能一個一個領）；輸入空或 0 ＝整疊全部
     let total = it.cnt || 1;
     if(qty === undefined){ let _q = _whQtyVal(); qty = (_q > 0) ? _q : total; }
@@ -820,7 +824,7 @@ function whBatchWithdraw() {
     let _txn = whTxnSnapshot();
     let _qw = Number(_whQtyVal());
     let reqQty = (Number.isFinite(_qw) && _qw > 0) ? Math.max(1, Math.floor(_qw)) : 0;
-    let moved = 0;
+    let moved = 0, skippedPresetLock = 0;
     let movedIds = [];
     let selectedUids = Array.from(_whSelWh);
     try {
@@ -828,6 +832,10 @@ function whBatchWithdraw() {
             let idx = w.items.findIndex(i => i && i.uid === uidv);
             if (idx < 0) continue;
             let it = w.items[idx];
+            if (it && it.lock && (it._rsPresetLock || (typeof rsIsUidInSavedPresets === 'function' && rsIsUidInSavedPresets(it.uid)))) {
+                skippedPresetLock++;
+                continue;
+            }
             let total = it.cnt || 1;
             let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
             if (qty >= total) {
@@ -850,7 +858,11 @@ function whBatchWithdraw() {
         if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">批次取出發生異常，已還原背包狀態。</span>');
         renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return;
     }
-    if (moved <= 0) { logSys('<span class="text-slate-400">沒有可取出的勾選物品。</span>'); return; }
+    if (moved <= 0) {
+        if (skippedPresetLock > 0) logSys(`<span class="text-amber-300 font-bold">🔒 已跳過 ${skippedPresetLock} 顆歐林方案鎖定遺物石（禁止移動／取出）。</span>`);
+        else logSys('<span class="text-slate-400">沒有可取出的勾選物品。</span>');
+        return;
+    }
     if (!whTxnCommit(w, _txn)) { renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
     movedIds.forEach(id => {
         if (typeof registerEquipObtained === 'function') registerEquipObtained(id);
